@@ -82,6 +82,13 @@ body.paused .demo-badge .dot{animation:none; background:var(--dim); box-shadow:n
 .btn-danger:hover{background:linear-gradient(180deg,#f45b5b,#dc2f2f); border-color:#fca5a5; box-shadow:0 8px 26px rgba(239,68,68,.4)}
 .btn-ok{border-color:rgba(52,211,153,.45); color:#a7f3d0}
 .btn-ok:hover{background:rgba(52,211,153,.12); border-color:rgba(52,211,153,.7)}
+.btn-warn{
+  background:linear-gradient(180deg,#f59e0b,#d97706); border-color:rgba(251,191,36,.8); color:#1b1204;
+  box-shadow:0 6px 18px rgba(245,158,11,.22);
+}
+.btn-warn:hover{background:linear-gradient(180deg,#fbbf24,#f59e0b); border-color:#fde68a; box-shadow:0 8px 24px rgba(245,158,11,.34)}
+.btn:disabled{opacity:.5; cursor:not-allowed; transform:none; box-shadow:none}
+.btn:disabled:hover{background:#12202e; border-color:#263a4e}
 .seg{display:inline-flex; padding:3px; border-radius:10px; background:#0a121b; border:1px solid var(--line-soft); gap:2px; flex:none}
 .seg button{padding:5px 11px; border-radius:7px; font-size:12px; font-weight:600; color:var(--muted); white-space:nowrap; transition:background .15s,color .15s}
 .seg button:hover{color:var(--text)}
@@ -648,6 +655,9 @@ button.stat[data-filter="normal"].active-filter{box-shadow:0 0 0 2px rgba(52,211
 .lock-chip.open{color:#fff; background:rgba(251,191,36,.3); border-color:rgba(251,191,36,.8); box-shadow:0 0 12px rgba(251,191,36,.25); animation:lockPulse 1.1s ease-in-out infinite}
 @keyframes lockPulse{50%{box-shadow:0 0 18px rgba(251,191,36,.6)}}
 .lock-chip .lock-plus{display:inline-flex; align-items:center; opacity:.9}
+.lock-chip-btn{cursor:pointer; transition:filter .15s, box-shadow .15s, transform .15s}
+.lock-chip-btn:hover{filter:brightness(1.25); box-shadow:0 0 0 2px rgba(52,211,153,.28)}
+.lock-chip-btn:active{transform:translateY(1px)}
 
 .skud-table{min-width:1240px}
 .skud-table th:nth-child(2), .skud-table th:nth-child(3), .skud-table th:nth-child(4){text-align:center}
@@ -717,7 +727,19 @@ button.ss-card:hover{border-color:#2f4a64; background:rgba(255,255,255,.035)}
 
 /* ---------- СКУД: вкладка котельной ---------- */
 .skud-grid{display:grid; grid-template-columns:minmax(0,1fr) 420px; gap:16px; align-items:start}
+.skud-main{display:flex; flex-direction:column; gap:16px; min-width:0}
 .skud-doors-panel{padding:15px 18px 14px; min-width:0}
+.skud-actions-panel{padding:15px 18px 12px; min-width:0}
+.skud-actions-wrap{max-height:230px; overflow:auto; border-radius:12px; border:1px solid var(--line-soft); background:rgba(6,11,17,.45)}
+.skud-actions-table{min-width:560px; width:100%}
+.skud-actions-table td{padding:8px 12px; vertical-align:middle}
+.skud-actions-empty{padding:18px 16px; text-align:center; color:var(--muted); font-size:12.5px; line-height:1.45}
+.act-res{display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:600; color:#cfe0ee}
+.act-res::before{content:""; width:6px; height:6px; border-radius:50%; background:var(--green); flex:none}
+.act-res.auto{color:var(--muted); font-weight:500}
+.act-res.auto::before{background:var(--dim)}
+.act-res.accent{color:#9adcff}
+.act-res.accent::before{background:var(--accent)}
 .skud-demo-actions{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
 .skud-doors{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
 .skud-door{position:relative; padding:14px 16px 12px; border-radius:14px; border:1px solid var(--line); background:linear-gradient(180deg,rgba(17,29,43,.85),rgba(10,17,26,.85)); overflow:hidden; transition:border-color .2s, box-shadow .2s}
@@ -741,6 +763,14 @@ button.ss-card:hover{border-color:#2f4a64; background:rgba(255,255,255,.035)}
 .sd-row b.ok{color:#86efac}
 .sd-foot{margin-top:8px; padding-top:8px; border-top:1px dashed rgba(29,46,64,.7); font-size:11px; color:var(--dim); display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap}
 .sd-online{color:#6ee7b7; font-weight:600; white-space:nowrap}
+.sd-flags{display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex:none}
+.sd-remote{font-size:9px; font-weight:800; letter-spacing:.09em; color:#7dd3fc; text-transform:uppercase; white-space:nowrap}
+.sd-actions{display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-top:9px}
+.sd-open-btn{min-width:154px; justify-content:center}
+.sd-cmd-hint{font-size:10.5px; color:var(--dim); white-space:nowrap}
+.skud-door[data-remote="1"]{border-color:rgba(56,189,248,.62); box-shadow:0 0 0 1px rgba(56,189,248,.16), 0 10px 30px rgba(56,189,248,.12)}
+.skud-door[data-remote="1"] .sd-icon{background:rgba(56,189,248,.14); color:#7dd3fc; border-color:rgba(56,189,248,.42)}
+.skud-door[data-remote="1"][data-state="unlocked"] .sd-foot .sd-note{color:#7dd3fc}
 .skud-legend{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:12px; font-size:11.5px; color:var(--dim)}
 .skud-legend .lock-chip{padding:2px 7px; font-size:10.5px}
 .skud-side{display:flex; flex-direction:column; gap:16px; min-width:0}
@@ -771,6 +801,31 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
 .skud-ftable .jt-obj small{display:block; font-family:'Segoe UI',system-ui,sans-serif; font-weight:400; font-size:11px; color:var(--dim); margin-top:1px}
 .skud-inside-panel .skud-inside-scroll{max-height:none}
 .skud-legend > span{display:inline-flex; align-items:center; gap:6px}
+
+/* ---------- модальное окно подтверждения ---------- */
+body.modal-open{overflow:hidden}
+.modal-backdrop{position:fixed; inset:0; z-index:90; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(2,6,11,.74); backdrop-filter:blur(5px); animation:modalFade .16s ease-out}
+.modal{position:relative; width:min(540px,100%); max-height:calc(100vh - 32px); overflow:auto; padding:20px 22px 18px; border-radius:18px; border:1px solid #2c445c; background:linear-gradient(180deg,#132131,#0b141e); box-shadow:0 30px 80px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.05); animation:modalIn .2s ease-out}
+@keyframes modalFade{from{opacity:0}}
+@keyframes modalIn{from{opacity:0; transform:translateY(10px) scale(.98)}}
+.modal-x{position:absolute; top:12px; right:12px; width:30px; height:30px; border-radius:9px; display:grid; place-items:center; color:var(--muted); font-size:21px; line-height:1; border:1px solid transparent}
+.modal-x:hover{background:rgba(255,255,255,.06); color:var(--text); border-color:var(--line)}
+.modal-head{display:flex; gap:13px; align-items:flex-start; padding-right:28px; margin-bottom:14px}
+.modal-icon{width:46px; height:46px; border-radius:13px; flex:none; display:grid; place-items:center; background:rgba(251,191,36,.14); color:#fcd34d; border:1px solid rgba(251,191,36,.42)}
+.modal-icon svg{width:23px; height:23px}
+.modal-head h2{font-size:18px; font-weight:700; color:#f2f8fd; letter-spacing:-.01em}
+.modal-sub{font-size:12.5px; color:#9fc4de; margin-top:3px; line-height:1.35}
+.modal-desc{font-size:13.5px; color:#d6e4f1; line-height:1.5; margin-bottom:12px}
+.modal-desc b{color:#fff}
+.modal-info{border:1px solid var(--line-soft); border-radius:12px; background:rgba(6,11,17,.5); padding:6px 12px; margin-bottom:12px}
+.mi-row{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:6px 0; font-size:12.5px}
+.mi-row + .mi-row{border-top:1px dashed rgba(29,46,64,.7)}
+.mi-row > span{color:var(--muted); flex:none}
+.mi-row > b{color:#e6f2fc; font-weight:600; text-align:right; min-width:0}
+.modal-warn{font-size:12px; line-height:1.5; color:#e7d49a; background:rgba(251,191,36,.07); border:1px solid rgba(251,191,36,.25); border-radius:11px; padding:10px 12px; margin-bottom:16px}
+.modal-warn b{color:#fde68a}
+.modal-foot{display:flex; align-items:center; justify-content:flex-end; gap:10px; flex-wrap:wrap}
+.modal-foot .btn{padding:10px 15px}
 
 /* ---------- responsive ---------- */
 @media (max-width:1280px){
@@ -832,6 +887,10 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
   .skud-last{padding:12px 12px 12px 16px; gap:10px}
   .skud-last-time{font-size:16px}
   .skud-last-person{font-size:14px}
+  .modal{padding:18px 16px 16px}
+  .modal-foot .btn{flex:1; justify-content:center}
+  .sd-open-btn{min-width:0; flex:1}
+  .sd-cmd-hint{width:100%}
 }
 </style>
 </head>
@@ -844,7 +903,7 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
     </div>
     <div>
       <div class="brand-title">Диспетчерская котельных</div>
-      <div class="brand-sub">Демо-стенд · только просмотр · без управления</div>
+      <div class="brand-sub">Демо-стенд · телеметрия только для просмотра · СКУД с удалённым открытием</div>
     </div>
   </div>
   <nav class="main-nav" aria-label="Разделы">
@@ -881,7 +940,7 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
     <div class="page-head">
       <div>
         <h1>Оперативная сводка</h1>
-        <p class="sub">Демо-данные обновляются каждую секунду · телеметрия и СКУД · звуковая и визуальная сигнализация · управление из интерфейса недоступно</p>
+        <p class="sub">Демо-данные обновляются каждую секунду · телеметрия и СКУД · звуковая и визуальная сигнализация · управление котлами недоступно, открытие дверей — в разделе СКУД</p>
       </div>
       <div class="panel-meta">Карточки с авариями и предупреждениями поднимаются вверх списка автоматически</div>
     </div>
@@ -909,8 +968,8 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
 
     <section class="panel skud-strip" aria-label="СКУД: доступ, счётчики и замки">
       <div class="skud-strip-head">
-        <h2>СКУД · доступ, счётчики и замки</h2>
-        <a class="link-accent" href="#/skud">все объекты и лента проходов →</a>
+        <h2>СКУД · доступ, счётчики, замки и удалённое открытие</h2>
+        <a class="link-accent" href="#/skud">все объекты · замки и открытие дверей →</a>
       </div>
       <div class="skud-strip-grid" id="skud-strip"></div>
     </section>
@@ -942,10 +1001,10 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
     <div class="page-head">
       <div>
         <h1>СКУД и доступ</h1>
-        <p class="sub">Счётчики проходов, кто последним зашёл и вышел, положение замков по 12 котельным · демо-данные · только просмотр</p>
+        <p class="sub">Счётчики проходов, кто последним зашёл и вышел, положение замков и удалённое открытие двери диспетчером по 12 котельным · демо-данные</p>
       </div>
       <div class="page-head-side">
-        <span class="panel-meta">Демо-СКУД: проходы и состояние замков имитируются в браузере</span>
+        <span class="panel-meta">Демо-СКУД: проходы, замки и удалённое открытие имитируются в браузере · клик по закрытому замку в таблице — открыть дверь</span>
         <button class="btn btn-sm" id="skud-sim-random" type="button" title="Смоделировать проход на случайном объекте">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>
           Смоделировать проход
@@ -967,7 +1026,7 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
       <div class="panel-head">
         <h2>Объекты · счётчики проходов и положение замков</h2>
         <div class="arch-actions">
-          <span class="panel-meta">клик по строке — открыть СКУД объекта · замки: КПП-1, КПП-2, котельный зал, склад</span>
+          <span class="panel-meta">клик по строке — открыть СКУД объекта · клик по закрытому замку — удалённо открыть дверь · замки: КПП-1, КПП-2, котельный зал, склад</span>
         </div>
       </div>
       <div class="table-wrap" id="skud-table-wrap"><table class="arch-table skud-table" id="skud-table"></table></div>
@@ -1021,7 +1080,7 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
           <span class="dot-sep">·</span>
           <a class="link-accent" href="#/archive" id="house-archive-link">архив и отчёты по объекту →</a>
           <span class="dot-sep">·</span>
-          <span class="ro-note">режим «только чтение»: данных для управления нет</span>
+          <span class="ro-note">телеметрия «только чтение» · управление котлами недоступно · открытие дверей — во вкладке СКУД</span>
         </div>
       </div>
       <div class="house-actions">
@@ -1291,28 +1350,37 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
         <div class="skud-strip-grid" id="skud-house-strip"></div>
       </section>
       <div class="skud-grid">
-        <section class="panel skud-doors-panel">
-          <div class="panel-head">
-            <h2>Посты доступа · положение замков</h2>
-            <div class="skud-demo-actions">
-              <button class="btn btn-sm" id="btn-skud-pass" type="button" title="Имитация прохода сотрудника через случайный пост (демо, без управления замками)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>
-                Проход сотрудника
-              </button>
-              <button class="btn btn-sm" id="btn-skud-hold" type="button" title="Имитация незакрытой двери: замок остаётся открытым 8 секунд (демо)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 2.6 17.1A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
-                Незакрытая дверь
-              </button>
+        <div class="skud-main">
+          <section class="panel skud-doors-panel">
+            <div class="panel-head">
+              <h2>Посты доступа · замки и удалённое открытие</h2>
+              <div class="skud-demo-actions">
+                <button class="btn btn-sm" id="btn-skud-pass" type="button" title="Имитация прохода сотрудника через случайный пост (демо-имитация события)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>
+                  Проход сотрудника
+                </button>
+                <button class="btn btn-sm" id="btn-skud-hold" type="button" title="Имитация незакрытой двери: замок остаётся открытым 8 секунд (демо)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 2.6 17.1A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+                  Незакрытая дверь
+                </button>
+              </div>
             </div>
-          </div>
-          <div class="skud-doors" id="skud-doors"></div>
-          <div class="skud-legend" id="skud-legend">
-            <span><span class="lock-chip locked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>ЗАКРЫТ</span> замок закрыт, дверь закрыта</span>
-            <span><span class="lock-chip unlocked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.4-2.1"/></svg>РАЗБЛОКИРОВАН</span> ожидание прохода</span>
-            <span><span class="lock-chip open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.4-2.1"/></svg>ОТКРЫТ</span> дверь открыта, идёт проход</span>
-            <span class="panel-meta">«Проход сотрудника» и «Незакрытая дверь» — демо-имитация событий, а не управление замками</span>
-          </div>
-        </section>
+            <div class="skud-doors" id="skud-doors"></div>
+            <div class="skud-legend" id="skud-legend">
+              <span><span class="lock-chip locked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>ЗАКРЫТ</span> замок закрыт, дверь закрыта</span>
+              <span><span class="lock-chip unlocked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.4-2.1"/></svg>РАЗБЛОКИРОВАН</span> ожидание прохода</span>
+              <span><span class="lock-chip open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.4-2.1"/></svg>ОТКРЫТ</span> дверь открыта, идёт проход</span>
+              <span class="panel-meta">«Открыть удалённо» — команда диспетчера: замок разблокируется на 5 с и закроется автоматически (демо) · «Проход сотрудника» и «Незакрытая дверь» — имитация событий</span>
+            </div>
+          </section>
+          <section class="panel skud-actions-panel" aria-label="Журнал удалённых открытий">
+            <div class="panel-head">
+              <h2>Удалённые открытия · журнал диспетчера</h2>
+              <span class="panel-meta" id="skud-actions-meta">демо · команды имитируются в браузере</span>
+            </div>
+            <div class="skud-actions-wrap" id="skud-actions-wrap"><table class="jtable skud-actions-table" id="skud-actions"></table></div>
+          </section>
+        </div>
         <aside class="skud-side">
           <section class="panel">
             <div class="panel-head"><h2>Сейчас внутри</h2><span class="panel-meta" id="skud-house-inside-meta"></span></div>
@@ -1427,8 +1495,28 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
 </main>
 
 <footer class="foot">
-  Прототип интерфейса для предварительной презентации · оперативные данные, СКУД, архив и отчёты генерируются в браузере · подключение к OpenSCADA не выполняется · уведомления E-mail и MAX, звуковая сигнализация и экспорт CSV имитируются
+  Прототип интерфейса для предварительной презентации · оперативные данные, СКУД (включая удалённое открытие двери), архив и отчёты генерируются в браузере · подключение к OpenSCADA и оборудованию не выполняется · уведомления E-mail и MAX, звуковая сигнализация и экспорт CSV имитируются
 </footer>
+
+<div class="modal-backdrop" id="skud-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="skud-modal-title" aria-describedby="skud-modal-desc">
+    <button class="modal-x" id="skud-modal-x" type="button" aria-label="Закрыть окно">×</button>
+    <div class="modal-head">
+      <div class="modal-icon" id="skud-modal-icon" aria-hidden="true"></div>
+      <div>
+        <h2 id="skud-modal-title">Удалённое открытие двери</h2>
+        <p class="modal-sub" id="skud-modal-sub"></p>
+      </div>
+    </div>
+    <p class="modal-desc" id="skud-modal-desc"></p>
+    <div class="modal-info" id="skud-modal-info"></div>
+    <div class="modal-warn" id="skud-modal-warn"></div>
+    <div class="modal-foot">
+      <button class="btn" id="skud-modal-cancel" type="button">Отмена</button>
+      <button class="btn btn-warn" id="skud-modal-confirm" type="button">Открыть дверь на 5 с</button>
+    </div>
+  </div>
+</div>
 
 <div id="toasts" class="toasts" aria-live="polite"></div>
 
@@ -1569,8 +1657,12 @@ function trimHistories(cutoff) {
 }
 
 function simTick() {
-  if (state.paused) return;
   const now = Date.now();
+  if (state.paused) {
+    const changed = skudTick(now, true);
+    if (changed || skudAnyActive()) renderLive(now);
+    return;
+  }
   tickCount++;
   for (const h of HOUSES) {
     for (const k of PARAM_KEYS) {
@@ -1641,7 +1733,7 @@ function showToast(type, title, subtitle, text, opts = {}) {
   while (root.children.length >= 4) root.firstElementChild.remove();
   const el = document.createElement('div');
   el.className = 'toast toast-' + type;
-  const channels = type === 'info' ? '' :
+  const channels = (type === 'info' || opts.channels === false) ? '' :
     `<div class="toast-ch"><span class="ch">E-mail</span><span class="ch">MAX</span><span class="ch-note">${esc(opts.note || 'уведомление отправлено · демо')}</span></div>`;
   el.innerHTML =
     `<div class="toast-icon">${TOAST_ICON[type] || 'i'}</div>` +
@@ -2777,13 +2869,16 @@ const SKUD_DOOR_ICON = { locked: SKUD_SVG_LOCKED, unlocked: SKUD_SVG_UNLOCKED, o
 const LOCK_WORD = { locked:'ЗАКРЫТ', unlocked:'РАЗБЛОКИРОВАН', open:'ОТКРЫТ' };
 const LOCK_ROW_WORD = { locked:'Закрыт', unlocked:'Разблокирован', open:'Открыт' };
 const LOCK_TITLE = { locked:'замок закрыт, дверь закрыта', unlocked:'замок разблокирован, дверь закрыта — ожидание прохода', open:'замок открыт, дверь открыта — идёт проход' };
+const SKUD_REMOTE_MS = 5000;
+const SKUD_SVG_REMOTE_CMD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16"/><path d="M7 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17"/><path d="M13 12h.01"/><path d="M20 8l1.5 1v8L20 18"/></svg>';
 
 const skud = {
   dayKey: 0, nextAutoAt: 0, feedDir: 'all', lastAuto: null,
-  houseFor: null, houseFeedSig: '', houseInsideSig: '', houseStripSig: '',
-  ovSig: '', lastSig: '', stripSig: '', tableSig: '', feedSig: '', insideSig: ''
+  houseFor: null, houseFeedSig: '', houseInsideSig: '', houseStripSig: '', houseActionsSig: '',
+  ovSig: '', lastSig: '', stripSig: '', tableSig: '', feedSig: '', insideSig: '', modal: null
 };
 let skudFeed = [];
+let skudActions = [];
 let skudDoorRefs = [];
 
 function skudApplyEvent(h, ev, seed) {
@@ -2811,6 +2906,7 @@ function initSkud() {
   const d0 = new Date(now);
   skud.dayKey = d0.getFullYear() * 10000 + (d0.getMonth() + 1) * 100 + d0.getDate();
   skudFeed = [];
+  skudActions = [];
   skud.nextAutoAt = now + 4500;
   skud.lastAuto = null;
   const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0);
@@ -2823,7 +2919,7 @@ function initSkud() {
     const team = [hi * 2, hi * 2 + 1];
     const sk = h.skud = {
       inside: [], todayIn: 0, todayOut: 0, team,
-      doors: SKUD_DOORS.map((dd, di) => ({ idx: di, state: 'locked', openUntil: 0, relockAt: 0, hold: false, last: null, today: 0 })),
+      doors: SKUD_DOORS.map((dd, di) => ({ idx: di, state: 'locked', openUntil: 0, relockAt: 0, hold: false, remote: false, last: null, today: 0 })),
       feed: []
     };
     const events = [];
@@ -2926,7 +3022,9 @@ function skudDoPass(h, opts = {}) {
   else method = Math.random() < 0.68 ? 'карта доступа' : 'кнопка выхода';
   const ev = skudApplyEvent(h, { t: now, pid, dir, doorIdx, method }, false);
   const d = sk.doors[doorIdx];
-  d.state = 'open'; d.hold = false; d.openUntil = now + 2000; d.relockAt = d.openUntil + 1500;
+  const wasRemote = !!d.remote;
+  d.state = 'open'; d.hold = false; d.remote = false; d.openUntil = now + 2000; d.relockAt = d.openUntil + 1500;
+  if (wasRemote) addSkudAction(h.id, doorIdx, 'pass', { pid, dir, at: now });
   if (opts.manual) {
     const p = SKUD_PEOPLE[pid];
     showToast('info', 'СКУД · ПРОХОД (ДЕМО)', h.name, `${p.short} · ${p.role} — ${dir === 'in' ? 'вход' : 'выход'} через «${SKUD_DOORS[doorIdx].name}» (демо-имитация)`);
@@ -2944,12 +3042,54 @@ function skudHoldDoor(h, opts = {}) {
     return null;
   }
   const d = skudRandPick(free);
-  d.state = 'open'; d.hold = true; d.openUntil = now + 8000; d.relockAt = d.openUntil + 1500;
+  d.state = 'open'; d.hold = true; d.remote = false; d.openUntil = now + 8000; d.relockAt = d.openUntil + 1500;
   if (opts.manual) showToast('info', 'СКУД · НЕЗАКРЫТАЯ ДВЕРЬ (ДЕМО)', h.name, `«${SKUD_DOORS[d.idx].name}» — дверь удерживается открытой, автозакрытие через 8 с (имитация события, демо)`);
   return d;
 }
 
-function skudTick(now) {
+/* ---------- СКУД: удалённое открытие двери диспетчером (демо-команда) ---------- */
+function addSkudAction(houseId, doorIdx, kind, extra = {}) {
+  const rec = Object.assign({ t: Date.now(), houseId, doorIdx, kind, by: 'Диспетчер' }, extra);
+  if (extra.at) rec.t = extra.at;
+  delete rec.at;
+  skudActions.unshift(rec);
+  if (skudActions.length > 80) skudActions.length = 80;
+}
+
+function skudRemoteOpen(h, doorIdx) {
+  const sk = h && h.skud, d = sk && sk.doors[doorIdx];
+  if (!d) return false;
+  const now = Date.now();
+  if (d.state !== 'locked') {
+    showToast('info', 'СКУД · ПОСТ УЖЕ АКТИВЕН', h.name, `«${SKUD_DOORS[doorIdx].name}»: ${LOCK_WORD[d.state].toLowerCase()} — дождитесь автозакрытия или закройте дверь.`);
+    return false;
+  }
+  d.state = 'unlocked'; d.hold = false; d.remote = true; d.relockAt = now + SKUD_REMOTE_MS;
+  addSkudAction(h.id, doorIdx, 'open', { at: now });
+  showToast('ok', 'СКУД · ДВЕРЬ ОТКРЫТА УДАЛЁННО (ДЕМО)', h.name, `«${SKUD_DOORS[doorIdx].name}» — замок разблокирован диспетчером на 5 с, автозакрытие по таймауту (демо-команда)`, { channels: false });
+  return true;
+}
+
+function skudRemoteClose(h, doorIdx) {
+  const sk = h && h.skud, d = sk && sk.doors[doorIdx];
+  if (!d || d.state !== 'unlocked' || !d.remote) return false;
+  const now = Date.now();
+  d.state = 'locked'; d.remote = false; d.hold = false; d.relockAt = now;
+  addSkudAction(h.id, doorIdx, 'close', { at: now });
+  showToast('info', 'СКУД · ЗАМОК ЗАКРЫТ (ДЕМО)', h.name, `«${SKUD_DOORS[doorIdx].name}» — досрочная блокировка диспетчером, не дожидаясь таймаута`);
+  return true;
+}
+
+function skudAnyActive() {
+  for (const h of HOUSES) {
+    if (!h.skud) continue;
+    for (const d of h.skud.doors) if (d.state !== 'locked') return true;
+  }
+  return false;
+}
+
+function skudTick(now, timersOnly) {
+  let changed = false;
   const dt = new Date(now);
   const dayKey = dt.getFullYear() * 10000 + (dt.getMonth() + 1) * 100 + dt.getDate();
   if (skud.dayKey && skud.dayKey !== dayKey) {
@@ -2959,19 +3099,25 @@ function skudTick(now) {
       h.skud.todayIn = 0; h.skud.todayOut = 0;
       h.skud.doors.forEach(d => { d.today = 0; });
     }
+    changed = true;
   }
   for (const h of HOUSES) {
     const sk = h.skud;
     if (!sk) continue;
     for (const d of sk.doors) {
       if (d.state === 'open' && now >= d.openUntil) {
-        d.state = 'unlocked'; d.hold = false;
+        d.state = 'unlocked'; d.hold = false; d.remote = false;
         d.relockAt = Math.max(d.relockAt, now + 1500);
+        changed = true;
       } else if (d.state === 'unlocked' && now >= d.relockAt) {
-        d.state = 'locked';
+        const wasRemote = !!d.remote;
+        d.state = 'locked'; d.hold = false; d.remote = false;
+        if (wasRemote) addSkudAction(h.id, d.idx, 'auto', { at: now });
+        changed = true;
       }
     }
   }
+  if (timersOnly) return changed;
   if (!skud.nextAutoAt) skud.nextAutoAt = now + 4500;
   if (now >= skud.nextAutoAt) {
     skud.nextAutoAt = now + 4500 + Math.random() * 4000;
@@ -2979,6 +3125,7 @@ function skudTick(now) {
     skud.lastAuto = h.id;
     skudDoPass(h, {});
   }
+  return changed;
 }
 
 function skudTotals() {
@@ -3005,12 +3152,16 @@ function skudLastEvent(dir) {
 }
 
 /* ---------- СКУД: отрисовка ---------- */
-function lockChipHtml(state) {
+function lockChipHtml(state, houseId, doorIdx) {
   const ic = state === 'locked' ? SKUD_SVG_LOCKED : SKUD_SVG_UNLOCKED;
   const plus = state === 'open'
     ? `<span class="lock-plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v16M19 4l-7 2.2v11.6L19 20V4ZM12 6.2v11.6"/></svg></span>`
     : '';
-  return `<span class="lock-chip ${state}" title="${LOCK_TITLE[state]}">${ic}<span>${LOCK_WORD[state]}</span>${plus}</span>`;
+  const inner = `${ic}<span>${LOCK_WORD[state]}</span>${plus}`;
+  if (state === 'locked' && houseId != null && doorIdx != null) {
+    return `<button type="button" class="lock-chip locked lock-chip-btn" data-open-house="${esc(houseId)}" data-open-door="${doorIdx}" title="Замок закрыт, дверь закрыта · нажмите, чтобы открыть дверь удалённо">${inner}</button>`;
+  }
+  return `<span class="lock-chip ${state}" title="${LOCK_TITLE[state]}">${inner}</span>`;
 }
 
 function ssCounterCard(label, valHtml, meta, hot) {
@@ -3035,6 +3186,50 @@ function skudInsideHouseHtml(h) {
     `<div class="si-house-head"><a href="#/house/${h.id}/skud" title="${esc(h.name)}">${esc(h.short)}</a><span>${sk.inside.length} чел.</span></div>` +
     sorted.map(skudInsideRowHtml).join('') +
   `</div>`;
+}
+
+function skudActionDesc(a) {
+  if (a.kind === 'open') return { cmd: 'Открыть удалённо', res: 'Замок разблокирован на 5 с', cls: '' };
+  if (a.kind === 'close') return { cmd: 'Закрыть сейчас', res: 'Замок закрыт досрочно', cls: '' };
+  if (a.kind === 'auto') return { cmd: 'Автозакрытие', res: 'По таймауту 5 с', cls: 'auto' };
+  const p = a.pid != null ? SKUD_PEOPLE[a.pid] : null;
+  return {
+    cmd: 'Проход через пост',
+    res: (p ? p.short + ' · ' : '') + (a.dir === 'in' ? 'вход' : 'выход') + ' · замок закроется после прохода',
+    cls: 'accent'
+  };
+}
+
+function skudActionsTableHtml(list) {
+  const head = `<thead><tr><th>Время</th><th>Пост</th><th>Команда / событие</th><th>Результат</th></tr></thead>`;
+  if (!list.length) {
+    return head + `<tbody><tr><td colspan="4"><div class="skud-actions-empty">Удалённых открытий ещё не было. Нажмите «Открыть удалённо» на карточке поста — команда появится в журнале, а замок разблокируется на 5 секунд.</div></td></tr></tbody>`;
+  }
+  const rows = list.map(a => {
+    const d = SKUD_DOORS[a.doorIdx] || { short: '—' };
+    const desc = skudActionDesc(a);
+    return `<tr>` +
+      `<td class="jt-time">${fmtTime(new Date(a.t))}</td>` +
+      `<td class="jt-obj">${esc(d.short)}</td>` +
+      `<td>${esc(desc.cmd)}</td>` +
+      `<td><span class="act-res ${desc.cls}">${esc(desc.res)}</span></td>` +
+    `</tr>`;
+  }).join('');
+  return head + `<tbody>${rows}</tbody>`;
+}
+
+function renderSkudActions(h) {
+  if (!h) return;
+  const list = skudActions.filter(a => a.houseId === h.id).slice(0, 30);
+  const sig = list.length + '|' + (list[0] ? list[0].t + ':' + list[0].kind + ':' + list[0].doorIdx : '');
+  if (sig === skud.houseActionsSig) return;
+  skud.houseActionsSig = sig;
+  const tb = $('#skud-actions');
+  if (tb) tb.innerHTML = skudActionsTableHtml(list);
+  const meta = $('#skud-actions-meta');
+  if (meta) meta.textContent = list.length
+    ? `команд и событий: ${list.length} · новейшие сверху · демо`
+    : 'демо · команды имитируются в браузере';
 }
 
 function skudFeedTableHtml(list, mode) {
@@ -3138,7 +3333,7 @@ function skudTableHtml() {
       `<td class="skud-num skud-center"><span class="skud-inside-badge${sk.inside.length ? '' : ' zero'}">${sk.inside.length}</span></td>` +
       `<td class="skud-num in">${sk.todayIn}</td>` +
       `<td class="skud-num out">${sk.todayOut}</td>` +
-      sk.doors.map(d => `<td class="skud-lock-cell">${lockChipHtml(d.state)}</td>`).join('') +
+      sk.doors.map(d => `<td class="skud-lock-cell">${lockChipHtml(d.state, h.id, d.idx)}</td>`).join('') +
       `<td class="skud-last-cell">${last}</td>` +
     `</tr>`;
   }).join('');
@@ -3206,6 +3401,19 @@ function renderSkudPage(now, force) {
   if (seg) $$('button[data-dir]', seg).forEach(b => b.classList.toggle('active', b.dataset.dir === skud.feedDir));
 }
 
+function skudDoorBtnState(d) {
+  if (d.state === 'locked') {
+    return { act: 'open', cls: 'btn btn-sm btn-warn sd-open-btn', disabled: false, icon: SKUD_SVG_REMOTE_CMD, label: 'Открыть удалённо', title: 'Разблокировать замок на 5 секунд для прохода (демо)' };
+  }
+  if (d.state === 'unlocked' && d.remote) {
+    return { act: 'close', cls: 'btn btn-sm btn-ok sd-open-btn', disabled: false, icon: SKUD_SVG_LOCKED, label: 'Закрыть сейчас', title: 'Закрыть замок досрочно, не дожидаясь автоблокировки' };
+  }
+  if (d.state === 'unlocked') {
+    return { act: 'wait', cls: 'btn btn-sm sd-open-btn', disabled: true, icon: SKUD_SVG_LOCKED, label: 'Ожидание прохода', title: 'Замок разблокирован проходом — закроется автоматически' };
+  }
+  return { act: 'busy', cls: 'btn btn-sm sd-open-btn', disabled: true, icon: SKUD_SVG_DOOR_OPEN, label: 'Дверь открыта', title: 'Идёт проход, замок закроется автоматически' };
+}
+
 function buildSkudHouse(h) {
   const box = $('#skud-doors');
   if (!box) return;
@@ -3216,11 +3424,12 @@ function buildSkudHouse(h) {
     art.className = 'skud-door';
     art.dataset.door = String(di);
     art.dataset.state = 'locked';
+    art.dataset.remote = '0';
     art.innerHTML =
       `<div class="sd-top">` +
         `<div class="sd-icon">${SKUD_SVG_LOCKED}</div>` +
         `<div class="sd-title"><h3>${esc(def.name)}</h3><span class="sd-sub">${esc(def.sub)}</span></div>` +
-        `<span class="sd-state">ЗАКРЫТ</span>` +
+        `<div class="sd-flags"><span class="sd-state">ЗАКРЫТ</span><span class="sd-remote" hidden>удалённо</span></div>` +
       `</div>` +
       `<div class="sd-rows">` +
         `<div class="sd-row"><span>Замок</span><b class="sd-lock ok">Закрыт</b></div>` +
@@ -3228,18 +3437,22 @@ function buildSkudHouse(h) {
         `<div class="sd-row"><span>Последний проход</span><b class="sd-last">—</b></div>` +
         `<div class="sd-row"><span>Проходов сегодня</span><b class="sd-cnt">0</b></div>` +
       `</div>` +
+      `<div class="sd-actions">` +
+        `<button class="btn btn-sm btn-warn sd-open-btn" type="button" data-act="open" title="Разблокировать замок на 5 секунд для прохода (демо)">${SKUD_SVG_REMOTE_CMD}<span>Открыть удалённо</span></button>` +
+        `<span class="sd-cmd-hint">разблокировка на 5 с</span>` +
+      `</div>` +
       `<div class="sd-foot"><span class="sd-note">Штатный режим охраны</span><span class="sd-online">● контроллер на связи</span></div>`;
     box.appendChild(art);
     skudDoorRefs.push({
-      root: art, icon: $('.sd-icon', art), state: $('.sd-state', art),
+      root: art, icon: $('.sd-icon', art), state: $('.sd-state', art), remoteTag: $('.sd-remote', art),
       lock: $('.sd-lock', art), door: $('.sd-door', art), last: $('.sd-last', art),
-      cnt: $('.sd-cnt', art), note: $('.sd-note', art), prev: {}
+      cnt: $('.sd-cnt', art), btn: $('.sd-open-btn', art), hint: $('.sd-cmd-hint', art), note: $('.sd-note', art), prev: {}
     });
   });
   const title = $('#skud-house-strip-title');
   if (title) title.textContent = h.name;
   skud.houseFor = h.id;
-  skud.houseFeedSig = null; skud.houseInsideSig = null; skud.houseStripSig = null;
+  skud.houseFeedSig = null; skud.houseInsideSig = null; skud.houseStripSig = null; skud.houseActionsSig = null;
 }
 
 function renderSkudHouseLive(h, now) {
@@ -3257,6 +3470,24 @@ function renderSkudHouseLive(h, now) {
       r.icon.innerHTML = SKUD_DOOR_ICON[d.state];
       r.state.textContent = LOCK_WORD[d.state];
     }
+    const isRemote = !!d.remote && d.state !== 'locked';
+    if (pr.remote !== isRemote) {
+      pr.remote = isRemote;
+      r.root.dataset.remote = isRemote ? '1' : '0';
+      r.remoteTag.hidden = !isRemote;
+    }
+    const bs = skudDoorBtnState(d);
+    const bkey = bs.act + '|' + bs.label;
+    if (pr.btn !== bkey) {
+      pr.btn = bkey;
+      r.btn.className = bs.cls;
+      r.btn.disabled = bs.disabled;
+      r.btn.dataset.act = bs.act;
+      r.btn.title = bs.title;
+      r.btn.innerHTML = bs.icon + `<span>${bs.label}</span>`;
+    }
+    const hintText = d.state === 'locked' ? 'разблокировка на 5 с' : (isRemote ? 'команда диспетчера' : 'автоматический режим');
+    if (pr.hint !== hintText) { pr.hint = hintText; r.hint.textContent = hintText; }
     const lockWord = LOCK_ROW_WORD[d.state];
     if (pr.lock !== lockWord) {
       pr.lock = lockWord;
@@ -3278,6 +3509,9 @@ function renderSkudHouseLive(h, now) {
     if (d.state === 'open') {
       const sec = Math.max(1, Math.ceil((d.openUntil - now) / 1000));
       note = (d.hold ? 'Дверь удерживается открытой' : 'Дверь открыта, идёт проход') + ` · закрытие через ${sec} с`;
+    } else if (d.state === 'unlocked' && d.remote) {
+      const sec = Math.max(1, Math.ceil((d.relockAt - now) / 1000));
+      note = `Удалённое открытие · автоблокировка через ${sec} с`;
     } else if (d.state === 'unlocked') {
       const sec = Math.max(1, Math.ceil((d.relockAt - now) / 1000));
       note = `Ожидание прохода · автоблокировка через ${sec} с`;
@@ -3321,6 +3555,59 @@ function renderSkudHouseLive(h, now) {
     const tb = $('#skud-house-feed');
     if (tb) tb.innerHTML = skudFeedTableHtml(feedList, 'compact');
   }
+  renderSkudActions(h);
+}
+
+/* ---------- СКУД: подтверждение удалённого открытия ---------- */
+function openSkudConfirm(houseId, doorIdx, trigger) {
+  const h = houseById(houseId), def = SKUD_DOORS[doorIdx];
+  if (!h || !h.skud || !def) return;
+  const d = h.skud.doors[doorIdx];
+  if (!d) return;
+  if (d.state !== 'locked') {
+    showToast('info', 'СКУД · ПОСТ УЖЕ АКТИВЕН', h.name, `«${def.name}»: ${LOCK_WORD[d.state].toLowerCase()} — дождитесь автозакрытия или закройте дверь.`);
+    return;
+  }
+  const bd = $('#skud-modal');
+  if (!bd) return;
+  skud.modal = { houseId, doorIdx, trigger: trigger || document.activeElement };
+  const ic = $('#skud-modal-icon');
+  if (ic) ic.innerHTML = SKUD_SVG_REMOTE_CMD;
+  $('#skud-modal-title').textContent = 'Удалённое открытие двери';
+  $('#skud-modal-sub').textContent = `${h.name} · ${def.name}`;
+  $('#skud-modal-desc').innerHTML = `Замок поста <b>«${esc(def.short)}»</b> будет разблокирован на <b>5 секунд</b>, чтобы сотрудник или посетитель мог войти через дверь. После прохода или по таймауту замок закроется автоматически.`;
+  $('#skud-modal-info').innerHTML =
+    `<div class="mi-row"><span>Объект</span><b>${esc(h.name)}</b></div>` +
+    `<div class="mi-row"><span>Адрес</span><b>${esc(h.address)}</b></div>` +
+    `<div class="mi-row"><span>Пост доступа</span><b>${esc(def.name)}</b></div>` +
+    `<div class="mi-row"><span>Оборудование</span><b>${esc(def.sub)}</b></div>` +
+    `<div class="mi-row"><span>Текущее состояние</span><b>${lockChipHtml('locked')}</b></div>` +
+    `<div class="mi-row"><span>Инициатор</span><b>Диспетчер · демо-стенд</b></div>`;
+  $('#skud-modal-warn').innerHTML = `<b>Демо-режим.</b> Команда имитируется в браузере и не отправляется на оборудование. В пилоте удалённое открытие — управляющая функция: понадобятся интеграция с контроллером СКУД, права ролей и журнал аудита.`;
+  bd.hidden = false;
+  document.body.classList.add('modal-open');
+  requestAnimationFrame(() => { const c = $('#skud-modal-cancel'); if (c) c.focus(); });
+}
+
+function closeSkudConfirm() {
+  const bd = $('#skud-modal');
+  if (!bd || bd.hidden) return;
+  bd.hidden = true;
+  document.body.classList.remove('modal-open');
+  const trig = skud.modal && skud.modal.trigger;
+  skud.modal = null;
+  if (trig && trig.isConnected && typeof trig.focus === 'function') {
+    try { trig.focus({ preventScroll: true }); } catch (err) { /* фокус не критичен */ }
+  }
+}
+
+function confirmSkudOpen() {
+  const m = skud.modal;
+  if (!m) return;
+  const h = houseById(m.houseId);
+  const ok = h ? skudRemoteOpen(h, m.doorIdx) : false;
+  closeSkudConfirm();
+  if (ok) renderLive();
 }
 
 function updateSkudBadges(h) {
@@ -4560,15 +4847,55 @@ function bindSkudControls() {
   });
   const tbl = $('#skud-table');
   tbl.addEventListener('click', e => {
+    const chip = e.target.closest('.lock-chip[data-open-door]');
+    if (chip) {
+      e.stopPropagation();
+      openSkudConfirm(chip.dataset.openHouse, Number(chip.dataset.openDoor), chip);
+      return;
+    }
     const row = e.target.closest('.skud-row');
     if (row) openHouseSkud(row.dataset.house);
   });
   tbl.addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('.lock-chip-btn')) return;
     const row = e.target.closest('.skud-row');
     if (!row) return;
     e.preventDefault();
     openHouseSkud(row.dataset.house);
+  });
+  // карточки постов: удалённое открытие и досрочное закрытие
+  $('#skud-doors').addEventListener('click', e => {
+    const btn = e.target.closest('.sd-open-btn');
+    if (!btn || btn.disabled) return;
+    const art = btn.closest('.skud-door');
+    if (!art) return;
+    const di = Number(art.dataset.door);
+    const h = currentHouse();
+    if (!h || !h.skud) return;
+    const act = btn.dataset.act;
+    if (act === 'open') {
+      openSkudConfirm(h.id, di, btn);
+    } else if (act === 'close') {
+      if (skudRemoteClose(h, di)) renderLive();
+    }
+  });
+  // модальное окно подтверждения
+  const bd = $('#skud-modal');
+  bd.addEventListener('click', e => { if (e.target === bd) closeSkudConfirm(); });
+  $('#skud-modal-x').addEventListener('click', closeSkudConfirm);
+  $('#skud-modal-cancel').addEventListener('click', closeSkudConfirm);
+  $('#skud-modal-confirm').addEventListener('click', confirmSkudOpen);
+  document.addEventListener('keydown', e => {
+    if (!bd || bd.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeSkudConfirm(); return; }
+    if (e.key === 'Tab') {
+      const f = $$('button:not([disabled])', bd).filter(el => el.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
   });
   $('#skud-feed-seg').addEventListener('click', e => {
     const btn = e.target.closest('button[data-dir]');
