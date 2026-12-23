@@ -1250,26 +1250,63 @@ body[data-role="observer"] #log-actions .ack-btn[disabled]{opacity:.3; cursor:no
 .wd-x{width:32px; height:32px; border-radius:9px; display:grid; place-items:center; color:var(--muted); font-size:22px; line-height:1; border:1px solid transparent; flex:none}
 .wd-x:hover{background:rgba(255,255,255,.06); color:var(--text); border-color:var(--line)}
 .wd-body{padding:14px 18px 20px 20px; overflow-y:auto; flex:1; min-height:0}
-.wx-city-row{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px}
-.wx-city-row label{font-size:11.5px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted)}
-.wx-city-row select{flex:0 1 230px; min-width:0; padding:8px 10px; border-radius:10px; border:1px solid #29425b; background:#0b1622; color:var(--text); font:inherit; font-size:13px; font-weight:600}
+.wx-place{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding:11px 12px; border-radius:12px; border:1px solid rgba(56,189,248,.2); background:rgba(8,14,21,.55); margin-bottom:10px}
+.wx-place-main{min-width:0}
+.wx-place-name{font-size:14.5px; font-weight:700; color:#f2f8fd; line-height:1.25; overflow-wrap:anywhere}
+.wx-cc{display:inline-block; margin-left:6px; font-size:9.5px; font-weight:700; letter-spacing:.05em; color:#9fd8f7; border:1px solid rgba(56,189,248,.3); border-radius:5px; padding:1px 4px; vertical-align:middle; background:rgba(56,189,248,.08)}
+.wx-place-sub{font-size:11.5px; color:var(--muted); margin-top:2px; line-height:1.35; overflow-wrap:anywhere}
+.wx-place-meta{font-size:10px; color:var(--dim); margin-top:3px; font-family:var(--mono); line-height:1.35; overflow-wrap:anywhere}
+.wx-refresh{flex:none; padding:5px 8px; font-size:10.5px; border-radius:8px; white-space:nowrap}
+.wx-search{position:relative; margin-bottom:14px}
+.wx-search-box{display:flex; align-items:center; gap:6px}
+.wx-input-wrap{position:relative; flex:1; min-width:0}
+.wx-input-wrap svg{position:absolute; left:10px; top:50%; transform:translateY(-50%); width:15px; height:15px; color:var(--muted); pointer-events:none}
+.wx-input{width:100%; box-sizing:border-box; padding:9px 10px 9px 31px; border-radius:10px; border:1px solid #29425b; background:#0b1622; color:var(--text); font:inherit; font-size:13px; font-weight:600; outline:none}
+.wx-input::placeholder{color:var(--dim); font-weight:500}
+.wx-input:focus{border-color:rgba(56,189,248,.65); box-shadow:0 0 0 2px rgba(56,189,248,.16)}
+.wx-geo-btn{width:37px; height:37px; flex:none; display:grid; place-items:center; border-radius:10px; border:1px solid #29425b; background:#0b1622; color:#9fd8f7}
+.wx-geo-btn:hover{border-color:rgba(56,189,248,.55); background:#122235}
+.wx-geo-btn:disabled{opacity:.5; cursor:wait}
+.wx-geo-btn svg{width:17px; height:17px}
+.wx-results{position:absolute; z-index:6; left:0; right:0; top:calc(100% + 5px); max-height:260px; overflow-y:auto; border-radius:12px; border:1px solid #2b4660; background:#0d1a28; box-shadow:0 18px 40px rgba(0,0,0,.55); padding:5px; display:flex; flex-direction:column; gap:3px}
+.wx-results[hidden]{display:none}
+.wx-result{display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; text-align:left; padding:8px 9px; border-radius:9px; border:1px solid transparent; background:transparent; color:var(--text); font:inherit; cursor:pointer}
+.wx-result:hover,.wx-result.active{background:rgba(56,189,248,.12); border-color:rgba(56,189,248,.3)}
+.wx-res-main{display:flex; align-items:center; gap:6px; font-size:13px; flex-wrap:wrap}
+.wx-res-main b{font-weight:700}
+.wx-res-cc{font-size:9px; font-weight:700; color:#9fd8f7; border:1px solid rgba(56,189,248,.3); border-radius:4px; padding:0 4px; letter-spacing:.04em}
+.wx-res-sub{font-size:10.5px; color:var(--muted); line-height:1.3}
+.wx-quick{display:flex; flex-wrap:wrap; gap:5px; margin-top:8px}
+.wx-chip{padding:4px 8px; border-radius:999px; border:1px solid var(--line-soft); background:rgba(255,255,255,.025); color:#b9cbdb; font:inherit; font-size:10.5px; cursor:pointer; line-height:1.35}
+.wx-chip:hover{border-color:rgba(56,189,248,.45); color:#e6f2fc}
+.wx-chip.active{border-color:rgba(56,189,248,.6); background:rgba(56,189,248,.14); color:#e6f6ff; font-weight:600}
+.wx-search-hint{margin-top:6px; font-size:10.5px; color:var(--dim); line-height:1.4; min-height:14px}
 .wx-now{display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; padding:14px 16px; border-radius:14px; border:1px solid rgba(56,189,248,.24); background:linear-gradient(160deg,rgba(56,189,248,.12),rgba(8,14,21,.4)); margin-bottom:12px}
 .wx-now-main{display:flex; align-items:center; gap:14px; min-width:0}
 .wx-now-icon{width:58px; height:58px; border-radius:15px; display:grid; place-items:center; flex:none; background:rgba(7,13,20,.55); border:1px solid rgba(125,211,252,.25); color:#7dd3fc}
 .wx-now-icon svg{width:34px; height:34px}
 .wx-now-icon.kind-clear{color:#fcd34d; border-color:rgba(251,191,36,.32)}
 .wx-now-icon.kind-snow{color:#dbeafe}
-.wx-now-icon.kind-rain{color:#7dd3fc}
+.wx-now-icon.kind-rain,.wx-now-icon.kind-drizzle{color:#7dd3fc}
 .wx-now-icon.kind-fog{color:#cbd5e1}
+.wx-now-icon.kind-thunder{color:#c4b5fd; border-color:rgba(167,139,250,.32)}
 .wx-now-temp{font-family:var(--mono); font-size:38px; font-weight:700; line-height:1; letter-spacing:-.02em; font-variant-numeric:tabular-nums}
 .wx-now-temp span{font-size:17px; color:var(--muted); margin-left:3px; font-weight:600}
 .wx-now-cond{font-size:12.5px; color:#c9d8e6; margin-top:4px; line-height:1.35}
 .wx-now-cond b{color:#f2f8fd; font-weight:600}
-.wx-updated{font-size:10.5px; color:var(--dim); align-self:flex-start}
+.wx-updated{display:flex; flex-direction:column; gap:3px; align-items:flex-start; font-size:10.5px; color:var(--dim); align-self:flex-start; line-height:1.35}
+.wx-source{display:inline-flex; align-items:center; gap:5px; padding:2px 7px; border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.02em; border:1px solid transparent; white-space:nowrap}
+.wx-source.online{color:#6ee7b7; background:rgba(52,211,153,.1); border-color:rgba(52,211,153,.3)}
+.wx-source.cached{color:#fcd34d; background:rgba(251,191,36,.09); border-color:rgba(251,191,36,.3)}
+.wx-source.offline{color:#9fd8f7; background:rgba(56,189,248,.09); border-color:rgba(56,189,248,.3)}
+.wx-source.loading{color:#cbd5e1; background:rgba(148,163,184,.1); border-color:rgba(148,163,184,.3)}
+.wx-spin{width:8px; height:8px; border-radius:50%; border:1.5px solid currentColor; border-right-color:transparent; display:inline-block; animation:wxSpin .7s linear infinite}
+@keyframes wxSpin{to{transform:rotate(360deg)}}
 .wx-metrics{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:16px}
 .wx-metric{padding:9px 11px; border-radius:11px; border:1px solid var(--line-soft); background:rgba(8,14,21,.5)}
 .wx-metric span{display:block; font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600}
 .wx-metric b{display:block; font-size:13px; margin-top:2px; color:#e6f2fc; font-weight:600}
+.wx-metric small{display:block; font-size:10px; color:var(--dim); margin-top:2px; font-weight:500; line-height:1.3}
 .wx-block{margin-bottom:16px}
 .wx-block-head{display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:8px; flex-wrap:wrap}
 .wx-block-head h3{font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:#a9bccd}
@@ -1306,6 +1343,8 @@ body[data-role="observer"] #log-actions .ack-btn[disabled]{opacity:.3; cursor:no
 .wx-day .wd-temp b{color:#f2f8fd}
 .wx-day .wd-temp span{color:var(--muted)}
 .wx-note{margin-top:2px; font-size:10.5px; color:var(--dim); line-height:1.5}
+.wx-note a{color:#7dd3fc; text-decoration:underline; text-underline-offset:2px}
+.wx-empty{padding:14px; border-radius:11px; border:1px dashed var(--line); color:var(--muted); font-size:12px; line-height:1.45; margin-bottom:12px}
 body.weather-open{overflow:hidden}
 body.kiosk #btn-weather{display:none !important}
 @media (max-width:900px){
@@ -1361,7 +1400,7 @@ body.kiosk #btn-weather{display:none !important}
         <option value="observer">Наблюдатель</option>
       </select>
     </div>
-    <button class="btn weather-btn" id="btn-weather" type="button" title="Погода и влияние на работу котельных" aria-haspopup="dialog" aria-controls="weather-drawer" aria-expanded="false">
+    <button class="btn weather-btn" id="btn-weather" type="button" title="Погода и влияние на работу котельных: Open-Meteo и офлайн-резерв" aria-haspopup="dialog" aria-controls="weather-drawer" aria-expanded="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .6-8.96A6.5 6.5 0 0 0 5.2 8.6 4.5 4.5 0 0 0 6.5 19h11Z"/><path d="M8 15h.01M12 15h.01M16 15h.01"/></svg>
       <span class="wb-label">Погода</span>
       <span class="wb-temp" id="weather-btn-temp">—</span>
@@ -2151,7 +2190,7 @@ body.kiosk #btn-weather{display:none !important}
 </main>
 
 <footer class="foot">
-  Прототип интерфейса для предварительной презентации · оперативные данные, СКУД (включая удалённое открытие двери), архив, квитирование, журнал действий, уведомления по правилам, энергоэффективность, погода (демо-модель) и сменный отчёт генерируются в браузере · подключение к OpenSCADA и оборудованию не выполняется · E-mail и MAX, звуковая сигнализация и экспорт CSV имитируются
+  Прототип интерфейса для предварительной презентации · оперативные данные, СКУД (включая удалённое открытие двери), архив, квитирование, журнал действий, уведомления по правилам, энергоэффективность, погода (Open-Meteo, при отсутствии сети — офлайн-модель) и сменный отчёт генерируются в браузере · подключение к OpenSCADA и оборудованию не выполняется · E-mail и MAX, звуковая сигнализация и экспорт CSV имитируются
 </footer>
 
 <div class="modal-backdrop" id="skud-modal" hidden>
@@ -2205,15 +2244,26 @@ body.kiosk #btn-weather{display:none !important}
       </div>
       <div>
         <h2 id="weather-drawer-title">Погода</h2>
-        <p class="wd-sub">Внешние условия и влияние на котельные · демо-расчёт офлайн</p>
+        <p class="wd-sub">Внешние условия и влияние на котельные · Open-Meteo и офлайн-резерв</p>
       </div>
     </div>
     <button class="wd-x" id="weather-close" type="button" aria-label="Закрыть панель погоды">×</button>
   </div>
   <div class="wd-body">
-    <div class="wx-city-row">
-      <label for="weather-city">Город</label>
-      <select id="weather-city" title="Город для расчёта погоды — выбор запоминается"></select>
+    <div class="wx-place" id="weather-place"></div>
+    <div class="wx-search">
+      <div class="wx-search-box">
+        <div class="wx-input-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          <input class="wx-input" id="weather-city" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="weather-results" autocomplete="off" spellcheck="false" placeholder="Город или место — по всему миру" title="Найти любой город или населённый пункт мира (база Open-Meteo)">
+        </div>
+        <button class="wx-geo-btn" id="weather-geo" type="button" title="Определить моё местоположение" aria-label="Определить моё местоположение">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/></svg>
+        </button>
+      </div>
+      <div class="wx-results" id="weather-results" role="listbox" aria-label="Результаты поиска городов" hidden></div>
+      <div class="wx-quick" id="weather-quick" aria-label="Быстрый выбор города"></div>
+      <div class="wx-search-hint" id="weather-search-hint">Например: Чусовой, Дакка, Берлин… Поиск по базе Open-Meteo — миллионы мест по всему миру</div>
     </div>
     <div id="weather-content"></div>
   </div>
@@ -6492,8 +6542,8 @@ function renderShiftReport(now = Date.now()) {
     `<div class="report-section"><h3>5. Энергоэффективность <span>средний уд. расход ${avgSpec.toFixed(1)} м³/Гкал · цель 129,5 · план ${planPct.toFixed(0)}%</span></h3>` +
       `<table class="report-table"><thead><tr><th>Объект</th><th>Q, Гкал/ч</th><th>Газ, м³/ч</th><th>Уд. расход, м³/Гкал</th><th>КПД, %</th><th>Подпитка, %</th><th>План, Гкал</th><th>Факт, Гкал</th><th>Вып.</th></tr></thead><tbody>${energyRows}</tbody></table>` +
     `</div>` +
-    `<div class="report-section"><h3>6. Погодные условия <span>${esc(wCity.name)} · демо-модель, офлайн</span></h3>` +
-      `<div class="report-note-box" style="margin-top:0">На улице: <b>${wTempC(wCur.temp)}</b> (ощущается как ${wTempC(wCur.feels)}), ${esc(WEATHER_KIND_LABEL[wCur.kind].toLowerCase())}, ветер <b>${wCur.wind.toFixed(1).replace('.', ',')} м/с</b> (${wCur.dir}), влажность ${wCur.hum}%, давление ${wCur.press} мм рт. ст. · Расчётная подача по графику 115/70: <b>${String(wImp.supply).replace('.', ',')} °C</b> · Тепловая нагрузка: <b>${wImp.load}%</b> от расчётной.</div>` +
+    `<div class="report-section"><h3>6. Погодные условия <span>${esc(weatherPlaceLabel(wCity))} · ${esc(wInfo.sourceLabel)}${wInfo.stale ? ' · данные из кэша' : ''}</span></h3>` +
+      `<div class="report-note-box" style="margin-top:0">На улице: <b>${wTempC(wCur.temp)}</b> (ощущается как ${wTempC(wCur.feels)}), ${esc((wCur.label || WEATHER_KIND_LABEL[wCur.kind] || '').toLowerCase())}, ветер <b>${wDec(wCur.wind, 1)} м/с</b>${wCur.dir ? ' (' + esc(wCur.dir) + ')' : ''}${wCur.gust ? ', порывы до ' + wDec(wCur.gust, 1) + ' м/с' : ''}, влажность ${wCur.hum}%, давление ${wCur.press || '—'} мм рт. ст.${wInfo.source === 'open-meteo' && wCur.obsTime ? ' · наблюдение на ' + esc(weatherHourHM(wCur.obsTime)) + ' (местное время города)' : ''} · Расчётная подача по графику 115/70: <b>${wDec(wImp.supply, 1)} °C</b> · Тепловая нагрузка: <b>${wImp.load}%</b> от расчётной.<br><b>Погодные риски:</b> ${esc(wImp.risks.map(r => r.text).join('; '))}.</div>` +
     `</div>` +
     `<div class="report-section"><h3>7. Заметки смены <span>записей: ${notes.length}</span></h3>${notesHtml}</div>` +
     `<div class="report-note-box"><b>Примечание.</b> Отчёт сформирован автоматически по демонстрационным данным стенда: телеметрия имитируется в браузере, команды СКУД и уведомления не отправляются на оборудование. В пилоте источником телеметрии будет реплика/бэкап OpenSCADA (только чтение), а сменный отчёт — формироваться по журналу событий и действий с подписью ответственного.</div>` +
@@ -6552,9 +6602,10 @@ function reportCsvRows(now = Date.now()) {
   rows.push([]);
   rows.push(['6. ПОГОДНЫЕ УСЛОВИЯ']);
   const wInfo = weatherCurrentInfo(now);
-  rows.push(['Город', wInfo.city.name, 'Температура', wTempC(wInfo.w.temp), 'Ощущается', wTempC(wInfo.w.feels), 'Условия', WEATHER_KIND_LABEL[wInfo.w.kind]]);
-  rows.push(['Ветер, м/с', wInfo.w.wind.toFixed(1).replace('.', ','), 'Направление', wInfo.w.dir, 'Влажность, %', wInfo.w.hum, 'Давление, мм рт. ст.', wInfo.w.press]);
-  rows.push(['Расчётная подача по графику 115/70', String(wInfo.imp.supply).replace('.', ',') + ' °C', 'Тепловая нагрузка, % от расчётной', wInfo.imp.load]);
+  rows.push(['Место', weatherPlaceLabel(wInfo.city), 'Источник', wInfo.sourceLabel + (wInfo.stale ? ' (кэш)' : ''), 'Температура', wTempC(wInfo.w.temp), 'Ощущается', wTempC(wInfo.w.feels), 'Условия', wInfo.w.label || WEATHER_KIND_LABEL[wInfo.w.kind]]);
+  rows.push(['Ветер, м/с', wDec(wInfo.w.wind, 1), 'Порывы, м/с', wDec(wInfo.w.gust || 0, 1), 'Направление', wInfo.w.dir, 'Влажность, %', wInfo.w.hum, 'Давление, мм рт. ст.', wInfo.w.press || '—']);
+  rows.push(['Расчётная подача по графику 115/70', wDec(wInfo.imp.supply, 1) + ' °C', 'Тепловая нагрузка, % от расчётной', wInfo.imp.load]);
+  rows.push(['Погодные риски', wInfo.imp.risks.map(r => r.text).join('; ')]);
   rows.push([]);
   rows.push(['7. ЗАМЕТКИ СМЕНЫ']);
   rows.push(['Время', 'Пользователь', 'Объект', 'Заметка']);
@@ -7604,32 +7655,172 @@ function bindArchiveControls() {
   });
 }
 
-/* ======================= погода (демо, офлайн) ======================= */
-const WEATHER_DEFAULT_CITY = 'moscow';
-const WEATHER_CITIES = [
-  { id:'moscow',      name:'Москва',          winter:-7.5,  summer:18.5, design:-25, hum:78, wind:3.5, precip:0.55, press:746 },
-  { id:'spb',         name:'Санкт-Петербург', winter:-5.5,  summer:17.0, design:-24, hum:83, wind:4.4, precip:0.7,  press:751 },
-  { id:'ekb',         name:'Екатеринбург',    winter:-12.5, summer:17.5, design:-32, hum:74, wind:3.8, precip:0.5,  press:741 },
-  { id:'novosibirsk', name:'Новосибирск',     winter:-15.5, summer:18.5, design:-37, hum:76, wind:4.0, precip:0.42, press:746 },
-  { id:'nnovgorod',   name:'Нижний Новгород', winter:-8.5,  summer:18.0, design:-28, hum:78, wind:3.6, precip:0.55, press:747 },
-  { id:'kazan',       name:'Казань',          winter:-9.5,  summer:18.5, design:-30, hum:77, wind:4.0, precip:0.52, press:749 },
-  { id:'samara',      name:'Самара',          winter:-9.0,  summer:19.5, design:-27, hum:74, wind:4.2, precip:0.45, press:752 },
-  { id:'chelyabinsk', name:'Челябинск',       winter:-12.0, summer:18.0, design:-31, hum:74, wind:3.6, precip:0.45, press:742 },
-  { id:'ufa',         name:'Уфа',             winter:-11.0, summer:18.0, design:-30, hum:75, wind:3.5, precip:0.5,  press:748 },
-  { id:'perm',        name:'Пермь',           winter:-11.5, summer:17.0, design:-30, hum:79, wind:3.8, precip:0.6,  press:745 },
-  { id:'krasnoyarsk', name:'Красноярск',      winter:-14.0, summer:18.0, design:-34, hum:72, wind:3.2, precip:0.42, press:744 },
-  { id:'omsk',        name:'Омск',            winter:-14.5, summer:19.0, design:-34, hum:74, wind:4.0, precip:0.4,  press:749 },
-  { id:'voronezh',    name:'Воронеж',         winter:-7.0,  summer:20.5, design:-24, hum:75, wind:3.8, precip:0.5,  press:749 },
-  { id:'rostov',      name:'Ростов-на-Дону',  winter:-3.5,  summer:23.0, design:-19, hum:72, wind:4.0, precip:0.45, press:753 },
-  { id:'sochi',       name:'Сочи',            winter:6.5,   summer:24.5, design:-8,  hum:72, wind:3.0, precip:0.55, press:758 }
-];
-const WEATHER_KIND_LABEL = { clear:'Ясно', partly:'Переменная облачность', cloudy:'Облачно', snow:'Снег', rain:'Дождь', fog:'Туман' };
+/* ======================= погода: Open-Meteo + офлайн-модель ======================= */
+const WEATHER_STORE_PLACE = 'kotelWeatherPlace';
+const WEATHER_STORE_CACHE = 'kotelWeatherCache';
+const WEATHER_STORE_LEGACY = 'kotelWeatherCity';
+const WEATHER_REFRESH_MS = 10 * 60 * 1000;
+const WEATHER_GEO_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+const WEATHER_API_URL = 'https://api.open-meteo.com/v1/forecast';
+const WEATHER_KIND_LABEL = { clear:'Ясно', partly:'Переменная облачность', cloudy:'Облачно', fog:'Туман', drizzle:'Морось', rain:'Дождь', snow:'Снег', thunder:'Гроза' };
 const WIND_DIRS = ['С','СВ','В','ЮВ','Ю','ЮЗ','З','СЗ'];
-let weatherCity = WEATHER_DEFAULT_CITY;
+// Быстрый выбор (не предел: поиск идёт по всемирной базе Open-Meteo Geocoding)
+const WEATHER_PRESETS = [
+  { id:'chusovoy',    name:'Чусовой',           admin1:'Пермский край',      country:'Россия',        countryCode:'RU', lat:58.28915, lon:57.81261, elevation:121, timezone:'Asia/Yekaterinburg', design:-36, winter:-13.5, summer:17.0, hum:78, wind:3.5, precip:0.6,  press:745 },
+  { id:'perm',        name:'Пермь',             admin1:'Пермский край',      country:'Россия',        countryCode:'RU', lat:58.01046, lon:56.25017, elevation:171, timezone:'Asia/Yekaterinburg', design:-35, winter:-12.5, summer:17.5, hum:79, wind:3.8, precip:0.6,  press:745 },
+  { id:'moscow',      name:'Москва',            admin1:'Москва',             country:'Россия',        countryCode:'RU', lat:55.75583, lon:37.61730, elevation:156, timezone:'Europe/Moscow',      design:-25, winter:-7.5,  summer:18.5, hum:78, wind:3.5, precip:0.55, press:746 },
+  { id:'spb',         name:'Санкт-Петербург',   admin1:'Санкт-Петербург',    country:'Россия',        countryCode:'RU', lat:59.93863, lon:30.31413, elevation:3,   timezone:'Europe/Moscow',      design:-24, winter:-5.5,  summer:17.0, hum:83, wind:4.4, precip:0.7,  press:751 },
+  { id:'ekb',         name:'Екатеринбург',      admin1:'Свердловская область', country:'Россия',      countryCode:'RU', lat:56.83893, lon:60.60570, elevation:255, timezone:'Asia/Yekaterinburg', design:-32, winter:-12.5, summer:17.5, hum:74, wind:3.8, precip:0.5,  press:741 },
+  { id:'novosibirsk', name:'Новосибирск',       admin1:'Новосибирская область', country:'Россия',      countryCode:'RU', lat:55.00835, lon:82.93573, elevation:150, timezone:'Asia/Novosibirsk',   design:-37, winter:-15.5, summer:18.5, hum:76, wind:4.0, precip:0.42, press:746 },
+  { id:'sochi',       name:'Сочи',              admin1:'Краснодарский край', country:'Россия',        countryCode:'RU', lat:43.58547, lon:39.72311, elevation:30,  timezone:'Europe/Moscow',      design:-8,  winter:6.5,   summer:24.5, hum:72, wind:3.0, precip:0.55, press:758 },
+  { id:'dhaka',       name:'Дакка',             admin1:'Дакка',              country:'Бангладеш',     countryCode:'BD', lat:23.71040, lon:90.40744, elevation:23,  timezone:'Asia/Dhaka',         design:10,  winter:19.0,  summer:29.0, hum:72, wind:2.6, precip:0.55, press:757 }
+];
+// Миграция старого сохранённого списка из 15 городов (id из прежней версии)
+const WEATHER_LEGACY_PLACES = {
+  nnovgorod:   { name:'Нижний Новгород', admin1:'Нижегородская область', lat:56.32689, lon:44.00599, design:-28, timezone:'Europe/Moscow', winter:-8.5,  summer:18.0, hum:78 },
+  kazan:       { name:'Казань',          admin1:'Республика Татарстан',  lat:55.79613, lon:49.10880, design:-30, timezone:'Europe/Moscow', winter:-9.5,  summer:18.5, hum:77 },
+  samara:      { name:'Самара',          admin1:'Самарская область',     lat:53.19587, lon:50.10018, design:-27, timezone:'Europe/Samara', winter:-9.0,  summer:19.5, hum:74 },
+  chelyabinsk: { name:'Челябинск',       admin1:'Челябинская область',   lat:55.16444, lon:61.43684, design:-31, timezone:'Asia/Yekaterinburg', winter:-12.0, summer:18.0, hum:74 },
+  ufa:         { name:'Уфа',             admin1:'Республика Башкортостан', lat:54.73876, lon:55.97206, design:-30, timezone:'Asia/Yekaterinburg', winter:-11.0, summer:18.0, hum:75 },
+  krasnoyarsk: { name:'Красноярск',      admin1:'Красноярский край',     lat:56.01528, lon:92.89325, design:-34, timezone:'Asia/Krasnoyarsk', winter:-14.0, summer:18.0, hum:72 },
+  omsk:        { name:'Омск',            admin1:'Омская область',        lat:54.98848, lon:73.32424, design:-34, timezone:'Asia/Omsk', winter:-14.5, summer:19.0, hum:74 },
+  voronezh:    { name:'Воронеж',         admin1:'Воронежская область',   lat:51.67204, lon:39.18430, design:-24, timezone:'Europe/Moscow', winter:-7.0,  summer:20.5, hum:75 },
+  rostov:      { name:'Ростов-на-Дону',  admin1:'Ростовская область',    lat:47.23570, lon:39.70151, design:-19, timezone:'Europe/Moscow', winter:-3.5,  summer:23.0, hum:72 }
+};
+// Справочные расчётные температуры для графика 115/70 (остальные точки — оценка по широте и высоте)
+const WEATHER_KNOWN_DESIGN = {
+  'чусовой|ru': -36, 'лысьва|ru': -36, 'пермь|ru': -35, 'березники|ru': -36, 'соликамск|ru': -36,
+  'москва|ru': -25, 'санкт-петербург|ru': -24, 'екатеринбург|ru': -32, 'новосибирск|ru': -37,
+  'казань|ru': -30, 'сочи|ru': -8, 'красноярск|ru': -34, 'омск|ru': -34, 'уфа|ru': -30,
+  'челябинск|ru': -31, 'самара|ru': -27, 'воронеж|ru': -24, 'ростов-на-дону|ru': -19,
+  'нижний новгород|ru': -28, 'дакка|bd': 10
+};
+let weatherPlace = null;
+let weatherSnapshot = null;
+let weatherStatus = 'idle'; // idle | loading | online | offline
+let weatherError = '';
 let weatherHourKey = '';
+let weatherLastTick = 0;
+let weatherLastAttemptAt = 0;
+let weatherReqSeq = 0;
+let weatherAbort = null;
+let weatherSearchSeq = 0;
+let weatherSearchTimer = 0;
+let weatherSearchAbort = null;
+let weatherSearchResults = [];
+let weatherSearchActive = -1;
 
-function weatherCityById(id) {
-  return WEATHER_CITIES.find(c => c.id === id) || WEATHER_CITIES[0];
+function wNorm(s) { return String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').trim(); }
+function weatherPlaceKey(p) {
+  if (!p) return '';
+  const lat = Number(p.lat), lon = Number(p.lon);
+  return Number.isFinite(lat) && Number.isFinite(lon) ? `${lat.toFixed(3)},${lon.toFixed(3)}` : '';
+}
+function weatherEstimateDesign(lat, elev) {
+  const a = Math.abs(Number(lat) || 0);
+  if (a < 28) return 10;
+  return Math.round(clamp(26 - 0.92 * a - (Number(elev) || 0) * 0.004, -45, 8));
+}
+function weatherPlaceLabel(p) {
+  if (!p) return '';
+  const parts = [p.name];
+  const addUnique = v => {
+    if (!v) return;
+    const n = wNorm(v);
+    if (parts.some(x => wNorm(x) === n)) return;
+    parts.push(v);
+  };
+  addUnique(p.admin1);
+  addUnique(p.country);
+  return parts.filter(Boolean).join(', ');
+}
+function weatherCoords(lat, lon) {
+  const la = Number(lat), lo = Number(lon);
+  return `${Math.abs(la).toFixed(3)}° ${la >= 0 ? 'с. ш.' : 'ю. ш.'}, ${Math.abs(lo).toFixed(3)}° ${lo >= 0 ? 'в. д.' : 'з. д.'}`;
+}
+function weatherMakePlace(raw) {
+  const lat = Number(raw.lat), lon = Number(raw.lon);
+  const cc = String(raw.countryCode || raw.country_code || '').toUpperCase();
+  const hasDesign = raw.design != null && raw.design !== '' && Number.isFinite(Number(raw.design));
+  const known = WEATHER_KNOWN_DESIGN[wNorm(raw.name) + '|' + cc.toLowerCase()];
+  const place = {
+    id: raw.id || '',
+    name: String(raw.name || '—'),
+    admin1: raw.admin1 || '',
+    country: raw.country || (cc === 'RU' ? 'Россия' : ''),
+    countryCode: cc,
+    lat, lon,
+    elevation: Number(raw.elevation) || 0,
+    timezone: raw.timezone || '',
+    design: hasDesign ? Number(raw.design) : (known != null ? known : weatherEstimateDesign(lat, raw.elevation)),
+    designEstimated: raw.designEstimated != null ? !!raw.designEstimated : (!hasDesign && known == null)
+  };
+  for (const k of ['winter', 'summer', 'hum', 'wind', 'precip', 'press']) {
+    if (raw[k] != null && Number.isFinite(Number(raw[k]))) place[k] = Number(raw[k]);
+  }
+  return place;
+}
+function weatherClimate(place) {
+  const a = Math.abs(Number(place.lat) || 0);
+  const elev = Number(place.elevation) || 0;
+  return {
+    winter: place.winter != null ? place.winter : clamp(24 - 0.55 * a - elev * 0.004, -28, 22),
+    summer: place.summer != null ? place.summer : clamp(34 - 0.30 * a - elev * 0.003, 12, 34),
+    hum: place.hum != null ? place.hum : (a < 30 ? 72 : (a < 50 ? 72 : 79)),
+    wind: place.wind != null ? place.wind : 3.8,
+    precip: place.precip != null ? place.precip : 0.55,
+    press: place.press != null ? place.press : 748
+  };
+}
+function weatherSavePlace(place) {
+  try {
+    localStorage.setItem(WEATHER_STORE_PLACE, JSON.stringify(place));
+    localStorage.removeItem(WEATHER_STORE_LEGACY);
+  } catch (err) { /* localStorage недоступен */ }
+}
+function weatherLoadPlace() {
+  try {
+    const raw = localStorage.getItem(WEATHER_STORE_PLACE);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && p.name && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon))) return weatherMakePlace(p);
+    }
+    const legacy = localStorage.getItem(WEATHER_STORE_LEGACY);
+    if (legacy) {
+      const found = WEATHER_PRESETS.find(x => x.id === legacy) ||
+        (WEATHER_LEGACY_PLACES[legacy] ? { id: legacy, country: 'Россия', countryCode: 'RU', ...WEATHER_LEGACY_PLACES[legacy] } : null);
+      if (found) {
+        const p = weatherMakePlace(found);
+        try { localStorage.setItem(WEATHER_STORE_PLACE, JSON.stringify(p)); } catch (err) { /* игнорируем */ }
+        return p;
+      }
+    }
+  } catch (err) { /* повреждённые данные — берём город по умолчанию */ }
+  return weatherMakePlace(WEATHER_PRESETS[0]);
+}
+function weatherReadCache() {
+  try {
+    const m = JSON.parse(localStorage.getItem(WEATHER_STORE_CACHE) || '{}');
+    return m && typeof m === 'object' ? m : {};
+  } catch (err) { return {}; }
+}
+function weatherCacheGet(place) {
+  const key = weatherPlaceKey(place);
+  if (!key) return null;
+  const c = weatherReadCache()[key];
+  return c && c.placeKey === key && c.current ? c : null;
+}
+function weatherCacheSet(place, snap) {
+  const key = weatherPlaceKey(place);
+  if (!key) return;
+  const map = weatherReadCache();
+  map[key] = snap;
+  const keys = Object.keys(map);
+  if (keys.length > 8) {
+    keys.sort((a, b) => (map[a].fetchedAt || 0) - (map[b].fetchedAt || 0));
+    for (let i = 0; i < keys.length - 8; i++) delete map[keys[i]];
+  }
+  try { localStorage.setItem(WEATHER_STORE_CACHE, JSON.stringify(map)); } catch (err) { /* переполнение хранилища игнорируем */ }
 }
 function wHash(str) {
   let h = 2166136261 >>> 0;
@@ -7656,6 +7847,14 @@ function wNum(t) {
 }
 function wTemp(t) { return wNum(t) + '°'; }
 function wTempC(t) { return wNum(t) + ' °C'; }
+function wDec(v, digits = 1) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '—';
+  const p = 10 ** digits;
+  const r = Math.round(n * p) / p;
+  const s = Math.abs(r).toFixed(digits).replace('.', ',');
+  return r < 0 ? '−' + s : s;
+}
 function wFeels(t, windMs) {
   if (t <= 8 && windMs >= 1.4) {
     const v = windMs * 3.6;
@@ -7671,140 +7870,468 @@ function weatherIcon(kind) {
     case 'partly': return `<svg ${a}><circle cx="8.5" cy="8.5" r="3.1"/><path d="M8.5 2.3v1.4M2.3 8.5h1.4M4 4l1 1M13 4l-1 1"/><path d="M17.3 20a3.4 3.4 0 0 0 .5-6.76A4.8 4.8 0 0 0 8.4 11.9 3.6 3.6 0 0 0 9.2 20h8.1Z"/></svg>`;
     case 'snow': return `<svg ${a}><path d="M17.5 17a4.2 4.2 0 0 0 .6-8.36A6 6 0 0 0 6.1 7.2 4.2 4.2 0 0 0 7.3 17h10.2Z"/><path d="M8 19.6v2.2M7 20.7h2M12 20v2.4M11 21.2h2M16 19.6v2.2M15 20.7h2"/></svg>`;
     case 'rain': return `<svg ${a}><path d="M17.5 16a4.2 4.2 0 0 0 .6-8.36A6 6 0 0 0 6.1 6.2 4.2 4.2 0 0 0 7.3 16h10.2Z"/><path d="M9 19l-.9 2.3M13 19l-.9 2.3M17 19l-.9 2.3"/></svg>`;
+    case 'drizzle': return `<svg ${a}><path d="M17.5 15.5a4.2 4.2 0 0 0 .6-8.36A6 6 0 0 0 6.1 5.7 4.2 4.2 0 0 0 7.3 15.5h10.2Z"/><path d="M9 18.8v1.4M13 18.8v1.4M17 18.8v1.4"/></svg>`;
+    case 'thunder': return `<svg ${a}><path d="M17.5 15a4.2 4.2 0 0 0 .6-8.36A6 6 0 0 0 6.1 5.2 4.2 4.2 0 0 0 7.3 15h10.2Z"/><path d="m12.6 16.4-2 3.4h2.6l-1.2 3.2"/></svg>`;
     case 'fog': return `<svg ${a}><path d="M4 7h16M6.5 11h11M4 15h16M8 19h8"/></svg>`;
     default: return `<svg ${a}><path d="M17.5 19a4.5 4.5 0 0 0 .6-8.96A6.5 6.5 0 0 0 5.2 8.6 4.5 4.5 0 0 0 6.5 19h11Z"/></svg>`;
   }
 }
 function weatherAt(city, date) {
   const di = wDayIndex(date);
-  const doy = wDayOfYear(date);
+  const doyRaw = wDayOfYear(date);
+  const southern = Number(city.lat) < 0;
+  const doy = southern ? ((doyRaw + 182.5) % 365.25) : doyRaw;
   const hour = date.getHours() + date.getMinutes() / 60;
+  const cl = weatherClimate(city);
+  const seedBase = (city.id ? city.id + '|' : '') + (weatherPlaceKey(city) || city.name || 'place') + '|' + city.name;
   const season = (1 - Math.cos(2 * Math.PI * (doy - 20) / 365.25)) / 2;
-  const mean = city.winter + (city.summer - city.winter) * season;
-  const ph1 = ((wHash(city.id + '|ph1') % 1000) / 1000) * Math.PI * 2;
-  const ph2 = ((wHash(city.id + '|ph2') % 1000) / 1000) * Math.PI * 2;
-  const rDay = wRng(wHash(city.id + '|' + di));
+  const mean = cl.winter + (cl.summer - cl.winter) * season;
+  const ph1 = ((wHash(seedBase + '|ph1') % 1000) / 1000) * Math.PI * 2;
+  const ph2 = ((wHash(seedBase + '|ph2') % 1000) / 1000) * Math.PI * 2;
+  const rDay = wRng(wHash(seedBase + '|' + di));
   const anomaly = 3.3 * Math.sin((2 * Math.PI * di) / 5.7 + ph1 + 1.15 * Math.sin((2 * Math.PI * di) / 16.3)) +
     2.0 * Math.sin((2 * Math.PI * di) / 12.7 + ph2) + (rDay() - 0.5) * 1.8;
   const cloudDay = clamp(0.5 + 0.32 * Math.sin((2 * Math.PI * di) / 4.4 + ph2) + (rDay() - 0.5) * 0.55, 0.04, 1);
-  const rH = wRng(wHash(city.id + '|' + di + '|' + Math.floor(hour)));
+  const rH = wRng(wHash(seedBase + '|' + di + '|' + Math.floor(hour)));
   const cloud = clamp(cloudDay + (rH() - 0.5) * 0.26, 0, 1);
   const amp = (1.7 + 2.9 * season) * (1 - 0.55 * cloud);
   const diurnal = Math.cos((2 * Math.PI * (hour - 14)) / 24) * amp;
   const temp = mean + anomaly + diurnal + (rH() - 0.5) * 0.9;
-  const precipChance = clamp(Math.round((cloud - 0.52) * 185 * (0.55 + city.precip)), 0, 95);
+  const precipChance = clamp(Math.round((cloud - 0.52) * 185 * (0.55 + cl.precip)), 0, 95);
   const isPrecip = rH() * 100 < precipChance * 0.55;
   let kind;
-  if (isPrecip) kind = temp < 0.4 ? 'snow' : 'rain';
+  if (isPrecip) kind = temp < 0.4 ? 'snow' : (temp > 8 && rH() > 0.82 ? 'thunder' : 'rain');
   else if (cloud > 0.78) kind = 'cloudy';
   else if (cloud > 0.42) kind = 'partly';
   else kind = 'clear';
-  const rD = wRng(wHash(city.id + '|w|' + di));
-  const dayWind = city.wind * (0.62 + 0.8 * rD());
-  const wind = clamp(dayWind + (rH() - 0.5) * 1.4 + (kind === 'snow' || kind === 'rain' ? 0.7 : 0), 0.2, 18);
+  const rD = wRng(wHash(seedBase + '|w|' + di));
+  const dayWind = cl.wind * (0.62 + 0.8 * rD());
+  const wind = clamp(dayWind + (rH() - 0.5) * 1.4 + (kind === 'snow' || kind === 'rain' || kind === 'thunder' ? 0.7 : 0), 0.2, 18);
   if (kind === 'cloudy' && wind < 1.6 && temp < 6 && temp > -18 && rH() < 0.22) kind = 'fog';
-  const dirDeg = wHash(city.id + '|dir|' + di + '|' + Math.floor(hour / 3)) % 360;
-  const hum = clamp(Math.round(city.hum + (cloud - 0.5) * 16 + (isPrecip ? 10 : 0) + (rH() - 0.5) * 10), 30, 98);
-  const press = Math.round(city.press + (((wHash(city.id + '|p|' + di) % 1000) / 1000) - 0.5) * 26 + (rH() - 0.5) * 4);
-  const vis = kind === 'fog' ? 0.4 + rH() * 1.4 : kind === 'snow' ? 1.2 + rH() * 2.6 : kind === 'rain' ? 3.5 + rH() * 3.5 : kind === 'cloudy' ? 7 + rH() * 3 : 10 + rH() * 8;
+  const dirDeg = wHash(seedBase + '|dir|' + di + '|' + Math.floor(hour / 3)) % 360;
+  const hum = clamp(Math.round(cl.hum + (cloud - 0.5) * 16 + (isPrecip ? 10 : 0) + (rH() - 0.5) * 10), 30, 98);
+  const press = Math.round(cl.press + (((wHash(seedBase + '|p|' + di) % 1000) / 1000) - 0.5) * 26 + (rH() - 0.5) * 4);
+  const vis = kind === 'fog' ? 0.4 + rH() * 1.4 : kind === 'snow' ? 1.2 + rH() * 2.6 : (kind === 'rain' || kind === 'thunder') ? 3.5 + rH() * 3.5 : kind === 'cloudy' ? 7 + rH() * 3 : 10 + rH() * 8;
   return {
-    city, at: date.getTime(), temp, feels: wFeels(temp, wind), kind, wind, dirDeg,
+    city, at: date.getTime(), temp, feels: wFeels(temp, wind), kind, label: WEATHER_KIND_LABEL[kind], wind, gust: 0, dirDeg,
     dir: WIND_DIRS[Math.round(dirDeg / 45) % 8], hum, press,
     vis: Math.round(vis * 10) / 10, cloud,
     precipChance: isPrecip ? clamp(precipChance, 50, 95) : precipChance
   };
 }
-function wLoadPct(city, temp) { return clamp((20 - temp) / (20 - city.design), 0.12, 1.15) * 100; }
+function wLoadPct(city, temp) {
+  const design = Number(city.design);
+  if (design >= 5) {
+    const span = Math.max(1, 18 - design);
+    const f = clamp((18 - temp) / span, 0, 1);
+    return clamp(15 + f * 85, 15, 115);
+  }
+  return clamp((18 - temp) / (18 - design) * 100, 15, 115);
+}
 function weatherImpact(city, w) {
-  const supply = clamp(70 + (8 - w.temp) * 45 / (8 - city.design), 70, 115);
-  const load = wLoadPct(city, w.temp);
+  const load = clamp(wLoadPct(city, w.temp), 15, 115);
+  const supply = clamp(70 + 45 * clamp((load - 15) / 85, 0, 1), 70, 115);
   const windAdj = w.wind >= 4 ? Math.max(1, Math.round((w.wind - 3) * 1.1)) : 0;
   const risks = [];
+  const kind = w.kind;
+  const gust = Number(w.gust) || 0;
+  const wet = kind === 'rain' || kind === 'drizzle' || kind === 'thunder';
   if (w.temp <= -25) risks.push({ level:'danger', text:'Сильный мороз: риск разморозки трубопроводов и рост расхода газа' });
   else if (w.temp <= -15) risks.push({ level:'warn', text:'Мороз: повышенная тепловая нагрузка на котлы, контроль тяги' });
-  if (w.wind >= 10) risks.push({ level:'warn', text:'Сильный ветер: ветровая нагрузка, контроль тяги и дымовых труб' });
-  else if (w.wind >= 7) risks.push({ level:'info', text:'Порывистый ветер: поправка к температурному графику' });
-  if (w.kind === 'snow') risks.push({ level:'warn', text:'Снегопад: контроль заносов, вентиляции и кровли' });
-  if (w.kind === 'rain') risks.push({ level:'info', text:'Дождь и оттепель: контроль кровли, воронок и ливневой канализации' });
-  if (w.temp >= -3 && w.temp <= 1 && w.hum >= 80) risks.push({ level:'warn', text:'Гололёд: скользкие площадки и кровли, осторожность при обходах' });
+  else if (w.temp >= 35) risks.push({ level:'danger', text:'Сильная жара: контроль охлаждения оборудования, вентиляции и персонала' });
+  else if (w.temp >= 30) risks.push({ level:'warn', text:'Жара: повышенная нагрузка на вентиляцию и электрооборудование' });
+  if (w.wind >= 10 || gust >= 15) risks.push({ level:'warn', text:`Сильный ветер${gust > w.wind ? ' (порывы до ' + wDec(gust, 0) + ' м/с)' : ''}: ветровая нагрузка, контроль тяги и дымовых труб` });
+  else if (w.wind >= 7 || gust >= 11) risks.push({ level:'info', text:`Порывистый ветер${gust > w.wind ? ' (до ' + wDec(gust, 0) + ' м/с)' : ''}: поправка к температурному графику` });
+  if (kind === 'snow') risks.push({ level:'warn', text:'Снегопад: контроль заносов, вентиляции и кровли' });
+  if (kind === 'thunder') risks.push({ level:'warn', text:'Гроза: ограничить работы на кровле, дымовых трубах и открытых площадках' });
+  if (kind === 'rain' || kind === 'drizzle') risks.push({ level:'info', text: w.temp > 0 && w.temp <= 3 ? 'Дождь и оттепель: контроль кровли, воронок и ливневой канализации' : 'Осадки: контроль кровли, воронок и ливневой канализации' });
+  if (kind === 'fog' || (w.vis != null && w.vis > 0 && w.vis < 1)) risks.push({ level:'warn', text:'Туман / ограниченная видимость: осторожность при обходах и на подъездных путях' });
+  if (w.temp >= -3 && w.temp <= 1 && (w.hum >= 80 || wet || kind === 'snow')) risks.push({ level:'warn', text:'Гололёд: скользкие площадки и кровли, осторожность при обходах' });
   if (!risks.length) risks.push({ level:'ok', text:'Погодных рисков для работы котельных нет' });
   return { supply: Math.round(supply * 10) / 10, load: Math.round(load), windAdj, risks };
 }
 function weatherCurrentInfo(now = Date.now()) {
+  const place = weatherPlace || weatherMakePlace(WEATHER_PRESETS[0]);
+  const key = weatherPlaceKey(place);
+  const snap = weatherSnapshot && weatherSnapshot.placeKey === key ? weatherSnapshot : null;
+  if (snap) {
+    const c = snap.current;
+    const w = {
+      temp: Number(c.temp) || 0,
+      feels: c.feels != null ? Number(c.feels) : Math.round(Number(c.temp) || 0),
+      kind: c.kind || 'cloudy', label: c.label || WEATHER_KIND_LABEL[c.kind] || 'Облачно',
+      wind: Number(c.wind) || 0, gust: Number(c.gust) || 0, dirDeg: c.dirDeg || 0, dir: c.dir || '',
+      hum: c.hum != null ? c.hum : 0, press: c.press != null ? c.press : 0,
+      vis: c.vis != null ? c.vis : 0, cloud: c.cloud != null ? c.cloud : 0,
+      precipChance: c.precipChance || 0, precip: c.precip || 0,
+      obsTime: c.time || '', online: true
+    };
+    return {
+      city: place, place, w, imp: weatherImpact(place, w),
+      source: 'open-meteo', sourceLabel: weatherStatus === 'online' ? 'Open-Meteo' : 'Open-Meteo (кэш)',
+      snapshot: snap, stale: Date.now() - (snap.fetchedAt || 0) > WEATHER_REFRESH_MS
+    };
+  }
   const d = new Date(now);
-  const city = weatherCityById(weatherCity);
-  const w = weatherAt(city, new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()));
-  return { city, w, imp: weatherImpact(city, w) };
+  const w = weatherAt(place, new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()));
+  return { city: place, place, w, imp: weatherImpact(place, w), source: 'offline', sourceLabel: 'офлайн-модель', snapshot: null, stale: false };
 }
-function renderWeather() {
-  const now = new Date();
-  const city = weatherCityById(weatherCity);
-  const cur = weatherAt(city, new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes()));
-  const imp = weatherImpact(city, cur);
+function weatherFetchJson(url, opts = {}) {
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, opts.timeout || 12000);
+  const onAbort = () => ctrl.abort();
+  if (opts.signal) {
+    if (opts.signal.aborted) ctrl.abort();
+    else opts.signal.addEventListener('abort', onAbort, { once: true });
+  }
+  return fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } })
+    .then(res => {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    })
+    .catch(err => {
+      if (timedOut) { const e = new Error('таймаут'); e.name = 'TimeoutError'; throw e; }
+      throw err;
+    })
+    .finally(() => {
+      clearTimeout(timer);
+      if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
+    });
+}
+function wmoInfo(code) {
+  const c = Number(code);
+  if (c === 0) return { kind:'clear', label:'Ясно' };
+  if (c === 1) return { kind:'partly', label:'Преимущественно ясно' };
+  if (c === 2) return { kind:'partly', label:'Переменная облачность' };
+  if (c === 3) return { kind:'cloudy', label:'Пасмурно' };
+  if (c === 45 || c === 48) return { kind:'fog', label: c === 48 ? 'Туман с изморозью' : 'Туман' };
+  if (c >= 51 && c <= 57) return { kind:'drizzle', label: c >= 56 ? 'Ледяная морось' : (c === 55 ? 'Плотная морось' : 'Морось') };
+  if (c === 61 || c === 63 || c === 65) return { kind:'rain', label: c === 65 ? 'Сильный дождь' : (c === 63 ? 'Умеренный дождь' : 'Небольшой дождь') };
+  if (c === 66 || c === 67) return { kind:'rain', label:'Ледяной дождь' };
+  if (c >= 71 && c <= 77) return { kind:'snow', label: c === 75 ? 'Сильный снег' : (c === 77 ? 'Снежные зёрна' : (c === 73 ? 'Умеренный снег' : 'Небольшой снег')) };
+  if (c >= 80 && c <= 82) return { kind:'rain', label: c === 82 ? 'Сильный ливень' : 'Ливневый дождь' };
+  if (c === 85 || c === 86) return { kind:'snow', label:'Снегопад' };
+  if (c === 95) return { kind:'thunder', label:'Гроза' };
+  if (c === 96 || c === 99) return { kind:'thunder', label:'Гроза с градом' };
+  return { kind:'cloudy', label:'Облачно' };
+}
+function weatherNormalizeApi(place, data) {
+  if (!data || !data.current) throw new Error('Пустой ответ Open-Meteo');
+  const cur = data.current, hr = data.hourly || {}, dy = data.daily || {};
+  const num = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  const ct = String(cur.time || '').slice(0, 13);
+  let hIdx = Array.isArray(hr.time) ? hr.time.findIndex(t => String(t).slice(0, 13) === ct) : -1;
+  if (hIdx < 0) hIdx = 0;
+  const infoCur = wmoInfo(cur.weather_code);
+  const hourly = [];
+  for (let k = 0; k < 8; k++) {
+    const i = hIdx + k * 3;
+    if (!Array.isArray(hr.time) || i < 0 || i >= hr.time.length) break;
+    const info = wmoInfo(hr.weather_code ? hr.weather_code[i] : null);
+    hourly.push({
+      t: String(hr.time[i]),
+      temp: num(hr.temperature_2m ? hr.temperature_2m[i] : null) ?? (num(cur.temperature_2m) ?? 0),
+      kind: info.kind, label: info.label,
+      precip: num(hr.precipitation_probability ? hr.precipitation_probability[i] : null) ?? 0,
+      wind: num(hr.wind_speed_10m ? hr.wind_speed_10m[i] : null) ?? 0
+    });
+  }
+  const today = String(cur.time || '').slice(0, 10);
+  const daily = [];
+  if (Array.isArray(dy.time)) {
+    for (let i = 0; i < dy.time.length && daily.length < 3; i++) {
+      if (String(dy.time[i]) <= today) continue;
+      const info = wmoInfo(dy.weather_code ? dy.weather_code[i] : null);
+      daily.push({
+        date: String(dy.time[i]).slice(0, 10),
+        kind: info.kind, label: info.label,
+        tmax: num(dy.temperature_2m_max ? dy.temperature_2m_max[i] : null) ?? 0,
+        tmin: num(dy.temperature_2m_min ? dy.temperature_2m_min[i] : null) ?? 0,
+        precip: num(dy.precipitation_probability_max ? dy.precipitation_probability_max[i] : null) ?? 0,
+        wind: num(dy.wind_speed_10m_max ? dy.wind_speed_10m_max[i] : null) ?? 0
+      });
+    }
+  }
+  const dirDeg = ((num(cur.wind_direction_10m) ?? 0) % 360 + 360) % 360;
+  const wind = num(cur.wind_speed_10m) ?? 0;
+  const gust = num(cur.wind_gusts_10m) ?? 0;
+  const temp = num(cur.temperature_2m) ?? 0;
+  const feels = num(cur.apparent_temperature);
+  const pressure = num(cur.pressure_msl);
+  const visibility = num(cur.visibility);
+  return {
+    placeKey: weatherPlaceKey(place),
+    source: 'open-meteo',
+    fetchedAt: Date.now(),
+    tz: data.timezone || place.timezone || '',
+    utcOffset: num(data.utc_offset_seconds),
+    current: {
+      time: String(cur.time || ''),
+      temp,
+      feels: Math.round(feels != null ? feels : wFeels(temp, wind)),
+      kind: infoCur.kind, label: infoCur.label,
+      wind, gust, dirDeg, dir: WIND_DIRS[Math.round(dirDeg / 45) % 8],
+      hum: num(cur.relative_humidity_2m) != null ? Math.round(num(cur.relative_humidity_2m)) : null,
+      press: pressure != null ? Math.round(pressure * 0.750062) : null,
+      vis: visibility != null ? Math.round(visibility / 100) / 10 : null,
+      cloud: num(cur.cloud_cover) != null ? Math.round(num(cur.cloud_cover)) : null,
+      precip: num(cur.precipitation) ?? 0,
+      precipChance: hourly.length ? hourly[0].precip : 0,
+      isDay: cur.is_day !== 0
+    },
+    hourly, daily
+  };
+}
+function weatherForecastUrl(place) {
+  const params = new URLSearchParams({
+    latitude: Number(place.lat).toFixed(4),
+    longitude: Number(place.lon).toFixed(4),
+    current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility',
+    hourly: 'temperature_2m,precipitation_probability,weather_code,wind_speed_10m',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max',
+    timezone: 'auto',
+    wind_speed_unit: 'ms',
+    forecast_days: '4'
+  });
+  return `${WEATHER_API_URL}?${params.toString()}`;
+}
+function weatherOfflineSnapshot(place, now) {
   const base = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0);
+  const isoLocal = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:00`;
   const hourly = [];
   for (let i = 0; i < 8; i++) {
     const d = new Date(base.getTime() + i * 3 * 3600 * 1000);
-    hourly.push({ d, w: weatherAt(city, d) });
+    const w = weatherAt(place, d);
+    hourly.push({ t: isoLocal(d), temp: w.temp, kind: w.kind, label: w.label, precip: w.precipChance, wind: w.wind });
   }
-  const dayRank = k => k === 'snow' ? 5 : k === 'rain' ? 4 : k === 'fog' ? 3 : k === 'cloudy' ? 2 : k === 'partly' ? 1 : 0;
+  const dayRank = k => k === 'snow' || k === 'thunder' ? 5 : k === 'rain' ? 4 : k === 'drizzle' || k === 'fog' ? 3 : k === 'cloudy' ? 2 : k === 'partly' ? 1 : 0;
   const daily = [];
   for (let i = 1; i <= 3; i++) {
     const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     let tmin = Infinity, tmax = -Infinity, maxPrecip = 0, windMax = 0, kind = 'clear', bestRank = -1;
     for (let h = 0; h < 24; h += 3) {
-      const w = weatherAt(city, new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate(), h, 0, 0));
+      const w = weatherAt(place, new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate(), h, 0, 0));
       tmin = Math.min(tmin, w.temp); tmax = Math.max(tmax, w.temp);
       maxPrecip = Math.max(maxPrecip, w.precipChance);
       windMax = Math.max(windMax, w.wind);
       if (h >= 6 && h <= 21 && dayRank(w.kind) > bestRank) { bestRank = dayRank(w.kind); kind = w.kind; }
     }
-    daily.push({ date: dayStart, kind, tmin, tmax, precip: maxPrecip, wind: windMax });
+    daily.push({
+      date: `${dayStart.getFullYear()}-${pad2(dayStart.getMonth() + 1)}-${pad2(dayStart.getDate())}`,
+      kind, label: WEATHER_KIND_LABEL[kind], tmax, tmin, precip: maxPrecip, wind: windMax
+    });
   }
+  const curW = weatherAt(place, now);
+  return {
+    placeKey: weatherPlaceKey(place), source: 'offline', fetchedAt: now.getTime(), tz: place.timezone || '', utcOffset: null,
+    current: {
+      time: isoLocal(now), temp: curW.temp, feels: curW.feels, kind: curW.kind, label: curW.label,
+      wind: curW.wind, gust: 0, dirDeg: curW.dirDeg, dir: curW.dir, hum: curW.hum, press: curW.press,
+      vis: curW.vis, cloud: Math.round(curW.cloud * 100), precip: 0, precipChance: curW.precipChance, isDay: true
+    },
+    hourly, daily
+  };
+}
+function weatherViewSnapshot(now = new Date()) {
+  const key = weatherPlaceKey(weatherPlace);
+  if (weatherSnapshot && weatherSnapshot.placeKey === key && weatherSnapshot.current) return weatherSnapshot;
+  return weatherOfflineSnapshot(weatherPlace, now);
+}
+async function refreshWeather(force = false) {
+  const place = weatherPlace;
+  if (!place) return;
+  const key = weatherPlaceKey(place);
+  if (!force && weatherStatus === 'loading') return;
+  if (!force && weatherSnapshot && weatherSnapshot.placeKey === key && weatherSnapshot.source === 'open-meteo' && weatherStatus === 'online' && Date.now() - weatherSnapshot.fetchedAt < WEATHER_REFRESH_MS) return;
+  const seq = ++weatherReqSeq;
+  if (weatherAbort) { try { weatherAbort.abort(); } catch (err) { /* игнорируем */ } }
+  const ctrl = new AbortController();
+  weatherAbort = ctrl;
+  weatherLastAttemptAt = Date.now();
+  weatherStatus = 'loading';
+  weatherError = '';
+  renderWeather();
+  try {
+    const data = await weatherFetchJson(weatherForecastUrl(place), { signal: ctrl.signal, timeout: 12000 });
+    if (seq !== weatherReqSeq || !weatherPlace || weatherPlaceKey(weatherPlace) !== key) return;
+    const snap = weatherNormalizeApi(place, data);
+    weatherSnapshot = snap;
+    weatherStatus = 'online';
+    weatherError = '';
+    weatherCacheSet(place, snap);
+    renderWeather();
+  } catch (err) {
+    if (seq !== weatherReqSeq || !weatherPlace || weatherPlaceKey(weatherPlace) !== key) return;
+    weatherStatus = 'offline';
+    weatherError = (err && err.name === 'TimeoutError') ? 'таймаут запроса' : 'нет связи';
+    const cached = weatherCacheGet(place);
+    weatherSnapshot = cached || (weatherSnapshot && weatherSnapshot.placeKey === key ? weatherSnapshot : null);
+    renderWeather();
+  }
+}
+function weatherSetPlace(raw) {
+  const place = weatherMakePlace(raw || {});
+  if (!place.name || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)) return;
+  if (weatherAbort) { try { weatherAbort.abort(); } catch (err) { /* игнорируем */ } weatherAbort = null; }
+  weatherReqSeq++;
+  weatherPlace = place;
+  weatherSavePlace(place);
+  const cached = weatherCacheGet(place);
+  weatherSnapshot = cached || null;
+  weatherStatus = cached ? 'online' : 'idle';
+  weatherError = '';
+  weatherHourKey = '';
+  renderWeather();
+  refreshWeather(true);
+}
+function weatherDayParts(dateStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ''));
+  if (!m) return null;
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return { day: Number(m[3]), mon: MONTHS[Number(m[2]) - 1], dow: DAYS[dt.getUTCDay()] };
+}
+function weatherHourHM(t) {
+  const m = /T(\d{2}):(\d{2})/.exec(String(t || ''));
+  return m ? `${m[1]}:${m[2]}` : '';
+}
+function weatherRenderPlace(place) {
+  const el = $('#weather-place');
+  if (!el) return;
+  const sub = [];
+  const addSub = v => {
+    if (!v) return;
+    const n = wNorm(v);
+    if (n === wNorm(place.name) || sub.some(x => wNorm(x) === n)) return;
+    sub.push(v);
+  };
+  addSub(place.admin1); addSub(place.country);
+  const cc = place.countryCode ? `<span class="wx-cc">${esc(place.countryCode)}</span>` : '';
+  const loading = weatherStatus === 'loading';
+  el.innerHTML =
+    `<div class="wx-place-main">` +
+      `<div class="wx-place-name">${esc(place.name)}${cc}</div>` +
+      (sub.length ? `<div class="wx-place-sub">${esc(sub.join(' · '))}</div>` : '') +
+      `<div class="wx-place-meta">${esc(weatherCoords(place.lat, place.lon))}${place.timezone ? ' · ' + esc(place.timezone) : ''}</div>` +
+    `</div>` +
+    `<button class="btn wx-refresh" id="weather-refresh" type="button" title="Запросить свежие данные Open-Meteo"${loading ? ' disabled' : ''}>${loading ? '<span class="wx-spin"></span> ' : '↻ '}Обновить</button>`;
+}
+function renderWeather() {
+  const now = new Date();
+  const place = weatherPlace;
+  if (!place) return;
+  const snap = weatherViewSnapshot(now);
+  const cur = snap.current;
+  const imp = weatherImpact(place, cur);
+  const isOnline = snap.source === 'open-meteo';
+  const ageMs = Math.max(0, Date.now() - (snap.fetchedAt || Date.now()));
+  const stale = isOnline && ageMs > WEATHER_REFRESH_MS;
+  const hourly = Array.isArray(snap.hourly) ? snap.hourly : [];
+  const daily = Array.isArray(snap.daily) ? snap.daily : [];
+  const pKey = weatherPlaceKey(place);
+
+  weatherRenderPlace(place);
+  $$('#weather-quick .wx-chip').forEach(b => {
+    const pr = WEATHER_PRESETS.find(x => x.id === b.dataset.preset);
+    b.classList.toggle('active', !!(pr && weatherPlaceKey(pr) === pKey));
+  });
   const btnTemp = $('#weather-btn-temp');
   if (btnTemp) btnTemp.textContent = wTemp(cur.temp);
-  const sel = $('#weather-city');
-  if (sel && sel.value !== city.id) sel.value = city.id;
-  weatherHourKey = weatherCity + '|' + now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate() + '-' + now.getHours();
+  const btnTop = $('#btn-weather');
+  if (btnTop) {
+    btnTop.title = `Погода: ${place.name} — ${isOnline ? 'Open-Meteo' : 'офлайн-модель'} · открыть панель`;
+    btnTop.setAttribute('aria-label', `Погода: ${place.name}, ${wTemp(cur.temp)} — открыть панель`);
+  }
+  weatherHourKey = pKey + '|' + now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate() + '-' + now.getHours();
+
+  const isLoading = weatherStatus === 'loading';
+  let sourceHtml;
+  if (isLoading) {
+    sourceHtml = `<span class="wx-source loading"><i class="wx-spin"></i>${isOnline ? 'Обновляем Open-Meteo…' : 'Запрос Open-Meteo…'}</span>`;
+  } else if (isOnline) {
+    sourceHtml = (weatherStatus === 'offline' || stale)
+      ? `<span class="wx-source cached">Open-Meteo · кэш${ageMs > 60000 ? ' · ' + esc(fmtHM(new Date(snap.fetchedAt))) : ''}</span>`
+      : `<span class="wx-source online">Open-Meteo</span>`;
+  } else {
+    sourceHtml = `<span class="wx-source offline">офлайн-модель</span>`;
+  }
+  const obsHM = weatherHourHM(cur.time);
+  const updatedLine = isOnline
+    ? `Наблюдение на ${esc(obsHM || '—')} по местному времени города`
+    : `Расчёт на ${fmtHM(now)} (ваше время)`;
+  const receivedLine = isOnline && weatherStatus === 'online'
+    ? `<span>Получено в ${fmtHM(new Date(snap.fetchedAt))} (ваше время)</span>` : '';
+  const offlineReason = !isOnline && weatherStatus === 'offline' && weatherError
+    ? `<span>Open-Meteo недоступен: ${esc(weatherError)}</span>` : '';
 
   // краткий прогноз изменения нагрузки на 12 часов вперёд
-  const next12 = hourly.slice(1, 5).map(x => x.w.temp);
-  const minT = Math.min(...next12), maxT = Math.max(...next12);
-  let advice;
-  if (minT <= cur.temp - 2) {
-    const dLoad = Math.max(1, Math.round(Math.abs(wLoadPct(city, minT) - imp.load)));
-    advice = `В ближайшие 12 часов ожидается <b>похолодание до ${wTemp(minT)}</b> — тепловая нагрузка вырастет примерно на <b>${dLoad} п.п.</b>`;
-  } else if (maxT >= cur.temp + 2) {
-    const dLoad = Math.max(1, Math.round(Math.abs(imp.load - wLoadPct(city, maxT))));
-    advice = `В ближайшие 12 часов ожидается <b>потепление до ${wTemp(maxT)}</b> — тепловая нагрузка снизится примерно на <b>${dLoad} п.п.</b>`;
-  } else {
-    advice = 'В ближайшие 12 часов существенных изменений температуры не ожидается — нагрузка стабильна';
+  const next12 = hourly.slice(1, 5).map(x => x.temp);
+  let advice = 'В ближайшие 12 часов существенных изменений температуры не ожидается — нагрузка стабильна';
+  if (next12.length) {
+    const minT = Math.min(...next12), maxT = Math.max(...next12);
+    if (minT <= cur.temp - 2) {
+      const dLoad = Math.max(1, Math.round(Math.abs(wLoadPct(place, minT) - imp.load)));
+      advice = `В ближайшие 12 часов ожидается <b>похолодание до ${wTemp(minT)}</b> — тепловая нагрузка вырастет примерно на <b>${dLoad} п.п.</b>`;
+    } else if (maxT >= cur.temp + 2) {
+      const dLoad = Math.max(1, Math.round(Math.abs(imp.load - wLoadPct(place, maxT))));
+      advice = `В ближайшие 12 часов ожидается <b>потепление до ${wTemp(maxT)}</b> — тепловая нагрузка снизится примерно на <b>${dLoad} п.п.</b>`;
+    }
   }
 
+  const hourlyHtml = hourly.length
+    ? hourly.map((x, i) => {
+        const hm = weatherHourHM(x.t) || (i === 0 ? 'Сейчас' : '');
+        const label = i === 0 && !stale ? 'Сейчас' : hm;
+        return `<div class="wx-hour${i === 0 ? ' now' : ''}" title="${esc(x.label || '')}">` +
+          `<div class="wh-time">${esc(label)}</div>` +
+          weatherIcon(x.kind) +
+          `<div class="wh-temp">${wTemp(x.temp)}</div>` +
+          `<div class="wh-precip">${x.precip >= 20 ? Math.round(x.precip) + '%' : ''}</div>` +
+        `</div>`;
+      }).join('')
+    : `<div class="wx-empty">Почасовой прогноз недоступен.</div>`;
+  const dailyHtml = daily.length
+    ? daily.map(x => {
+        const dp = weatherDayParts(x.date);
+        const label = x.label || WEATHER_KIND_LABEL[x.kind] || '';
+        return `<div class="wx-day">` +
+          `<div class="wd-date">${dp ? `${dp.day} ${dp.mon}<small>${dp.dow}</small>` : '—'}</div>` +
+          weatherIcon(x.kind) +
+          `<div class="wd-cond">${esc(label)}<small>ветер до ${wDec(x.wind, 1)} м/с · осадки ${Math.round(x.precip)}%</small></div>` +
+          `<div class="wd-temp"><b>${wTemp(x.tmax)}</b> <span>/ ${wTemp(x.tmin)}</span></div>` +
+        `</div>`;
+      }).join('')
+    : `<div class="wx-empty">Прогноз на 3 дня недоступен.</div>`;
+
+  const gustHtml = cur.gust && cur.gust > cur.wind + 1.2 ? `<small>порывы до ${wDec(cur.gust, 1)} м/с</small>` : '';
+  const humHtml = cur.hum != null ? `${Math.round(cur.hum)}%` : '—';
+  const pressHtml = cur.press != null ? `${Math.round(cur.press)} мм рт. ст.` : '—';
+  const visHtml = cur.vis != null ? `${wDec(cur.vis, 1)} км` : '—';
+  const condLabel = cur.label || WEATHER_KIND_LABEL[cur.kind] || 'Облачно';
+  const designNote = place.designEstimated ? ' (оценка)' : '';
   const wrap = $('#weather-content');
   if (!wrap) return;
-  const feelsStr = wTemp(cur.feels);
   wrap.innerHTML =
     `<div class="wx-now">` +
       `<div class="wx-now-main">` +
         `<div class="wx-now-icon kind-${cur.kind}">${weatherIcon(cur.kind)}</div>` +
         `<div>` +
           `<div class="wx-now-temp">${wNum(cur.temp)}<span>°C</span></div>` +
-          `<div class="wx-now-cond"><b>${esc(WEATHER_KIND_LABEL[cur.kind])}</b> · ощущается как <b>${feelsStr}</b></div>` +
+          `<div class="wx-now-cond"><b>${esc(condLabel)}</b> · ощущается как <b>${wTemp(cur.feels)}</b></div>` +
         `</div>` +
       `</div>` +
-      `<div class="wx-updated">Обновлено в ${fmtHM(now)} · демо-данные, офлайн</div>` +
+      `<div class="wx-updated">${sourceHtml}<span>${updatedLine}</span>${receivedLine}${offlineReason}</div>` +
     `</div>` +
     `<div class="wx-metrics">` +
-      `<div class="wx-metric"><span>Ветер</span><b>${cur.wind.toFixed(1).replace('.', ',')} м/с · ${cur.dir}</b></div>` +
-      `<div class="wx-metric"><span>Влажность</span><b>${cur.hum}%</b></div>` +
-      `<div class="wx-metric"><span>Давление</span><b>${cur.press} мм рт. ст.</b></div>` +
-      `<div class="wx-metric"><span>Видимость</span><b>${cur.vis.toFixed(1).replace('.', ',')} км</b></div>` +
+      `<div class="wx-metric"><span>Ветер</span><b>${wDec(cur.wind, 1)} м/с${cur.dir ? ' · ' + esc(cur.dir) : ''}</b>${gustHtml}</div>` +
+      `<div class="wx-metric"><span>Влажность</span><b>${humHtml}</b></div>` +
+      `<div class="wx-metric"><span>Давление</span><b>${pressHtml}</b></div>` +
+      `<div class="wx-metric"><span>Видимость</span><b>${visHtml}</b></div>` +
     `</div>` +
     `<div class="wx-block">` +
-      `<div class="wx-block-head"><h3>Влияние на котельные</h3><span>график 115/70 · расчётная ${wTempC(city.design)}</span></div>` +
+      `<div class="wx-block-head"><h3>Влияние на котельные</h3><span>график 115/70 · расчётная ${wTempC(place.design)}${designNote}</span></div>` +
       `<div class="wx-impact-grid">` +
-        `<div class="wx-impact"><span>Расчётная подача</span><b>${String(imp.supply).replace('.', ',')} °C</b><small>по температурному графику</small></div>` +
+        `<div class="wx-impact"><span>Расчётная подача</span><b>${wDec(imp.supply, 1)} °C</b><small>по температурному графику</small></div>` +
         `<div class="wx-impact"><span>Тепловая нагрузка</span><b>${imp.load}%</b><small>от расчётной</small></div>` +
         `<div class="wx-impact"><span>Поправка на ветер</span><b>${imp.windAdj ? '+' + imp.windAdj + ' °C' : '—'}</b><small>к подаче (оценка)</small></div>` +
       `</div>` +
@@ -7812,30 +8339,34 @@ function renderWeather() {
       `<div class="wx-risks">${imp.risks.map(r => `<div class="wx-risk ${r.level}"><i></i><span>${esc(r.text)}</span></div>`).join('')}</div>` +
     `</div>` +
     `<div class="wx-block">` +
-      `<div class="wx-block-head"><h3>Ближайшие 24 часа</h3><span>шаг 3 ч</span></div>` +
-      `<div class="wx-hourly">${hourly.map((x, i) =>
-        `<div class="wx-hour${i === 0 ? ' now' : ''}">` +
-          `<div class="wh-time">${i === 0 ? 'Сейчас' : pad2(x.d.getHours()) + ':00'}</div>` +
-          weatherIcon(x.w.kind) +
-          `<div class="wh-temp">${wTemp(x.w.temp)}</div>` +
-          `<div class="wh-precip">${x.w.precipChance >= 20 ? x.w.precipChance + '%' : ''}</div>` +
-        `</div>`).join('')}</div>` +
+      `<div class="wx-block-head"><h3>Ближайшие 24 часа</h3><span>шаг 3 ч${isOnline ? ' · местное время города' : ''}</span></div>` +
+      (hourly.length ? `<div class="wx-hourly">${hourlyHtml}</div>` : hourlyHtml) +
     `</div>` +
     `<div class="wx-block">` +
-      `<div class="wx-block-head"><h3>Прогноз на 3 дня</h3><span>демо-модель</span></div>` +
-      `<div class="wx-daily">${daily.map(x =>
-        `<div class="wx-day">` +
-          `<div class="wd-date">${x.date.getDate()} ${MONTHS[x.date.getMonth()]}<small>${DAYS[x.date.getDay()]}</small></div>` +
-          weatherIcon(x.kind) +
-          `<div class="wd-cond">${esc(WEATHER_KIND_LABEL[x.kind])}<small>ветер до ${x.wind.toFixed(1).replace('.', ',')} м/с · осадки ${x.precip}%</small></div>` +
-          `<div class="wd-temp"><b>${wTemp(x.tmax)}</b> <span>/ ${wTemp(x.tmin)}</span></div>` +
-        `</div>`).join('')}</div>` +
+      `<div class="wx-block-head"><h3>Прогноз на 3 дня</h3><span>${isOnline ? 'Open-Meteo' : 'офлайн-модель'}</span></div>` +
+      (daily.length ? `<div class="wx-daily">${dailyHtml}</div>` : dailyHtml) +
     `</div>` +
-    `<p class="wx-note">Погода и влияние на тепловую нагрузку рассчитываются локально по демо-модели (без сети) и не являются официальным прогнозом. Выбранный город сохраняется в браузере.</p>`;
+    `<p class="wx-note">` +
+      (isOnline
+        ? `Погода: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> — открытые данные (CC BY 4.0), без API-ключа. `
+        : `Open-Meteo сейчас недоступен — показана локальная демо-модель по выбранной точке. `) +
+      `Поиск мест: Open-Meteo Geocoding; адрес при геолокации: OpenStreetMap Nominatim. ` +
+      `Влияние на котельные — демо-расчёт по графику 115/70${place.designEstimated ? '; расчётная температура оценена по широте и высоте' : ''}. ` +
+      `Место сохраняется в браузере, данные кэшируются на 10 минут.` +
+    `</p>`;
 }
 function weatherTick(now = new Date()) {
-  const key = weatherCity + '|' + now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate() + '-' + now.getHours();
+  const ts = now.getTime();
+  if (ts - weatherLastTick < 1000) return;
+  weatherLastTick = ts;
+  if (!weatherPlace) return;
+  const key = weatherPlaceKey(weatherPlace) + '|' + now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate() + '-' + now.getHours();
   if (key !== weatherHourKey) renderWeather();
+  if (weatherStatus === 'loading') return;
+  const hasSnap = weatherSnapshot && weatherSnapshot.placeKey === weatherPlaceKey(weatherPlace);
+  const staleOnline = weatherStatus === 'online' && hasSnap && ts - weatherSnapshot.fetchedAt >= WEATHER_REFRESH_MS;
+  const retryOffline = weatherStatus === 'offline' && ts - weatherLastAttemptAt >= 5 * 60 * 1000 && navigator.onLine !== false;
+  if (staleOnline || retryOffline) refreshWeather(false);
 }
 function weatherOpen() {
   const d = $('#weather-drawer');
@@ -7845,6 +8376,9 @@ function openWeatherDrawer() {
   const drawer = $('#weather-drawer');
   if (!drawer) return;
   renderWeather();
+  const key = weatherPlaceKey(weatherPlace);
+  const fresh = weatherStatus === 'online' && weatherSnapshot && weatherSnapshot.placeKey === key && Date.now() - weatherSnapshot.fetchedAt < WEATHER_REFRESH_MS;
+  if (!fresh && weatherStatus !== 'loading' && Date.now() - weatherLastAttemptAt > 15000) refreshWeather(false);
   const bd = $('#weather-backdrop'); if (bd) bd.hidden = false;
   drawer.classList.add('open');
   drawer.removeAttribute('inert');
@@ -7863,24 +8397,211 @@ function closeWeatherDrawer() {
   drawer.setAttribute('aria-hidden', 'true');
   const bd = $('#weather-backdrop'); if (bd) bd.hidden = true;
   document.body.classList.remove('weather-open');
+  weatherSearchHide();
   const btn = $('#btn-weather');
   if (btn) { btn.setAttribute('aria-expanded', 'false'); btn.classList.remove('active'); btn.focus({ preventScroll: true }); }
 }
+function weatherSearchHide() {
+  const box = $('#weather-results');
+  if (box) { box.hidden = true; box.innerHTML = ''; }
+  const input = $('#weather-city');
+  if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+  weatherSearchActive = -1;
+  weatherSearchResults = [];
+}
+function weatherSearchRender(list) {
+  const box = $('#weather-results');
+  if (!box) return;
+  weatherSearchResults = list;
+  weatherSearchActive = -1;
+  const input = $('#weather-city');
+  if (!list.length) {
+    box.hidden = true; box.innerHTML = '';
+    if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+    return;
+  }
+  box.innerHTML = list.map((r, i) => {
+    const sub = [];
+    if (r.admin1 && wNorm(r.admin1) !== wNorm(r.name)) sub.push(r.admin1);
+    if (r.country && !sub.some(x => wNorm(x) === wNorm(r.country))) sub.push(r.country);
+    const cc = r.countryCode ? `<span class="wx-res-cc">${esc(r.countryCode)}</span>` : '';
+    return `<button class="wx-result" type="button" role="option" id="wx-opt-${i}" data-idx="${i}" aria-selected="false">` +
+      `<span class="wx-res-main"><b>${esc(r.name)}</b>${cc}</span>` +
+      `<span class="wx-res-sub">${esc(sub.join(' · ') || weatherCoords(r.lat, r.lon))}</span>` +
+    `</button>`;
+  }).join('');
+  box.hidden = false;
+  if (input) input.setAttribute('aria-expanded', 'true');
+}
+function weatherSearchMove(dir) {
+  const n = weatherSearchResults.length;
+  if (!n) return;
+  weatherSearchActive = (weatherSearchActive + dir + n) % n;
+  $$('#weather-results .wx-result').forEach((el, i) => {
+    const on = i === weatherSearchActive;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (on) el.scrollIntoView({ block: 'nearest' });
+  });
+  const input = $('#weather-city');
+  if (input) input.setAttribute('aria-activedescendant', 'wx-opt-' + weatherSearchActive);
+}
+function weatherChooseSearchResult(r) {
+  if (!r) return;
+  weatherSearchHide();
+  const input = $('#weather-city');
+  if (input) input.value = '';
+  const hint = $('#weather-search-hint');
+  if (hint) hint.textContent = 'Например: Чусовой, Дакка, Берлин… Поиск по базе Open-Meteo — миллионы мест по всему миру';
+  weatherSetPlace(r);
+}
+function weatherPresetResult(p) {
+  return { id: p.id, name: p.name, admin1: p.admin1 || '', country: p.country || '', countryCode: p.countryCode || '', lat: p.lat, lon: p.lon, elevation: p.elevation || 0, timezone: p.timezone || '', design: p.design };
+}
+function weatherOnSearchInput() {
+  const input = $('#weather-city');
+  if (!input) return;
+  const q = input.value.trim();
+  const hint = $('#weather-search-hint');
+  const defaultHint = 'Например: Чусовой, Дакка, Берлин… Поиск по базе Open-Meteo — миллионы мест по всему миру';
+  clearTimeout(weatherSearchTimer);
+  weatherSearchSeq++;
+  if (weatherSearchAbort) { try { weatherSearchAbort.abort(); } catch (err) { /* игнорируем */ } weatherSearchAbort = null; }
+  if (!q) { weatherSearchHide(); if (hint) hint.textContent = defaultHint; return; }
+  const qn = wNorm(q);
+  const local = WEATHER_PRESETS
+    .filter(p => [p.name, p.admin1, p.country, p.countryCode].some(v => wNorm(v).includes(qn)))
+    .map(weatherPresetResult);
+  if (q.length < 2) {
+    weatherSearchRender(local);
+    if (hint) hint.textContent = 'Введите минимум 2 символа — поиск идёт по всемирной базе Open-Meteo';
+    return;
+  }
+  if (local.length) weatherSearchRender(local);
+  else weatherSearchHide();
+  if (hint) hint.textContent = 'Поиск по всему миру…';
+  const seq = weatherSearchSeq;
+  weatherSearchTimer = setTimeout(() => {
+    if (seq !== weatherSearchSeq) return;
+    const ctrl = new AbortController();
+    weatherSearchAbort = ctrl;
+    const url = `${WEATHER_GEO_URL}?name=${encodeURIComponent(q)}&count=10&language=ru&format=json`;
+    weatherFetchJson(url, { signal: ctrl.signal, timeout: 8000 })
+      .then(data => {
+        if (seq !== weatherSearchSeq) return;
+        const raw = Array.isArray(data && data.results) ? data.results : [];
+        const global = raw
+          .filter(r => r && Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude)))
+          .map(r => ({
+            id: r.id, name: r.name, admin1: r.admin1 || '', country: r.country || '', countryCode: r.country_code || '',
+            lat: Number(r.latitude), lon: Number(r.longitude), elevation: Number(r.elevation) || 0, timezone: r.timezone || ''
+          }));
+        const seen = new Set(local.map(x => weatherPlaceKey(x)));
+        const merged = local.slice();
+        for (const r of global) {
+          const k = weatherPlaceKey(r);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          merged.push(r);
+        }
+        weatherSearchRender(merged.slice(0, 12));
+        if (hint) hint.textContent = merged.length ? '' : 'Ничего не найдено. Проверьте написание или попробуйте латиницей (например, Dhaka).';
+      })
+      .catch(err => {
+        if (seq !== weatherSearchSeq) return;
+        if (err && err.name === 'AbortError') return;
+        if (hint) hint.textContent = local.length
+          ? 'Нет связи с Open-Meteo — показаны только быстрые города; погода считается офлайн-моделью.'
+          : 'Нет связи с Open-Meteo. Доступны быстрые города (чипы) и офлайн-модель.';
+      });
+  }, 380);
+}
+function weatherGeolocate() {
+  const hint = $('#weather-search-hint');
+  const geoBtn = $('#weather-geo');
+  const reset = () => { if (geoBtn) geoBtn.disabled = false; };
+  if (!navigator.geolocation) { if (hint) hint.textContent = 'Геолокация не поддерживается браузером — найдите город поиском.'; return; }
+  if (window.isSecureContext === false) { if (hint) hint.textContent = 'Для определения местоположения откройте страницу по HTTPS (на GitHub Pages работает).'; return; }
+  if (geoBtn) geoBtn.disabled = true;
+  if (hint) hint.textContent = 'Определяем местоположение…';
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = Number(pos.coords.latitude), lon = Number(pos.coords.longitude);
+    let name = '', admin1 = '', country = '', cc = '';
+    try {
+      const r = await weatherFetchJson(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&accept-language=ru&zoom=12`, { timeout: 5000 });
+      const a = (r && r.address) || {};
+      const city = a.city || a.town || a.village || a.municipality || a.county || a.state || '';
+      if (city) {
+        name = city;
+        admin1 = a.state || a.region || a.county || '';
+        country = a.country || '';
+        cc = String(a.country_code || '').toUpperCase();
+      }
+    } catch (err) { /* работаем без обратного геокодирования */ }
+    if (!name) name = 'Моё местоположение';
+    reset();
+    if (hint) hint.textContent = '';
+    weatherSetPlace({ name, admin1, country, countryCode: cc, lat, lon, elevation: 0, timezone: '' });
+  }, err => {
+    reset();
+    if (hint) hint.textContent = err && err.code === 1
+      ? 'Доступ к местоположению запрещён — найдите город поиском.'
+      : 'Не удалось определить местоположение — найдите город поиском.';
+  }, { enableHighAccuracy: false, timeout: 9000, maximumAge: 300000 });
+}
 function initWeather() {
-  try {
-    const saved = localStorage.getItem('kotelWeatherCity');
-    if (saved && WEATHER_CITIES.some(c => c.id === saved)) weatherCity = saved;
-  } catch (err) { /* localStorage недоступен */ }
-  const sel = $('#weather-city');
-  if (sel) {
-    sel.innerHTML = WEATHER_CITIES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
-    sel.value = weatherCity;
-    sel.addEventListener('change', () => {
-      weatherCity = weatherCityById(sel.value).id;
-      try { localStorage.setItem('kotelWeatherCity', weatherCity); } catch (err) { /* игнорируем */ }
-      renderWeather();
+  weatherPlace = weatherLoadPlace();
+  const quick = $('#weather-quick');
+  if (quick) {
+    quick.innerHTML = WEATHER_PRESETS.map(p =>
+      `<button class="wx-chip" type="button" data-preset="${esc(p.id)}" title="${esc(weatherPlaceLabel(weatherMakePlace(p)))}">${esc(p.name)}</button>`
+    ).join('');
+    quick.addEventListener('click', e => {
+      const b = e.target.closest('[data-preset]');
+      if (!b) return;
+      const p = WEATHER_PRESETS.find(x => x.id === b.dataset.preset);
+      if (p) weatherSetPlace(weatherPresetResult(p));
     });
   }
+  const input = $('#weather-city');
+  if (input) {
+    input.addEventListener('input', weatherOnSearchInput);
+    input.addEventListener('keydown', e => {
+      const box = $('#weather-results');
+      const open = box && !box.hidden && weatherSearchResults.length;
+      if (e.key === 'ArrowDown' && open) { e.preventDefault(); weatherSearchMove(1); }
+      else if (e.key === 'ArrowUp' && open) { e.preventDefault(); weatherSearchMove(-1); }
+      else if (e.key === 'Enter' && open) {
+        e.preventDefault();
+        const idx = weatherSearchActive >= 0 ? weatherSearchActive : 0;
+        weatherChooseSearchResult(weatherSearchResults[idx]);
+      } else if (e.key === 'Escape' && open) {
+        e.preventDefault();
+        e.stopPropagation();
+        input.value = '';
+        weatherSearchHide();
+        const hint = $('#weather-search-hint');
+        if (hint) hint.textContent = 'Например: Чусовой, Дакка, Берлин… Поиск по базе Open-Meteo — миллионы мест по всему миру';
+      }
+    });
+  }
+  const results = $('#weather-results');
+  if (results) {
+    results.addEventListener('click', e => {
+      const b = e.target.closest('.wx-result');
+      if (!b) return;
+      const idx = Number(b.dataset.idx);
+      if (weatherSearchResults[idx]) weatherChooseSearchResult(weatherSearchResults[idx]);
+    });
+  }
+  const placeEl = $('#weather-place');
+  if (placeEl) {
+    placeEl.addEventListener('click', e => {
+      if (e.target.closest('#weather-refresh')) refreshWeather(true);
+    });
+  }
+  const geoBtn = $('#weather-geo');
+  if (geoBtn) geoBtn.addEventListener('click', weatherGeolocate);
   const btn = $('#btn-weather');
   if (btn) btn.addEventListener('click', openWeatherDrawer);
   const close = $('#weather-close');
@@ -7891,14 +8612,25 @@ function initWeather() {
   if (drawer) {
     drawer.addEventListener('keydown', e => {
       if (e.key !== 'Tab') return;
-      const f = $$('button:not([disabled]), select:not([disabled])', drawer).filter(el => el.offsetParent !== null);
+      const f = $$('button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]', drawer).filter(el => el.offsetParent !== null);
       if (!f.length) return;
       const first = f[0], last = f[f.length - 1];
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
   }
+  document.addEventListener('click', e => {
+    if (e.target && e.target.closest && !e.target.closest('.wx-search')) {
+      const box = $('#weather-results');
+      if (box && !box.hidden) weatherSearchHide();
+    }
+  });
+  window.addEventListener('online', () => refreshWeather(true));
+  const cached = weatherCacheGet(weatherPlace);
+  if (cached) weatherSnapshot = cached;
+  weatherStatus = cached ? 'online' : 'idle';
   renderWeather();
+  refreshWeather(true);
 }
 
 /* ======================= boot ======================= */
