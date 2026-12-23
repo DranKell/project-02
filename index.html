@@ -484,8 +484,8 @@ body.paused .cam-live i{animation:none}
 .link-accent:hover{text-decoration:underline}
 
 body.has-alarm::after{content:""; position:fixed; inset:0; pointer-events:none; z-index:48; box-shadow:inset 0 0 0 2px rgba(248,113,113,.6), inset 0 0 120px rgba(248,113,113,.3); animation:edgeAlarm 1.3s ease-in-out infinite}
-body.has-warn::after{content:""; position:fixed; inset:0; pointer-events:none; z-index:48; box-shadow:inset 0 0 0 2px rgba(251,191,36,.42), inset 0 0 90px rgba(251,191,36,.14)}
 @keyframes edgeAlarm{50%{box-shadow:inset 0 0 0 3px rgba(248,113,113,.9), inset 0 0 150px rgba(248,113,113,.45)}}
+body.has-warn::after{content:""; position:fixed; inset:0; pointer-events:none; z-index:48; box-shadow:inset 0 0 0 2px rgba(251,191,36,.42), inset 0 0 90px rgba(251,191,36,.14)}
 
 .alarm-banner{position:relative; display:flex; gap:14px; align-items:flex-start; padding:14px 18px 14px 22px; margin-bottom:16px; border-radius:16px; overflow:hidden;
   background:linear-gradient(180deg, rgba(127,29,29,.55), rgba(69,10,10,.62)); border:1px solid rgba(248,113,113,.65);
@@ -493,6 +493,27 @@ body.has-warn::after{content:""; position:fixed; inset:0; pointer-events:none; z
 .alarm-banner[data-level="warn"]{background:linear-gradient(180deg, rgba(120,53,15,.38), rgba(66,32,6,.5)); border-color:rgba(251,191,36,.55); box-shadow:0 12px 30px rgba(251,191,36,.1); animation:none}
 .alarm-banner::before{content:""; position:absolute; left:0; top:0; bottom:0; width:6px; background:repeating-linear-gradient(-45deg,#f87171 0 8px,#7f1d1d 8px 16px); background-size:23px 23px; animation:stripeMove 1s linear infinite}
 .alarm-banner[data-level="warn"]::before{background:repeating-linear-gradient(-45deg,#fbbf24 0 8px,#78350f 8px 16px); background-size:23px 23px; animation:none}
+.alert-mute-btn[hidden]{display:none}
+.alert-mute-btn{display:inline-flex !important; align-items:center; margin-left:auto; padding:7px 12px; border-radius:9px; border:1px solid rgba(254,202,202,.55); background:rgba(127,29,29,.7); color:#fff; font:inherit; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; width:auto}
+.alert-mute-btn:hover{background:rgba(153,27,27,.9)}
+.alert-mute-btn.on{background:rgba(22,101,52,.75); border-color:rgba(110,231,183,.55)}
+.alert-mute-btn.attn{animation:soundPulse 1.2s ease-in-out infinite}
+#btn-alarm-mute{color:#fecaca; border-color:rgba(248,113,113,.5); background:rgba(127,29,29,.25)}
+#btn-alarm-mute.muted{color:#a7f3d0; border-color:rgba(52,211,153,.45); background:rgba(6,78,59,.35)}
+body.kiosk #btn-alarm-mute{display:none}
+body.paused .alert-mute-btn.attn{animation-play-state:paused}
+
+.stat-sub.hot{color:#fca5a5 !important; font-weight:700}
+#snap-modal[hidden]{display:none !important}
+.modal-backdrop[hidden]{display:none !important}
+.report-table td{overflow-wrap:anywhere}
+#alarm-banner{display:flex !important}
+@media print{
+  .report-table{width:100% !important; table-layout:auto}
+  .report-doc{overflow-x:visible !important}
+  #report-doc .report-section h3 span{color:#444 !important}
+}
+
 @keyframes stripeMove{to{background-position:23px 0}}
 @keyframes alarmBanner{0%,100%{box-shadow:0 0 0 1px rgba(248,113,113,.15), 0 10px 32px rgba(248,113,113,.16)}50%{box-shadow:0 0 0 2px rgba(248,113,113,.45), 0 14px 46px rgba(248,113,113,.38)}}
 .ab-icon{width:44px; height:44px; border-radius:13px; display:grid; place-items:center; flex:none; background:rgba(248,113,113,.2); color:#fecaca; border:1px solid rgba(248,113,113,.5)}
@@ -501,7 +522,7 @@ body.has-warn::after{content:""; position:fixed; inset:0; pointer-events:none; z
 .alarm-banner[data-level="alarm"] .ab-icon{animation:iconPulse 1.1s ease-in-out infinite}
 @keyframes iconPulse{50%{background:rgba(248,113,113,.42); box-shadow:0 0 22px rgba(248,113,113,.55)}}
 .ab-main{flex:1; min-width:0}
-.ab-head{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:8px}
+.ab-head{display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; margin-bottom:8px}
 .ab-title{font-size:15px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:#fee2e2}
 .alarm-banner[data-level="warn"] .ab-title{color:#fef3c7}
 .ab-count{font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; padding:2px 8px; border-radius:999px; background:rgba(248,113,113,.25); color:#fecaca}
@@ -802,6 +823,261 @@ body.paused .skud-door[data-state="open"], body.paused .lock-chip.open{animation
 .skud-inside-panel .skud-inside-scroll{max-height:none}
 .skud-legend > span{display:inline-flex; align-items:center; gap:6px}
 
+/* ---------- роли, квитирование, киоск ---------- */
+.nav-link{padding:7px 11px}
+.role-box{display:inline-flex; align-items:center; gap:7px; padding:4px 5px 4px 10px; border:1px solid #263a4e; border-radius:10px; background:#0d1824; color:var(--muted); font-size:10.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase}
+.role-box svg{width:15px; height:15px; color:#9adcff; flex:none}
+.role-box select{background:transparent; border:0; color:#e6f2fc; font:600 12px "Segoe UI",system-ui,sans-serif; color-scheme:dark; padding:3px 2px; max-width:150px}
+.role-box select:focus{outline:none}
+.role-box option{background:#0d1824; color:#e6f2fc}
+body[data-role="observer"] .role-box{border-color:rgba(251,191,36,.45)}
+body[data-role="observer"] .role-box svg{color:#fcd34d}
+#btn-kiosk{color:#bfe9ff; border-color:rgba(56,189,248,.34)}
+#btn-kiosk:hover{background:rgba(56,189,248,.1); border-color:rgba(56,189,248,.6)}
+.stat-sub{font-size:10.5px; color:var(--dim); margin-top:2px; white-space:nowrap}
+.stat-sub.hot{color:#fca5a5; font-weight:600}
+.ack-btn{display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:7px; border:1px solid rgba(56,189,248,.42); background:rgba(56,189,248,.12); color:#bfe9ff; font-size:10.5px; font-weight:700; white-space:nowrap; transition:background .15s,border-color .15s}
+.ack-btn:hover{background:rgba(56,189,248,.22); border-color:rgba(56,189,248,.7)}
+.ack-btn:disabled{opacity:.42; cursor:not-allowed}
+.ack-chip{display:inline-flex; align-items:center; gap:4px; padding:2px 7px; border-radius:6px; font-size:10px; font-weight:700; letter-spacing:.03em; white-space:nowrap}
+.ack-chip.ok{color:#6ee7b7; background:rgba(52,211,153,.12)}
+.ack-chip.wait{color:#fca5a5; background:rgba(248,113,113,.14)}
+.ack-chip.cleared{color:#9fc4de; background:rgba(56,189,248,.1)}
+.ab-item{cursor:pointer}
+.ab-item:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.ab-item-actions{display:flex; align-items:center; gap:7px; margin-left:auto; flex-wrap:wrap}
+.ab-ack{display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:8px; border:1px solid rgba(254,202,202,.55); background:rgba(255,255,255,.1); color:#fff; font-size:11px; font-weight:800; white-space:nowrap}
+.ab-ack:hover{background:rgba(255,255,255,.2)}
+.ab-ack:disabled{opacity:.45; cursor:not-allowed}
+.ab-ack.done{border-color:rgba(110,231,183,.5); background:rgba(52,211,153,.16); color:#d1fae5}
+.ab-cam{display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:8px; border:1px solid rgba(255,255,255,.28); color:#fecaca; font-size:11px; font-weight:700; white-space:nowrap}
+.ab-cam:hover{background:rgba(255,255,255,.12)}
+.ab-cam svg{width:13px; height:13px}
+.ab-ack svg{width:12px; height:12px}
+.feed-actions{display:inline-flex; align-items:center; gap:5px; margin-left:7px; vertical-align:middle}
+.feed-act{display:inline-flex; align-items:center; justify-content:center; width:24px; height:22px; border-radius:6px; border:1px solid var(--line-soft); color:var(--muted); background:rgba(255,255,255,.02)}
+.feed-act:hover{color:#bfe9ff; border-color:rgba(56,189,248,.45); background:rgba(56,189,248,.1)}
+.feed-act svg{width:12px; height:12px}
+.cam-alarm-link{display:flex; align-items:center; gap:14px; padding:11px 14px; margin-bottom:14px; border-radius:13px; border:1px solid rgba(248,113,113,.45); background:linear-gradient(180deg,rgba(127,29,29,.3),rgba(69,10,10,.24)); flex-wrap:wrap}
+.cam-alarm-link img{width:132px; height:74px; object-fit:cover; border-radius:9px; border:1px solid rgba(248,113,113,.45); background:#05090d; flex:none}
+.cam-alarm-main{flex:1; min-width:220px}
+.cam-alarm-main b{display:block; color:#fecaca; font-size:13.5px}
+.cam-alarm-main span{display:block; color:#fca5a5; font-size:12px; margin-top:2px; line-height:1.4}
+.cam-alarm-link .btn{flex:none}
+
+/* ---------- карта объектов ---------- */
+.map-layout{display:grid; grid-template-columns:minmax(0,1fr) 370px; gap:16px; align-items:start}
+.map-panel{padding:12px 12px 10px; min-width:0}
+.map-toolbar{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:2px 4px 10px}
+.map-legend{display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:11.5px; color:var(--muted)}
+.map-legend span{display:inline-flex; align-items:center; gap:6px}
+.map-legend i{width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 8px rgba(52,211,153,.55)}
+.map-legend i.warn{background:var(--amber); box-shadow:0 0 8px rgba(251,191,36,.55)}
+.map-legend i.alarm{background:var(--red); box-shadow:0 0 8px rgba(248,113,113,.7)}
+.map-wrap{position:relative; border-radius:13px; overflow:hidden; border:1px solid var(--line-soft); background:#07101a}
+#map-svg{display:block; width:100%; height:auto; min-height:480px}
+.map-pin{cursor:pointer; outline:none}
+.map-pin .pin-halo{fill:rgba(52,211,153,.1); stroke:rgba(52,211,153,.35); stroke-width:1.5}
+.map-pin .pin-core{fill:#0f2230; stroke:#34d399; stroke-width:2}
+.map-pin .pin-num{fill:#d1fae5; font:700 11px var(--mono); text-anchor:middle; dominant-baseline:central}
+.map-pin .pin-label{fill:#a9c4d9; font:600 11.5px "Segoe UI",system-ui,sans-serif; text-anchor:middle}
+.map-pin .pin-name{fill:#e6f2fc; font:700 12px "Segoe UI",system-ui,sans-serif; text-anchor:middle}
+.map-pin[data-status="warn"] .pin-halo{fill:rgba(251,191,36,.1); stroke:rgba(251,191,36,.4)}
+.map-pin[data-status="warn"] .pin-core{stroke:#fbbf24; fill:#251d09}
+.map-pin[data-status="warn"] .pin-num{fill:#fde68a}
+.map-pin[data-status="alarm"] .pin-halo{fill:rgba(248,113,113,.15); stroke:rgba(248,113,113,.55); animation:mapPulse 1.5s ease-in-out infinite}
+.map-pin[data-status="alarm"] .pin-core{stroke:#f87171; fill:#2a0d0d}
+.map-pin[data-status="alarm"] .pin-num{fill:#fecaca}
+.map-pin:hover .pin-halo,.map-pin:focus-visible .pin-halo{stroke-width:2.5; fill:rgba(56,189,248,.16); stroke:rgba(56,189,248,.7)}
+@keyframes mapPulse{50%{fill:rgba(248,113,113,.32); stroke-width:3}}
+.map-tip{position:absolute; z-index:5; pointer-events:none; padding:8px 11px; border-radius:10px; background:rgba(7,13,20,.97); border:1px solid #2b455d; box-shadow:0 10px 26px rgba(0,0,0,.55); font-size:12px; min-width:210px; max-width:290px}
+.map-tip b{display:block; color:#f2f8fd; font-size:12.5px; margin-bottom:2px}
+.map-tip span{display:block; color:var(--muted); font-size:11.5px; line-height:1.4; white-space:normal}
+.map-side{display:flex; flex-direction:column; gap:16px; min-width:0}
+.map-side .panel{padding:14px 15px}
+.map-list{display:flex; flex-direction:column; gap:4px; max-height:520px; overflow:auto; padding-right:2px}
+.map-row{display:flex; align-items:center; gap:9px; width:100%; padding:8px 9px; border-radius:10px; border:1px solid transparent; background:rgba(8,14,21,.45); text-align:left; transition:background .15s,border-color .15s}
+.map-row:hover{background:rgba(255,255,255,.04); border-color:#2b455d}
+.map-row .mr-dot{width:8px; height:8px; border-radius:50%; background:var(--green); flex:none}
+.map-row[data-status="warn"] .mr-dot{background:var(--amber)}
+.map-row[data-status="alarm"] .mr-dot{background:var(--red); box-shadow:0 0 8px var(--red)}
+.map-row .mr-main{flex:1; min-width:0}
+.map-row .mr-name{display:block; font-size:12.5px; font-weight:600; color:#e3effa; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.map-row .mr-meta{display:block; font-size:10.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px}
+.map-row .mr-val{font-family:var(--mono); font-size:12px; color:#cfe6f8; flex:none; font-variant-numeric:tabular-nums}
+.map-sum{display:grid; grid-template-columns:repeat(2,1fr); gap:8px}
+.map-sum .ms-box{padding:9px 10px; border-radius:10px; border:1px solid var(--line-soft); background:rgba(8,14,21,.5)}
+.map-sum .ms-label{display:block; font-size:10px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:600}
+.map-sum .ms-val{display:block; font-family:var(--mono); font-size:20px; font-weight:700; margin-top:1px}
+.map-sum .ms-val.red{color:#fca5a5} .map-sum .ms-val.amber{color:#fcd34d} .map-sum .ms-val.green{color:#6ee7b7}
+
+/* ---------- журнал действий ---------- */
+.log-page-grid{display:grid; grid-template-columns:1fr; gap:16px}
+.log-panel{padding:15px 18px 12px}
+.log-filters{display:flex; align-items:center; gap:9px; flex-wrap:wrap}
+.log-search{background:#0a121b; color:var(--text); border:1px solid #263a4e; border-radius:9px; padding:7px 10px; font-size:12.5px; min-width:220px}
+.log-search:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 2px rgba(56,189,248,.15)}
+.log-scroll{max-height:430px; overflow:auto; border-radius:12px; border:1px solid var(--line-soft); background:rgba(6,11,17,.45)}
+.log-table{min-width:980px}
+.log-table td{padding:8px 12px; vertical-align:middle}
+.type-badge{display:inline-flex; align-items:center; gap:5px; padding:2px 8px; border-radius:6px; font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap}
+.type-badge.alarm{color:#fca5a5; background:rgba(248,113,113,.14)}
+.type-badge.warn{color:#fcd34d; background:rgba(251,191,36,.13)}
+.type-badge.ok{color:#6ee7b7; background:rgba(52,211,153,.12)}
+.type-badge.door{color:#fcd34d; background:rgba(251,191,36,.13)}
+.type-badge.info{color:#7dd3fc; background:rgba(56,189,248,.12)}
+.type-badge.note{color:#c4b5fd; background:rgba(167,139,250,.13)}
+.log-user{font-size:11.5px; color:var(--muted); white-space:nowrap}
+.note-composer{display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin-top:12px; padding-top:12px; border-top:1px solid var(--line-soft)}
+.note-composer input{flex:1; min-width:240px; background:#0a121b; color:var(--text); border:1px solid #263a4e; border-radius:10px; padding:9px 12px; font-size:13px}
+.note-composer input:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 2px rgba(56,189,248,.15)}
+.log-empty{padding:30px 16px; text-align:center; color:var(--muted); font-size:13px}
+.log-alarm-status{display:flex; flex-direction:column; gap:2px}
+.log-alarm-status small{font-size:10.5px; color:var(--dim)}
+
+/* ---------- сменный отчёт ---------- */
+.report-toolbar{display:flex; align-items:center; gap:9px; flex-wrap:wrap}
+.report-doc{padding:28px 32px 24px; background:linear-gradient(180deg,rgba(17,28,41,.94),rgba(10,17,26,.96))}
+.report-head{display:flex; align-items:flex-start; justify-content:space-between; gap:18px; flex-wrap:wrap; border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:16px}
+.report-title{font-size:24px; font-weight:700; letter-spacing:-.01em; color:#f2f8fd}
+.report-sub{font-size:12.5px; color:var(--muted); margin-top:4px; line-height:1.5}
+.report-stamp{text-align:right; font-size:11.5px; color:var(--muted); line-height:1.55; white-space:nowrap}
+.report-stamp b{color:#e6f2fc; font-family:var(--mono); font-size:12.5px}
+.report-kpis{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:18px}
+.report-kpi{padding:11px 13px; border-radius:11px; border:1px solid var(--line-soft); background:rgba(8,14,21,.55)}
+.report-kpi span{display:block; font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600}
+.report-kpi b{display:block; font-family:var(--mono); font-size:22px; font-weight:700; margin-top:2px; color:#f2f8fd; font-variant-numeric:tabular-nums}
+.report-kpi b small{font-size:11px; color:var(--dim); font-family:"Segoe UI",system-ui,sans-serif}
+.report-kpi.red b{color:#fca5a5} .report-kpi.amber b{color:#fcd34d} .report-kpi.green b{color:#6ee7b7}
+.report-section{margin-top:20px}
+.report-section h3{font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:#a9bccd; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; gap:10px}
+.report-section h3 span{font-size:10.5px; color:var(--dim); text-transform:none; letter-spacing:0; font-weight:500}
+.report-table{width:100%; border-collapse:collapse; font-size:12px}
+.report-table th{text-align:left; padding:7px 9px; border-bottom:1px solid var(--line); color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.05em; white-space:nowrap}
+.report-table td{padding:7px 9px; border-bottom:1px solid rgba(29,46,64,.55); color:#d6e4f1; vertical-align:top}
+.report-table tr:last-child td{border-bottom:0}
+.report-table td.mono{font-family:var(--mono); font-size:11.5px; white-space:nowrap}
+.report-table td.num{text-align:right; font-family:var(--mono); white-space:nowrap}
+.report-table .rp-obj{font-weight:600; color:#e6f2fc; white-space:nowrap}
+.report-table .rp-muted{color:var(--dim)}
+.report-note-box{margin-top:18px; padding:11px 13px; border-radius:11px; border:1px solid var(--line-soft); background:rgba(8,14,21,.45); font-size:12.5px; color:#c9d8e6; line-height:1.55}
+.report-note-box b{color:#e6f2fc}
+.report-sign{display:grid; grid-template-columns:1fr 1fr; gap:36px; margin-top:28px; padding-top:14px; border-top:1px solid var(--line)}
+.report-sign div{font-size:12px; color:var(--muted)}
+.report-sign b{display:block; color:#dbe8f4; margin-bottom:18px; font-weight:600}
+.report-sign span{display:block; border-bottom:1px solid #3a5369; height:18px; margin-bottom:5px}
+.report-print-note{font-size:11px; color:var(--dim); margin-top:18px; text-align:center}
+
+/* ---------- уведомления ---------- */
+.notify-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:16px}
+.notify-rule{padding:14px 16px 13px; border-radius:14px; border:1px solid var(--line); background:linear-gradient(180deg,rgba(17,29,43,.85),rgba(10,17,26,.85))}
+.nr-head{display:flex; align-items:flex-start; gap:10px; margin-bottom:10px}
+.nr-main{flex:1; min-width:0}
+.nr-main h3{font-size:14px; font-weight:700; color:#f0f7fd}
+.nr-main p{font-size:11px; color:var(--dim); margin-top:1px}
+.switch{position:relative; display:inline-block; width:40px; height:22px; flex:none}
+.switch input{opacity:0; width:0; height:0}
+.switch span{position:absolute; inset:0; border-radius:999px; background:#1b2b3c; border:1px solid #2b4055; transition:.2s; cursor:pointer}
+.switch span::before{content:""; position:absolute; width:16px; height:16px; left:2px; top:2px; border-radius:50%; background:#8ea3b7; transition:.2s}
+.switch input:checked + span{background:rgba(52,211,153,.28); border-color:rgba(52,211,153,.62)}
+.switch input:checked + span::before{transform:translateX(18px); background:#6ee7b7}
+.switch input:focus-visible + span{outline:2px solid var(--accent); outline-offset:2px}
+.nr-row{display:flex; align-items:flex-start; gap:9px; margin-top:8px; flex-wrap:wrap}
+.nr-row > label{font-size:10.5px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; padding-top:6px; min-width:76px}
+.nr-channels{display:flex; gap:6px; flex-wrap:wrap}
+.ch-check{display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:7px; border:1px solid var(--line-soft); background:rgba(8,14,21,.5); font-size:11.5px; color:var(--muted); cursor:pointer}
+.ch-check input{accent-color:#38bdf8; width:13px; height:13px}
+.ch-check:has(input:checked){color:#bfe9ff; border-color:rgba(56,189,248,.38); background:rgba(56,189,248,.1)}
+.nr-input,.nr-textarea{flex:1; min-width:180px; background:#0a121b; color:var(--text); border:1px solid #263a4e; border-radius:8px; padding:7px 9px; font-size:12px; font-family:inherit}
+.nr-input:focus,.nr-textarea:focus{outline:none; border-color:var(--accent)}
+.nr-textarea{min-height:58px; resize:vertical; line-height:1.4}
+.nr-foot{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; flex-wrap:wrap}
+.nr-stat{font-size:10.5px; color:var(--dim)}
+.notify-log-panel{padding:15px 18px 12px}
+.notify-log-scroll{max-height:360px; overflow:auto; border-radius:12px; border:1px solid var(--line-soft); background:rgba(6,11,17,.45)}
+.notify-log-table{min-width:760px}
+.status-chip{display:inline-flex; align-items:center; gap:5px; padding:2px 7px; border-radius:6px; font-size:10px; font-weight:700; white-space:nowrap}
+.status-chip.ok{color:#6ee7b7; background:rgba(52,211,153,.12)}
+.status-chip.retry{color:#fcd34d; background:rgba(251,191,36,.13)}
+.status-chip.err{color:#fca5a5; background:rgba(248,113,113,.14)}
+.notify-summary{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:16px}
+.notify-summary .ss-card{padding:11px 13px}
+
+/* ---------- энергоэффективность ---------- */
+.energy-grid{display:grid; grid-template-columns:minmax(0,1fr) 390px; gap:16px; align-items:start; margin-bottom:16px}
+.energy-panel{padding:15px 18px 13px; min-width:0}
+.energy-chart-wrap{height:330px; border-radius:12px; overflow:hidden; background:rgba(6,11,17,.55); border:1px solid var(--line-soft)}
+#energy-canvas{width:100%; height:100%; display:block}
+.energy-table{width:100%; border-collapse:collapse; font-size:12px; min-width:880px}
+.energy-table th{position:sticky; top:0; z-index:2; background:#0d1824; color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; text-align:right; padding:8px 9px; border-bottom:1px solid var(--line); white-space:nowrap}
+.energy-table th:first-child{text-align:left}
+.energy-table td{padding:7px 9px; border-bottom:1px solid rgba(29,46,64,.55); text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap; color:#dbe8f4}
+.energy-table td:first-child{text-align:left; font-family:inherit; font-weight:600; color:#e6f2fc}
+.energy-table tr:last-child td{border-bottom:0}
+.energy-table tr:hover td{background:rgba(255,255,255,.025)}
+.eff-wrap{display:flex; align-items:center; justify-content:flex-end; gap:7px}
+.eff-bar{width:74px; height:6px; border-radius:6px; background:#17283a; overflow:hidden; flex:none}
+.eff-bar i{display:block; height:100%; border-radius:6px; background:linear-gradient(90deg,#f87171,#fbbf24,#34d399)}
+.eff-val{font-size:11.5px}
+.eff-val.good{color:#6ee7b7} .eff-val.warn{color:#fcd34d} .eff-val.bad{color:#fca5a5}
+.energy-note{font-size:11px; color:var(--dim); line-height:1.5; margin-top:9px}
+.energy-side{display:flex; flex-direction:column; gap:16px}
+.energy-side .panel{padding:15px 17px}
+.energy-rank{display:flex; flex-direction:column; gap:7px}
+.er-row{display:flex; align-items:center; gap:8px; font-size:12px}
+.er-row .er-name{flex:1; min-width:0; color:#c9d8e6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.er-row .er-bar{width:90px; height:6px; border-radius:6px; background:#17283a; overflow:hidden; flex:none}
+.er-row .er-bar i{display:block; height:100%; border-radius:6px; background:linear-gradient(90deg,#34d399,#fbbf24,#f87171)}
+.er-row b{font-family:var(--mono); font-size:11.5px; color:#dbe8f4; width:58px; text-align:right; flex:none}
+.er-row .er-sub{font-size:10.5px; color:var(--dim); font-family:var(--mono); white-space:nowrap; flex:none}
+
+/* ---------- киоск / видеостена ---------- */
+body.kiosk .main-nav, body.kiosk .brand-sub, body.kiosk .demo-badge, body.kiosk #btn-sound,
+body.kiosk #btn-pause, body.kiosk #btn-fs, body.kiosk #btn-kiosk, body.kiosk .role-box,
+body.kiosk .tabs, body.kiosk .crumbs, body.kiosk .house-actions, body.kiosk .alarm-banner,
+body.kiosk .foot, body.kiosk .page-head .panel-meta{display:none !important}
+body.kiosk #toasts{display:none !important}
+body.kiosk #alarm-banner{display:none !important}
+body.kiosk .topbar{justify-content:space-between; padding:10px 26px}
+body.kiosk .wrap{max-width:none; padding:14px 26px 20px}
+body.kiosk .house-title-row h1{font-size:34px}
+body.kiosk .house-sub{font-size:13px}
+body.kiosk .house-head{margin-bottom:16px}
+body.kiosk .metric-val{font-size:27px}
+body.kiosk .panel-head h2{font-size:14px}
+body.kiosk .sensor-name{font-size:14px}
+body.kiosk .sensor-val{font-size:24px}
+body.kiosk .ov-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,.65fr); gap:18px}
+body.kiosk #mimic-svg{min-width:0}
+body.kiosk .journal-panel .journal{max-height:320px}
+#kiosk-hud{position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:60; display:flex; align-items:center; gap:16px; padding:8px 12px 8px 16px; border-radius:999px; background:rgba(7,13,20,.92); border:1px solid rgba(56,189,248,.35); box-shadow:0 12px 34px rgba(0,0,0,.5); backdrop-filter:blur(10px); font-size:12px; max-width:calc(100vw - 24px); flex-wrap:wrap; justify-content:center}
+.kh-badge{display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:999px; background:rgba(56,189,248,.14); border:1px solid rgba(56,189,248,.35); color:#bfe9ff; font-size:10px; font-weight:800; letter-spacing:.09em}
+.kh-badge i{width:6px; height:6px; border-radius:50%; background:#38bdf8; box-shadow:0 0 8px #38bdf8; animation:pulse 1.6s infinite}
+.kh-counts{display:flex; align-items:center; gap:10px; color:var(--muted); white-space:nowrap}
+.kh-counts b{color:#e6f2fc; font-family:var(--mono)}
+.kh-next{color:var(--dim); white-space:nowrap}
+#kiosk-exit{padding:4px 10px; border-radius:8px; border:1px solid #2b455d; color:#cfe6f8; font-size:11px; font-weight:700; white-space:nowrap}
+#kiosk-exit:hover{background:rgba(255,255,255,.06); border-color:#3b5d7d}
+
+/* ---------- печать сменного отчёта ---------- */
+@media print{
+  body{background:#fff !important; color:#111; font-size:11px}
+  body::before, body::after{display:none !important}
+  .topbar, .foot, .toasts, #kiosk-hud, .page-head, .report-toolbar, .main-nav{display:none !important}
+  .wrap{max-width:none; padding:0}
+  #view-report{display:block !important}
+  .report-doc{background:#fff !important; border:0 !important; box-shadow:none !important; padding:0 !important; color:#111 !important}
+  .report-title, .report-section h3, .report-kpi b, .report-table .rp-obj, .report-note-box b, .report-sign b{color:#111 !important}
+  .report-sub, .report-stamp, .report-kpi span, .report-table th, .report-sign div, .report-print-note{color:#444 !important}
+  .report-kpi, .report-note-box, .report-table th, .report-table td{border-color:#bbb !important; background:#fff !important; color:#111 !important}
+  .report-table td{color:#111 !important}
+  .report-kpi.red b, .report-kpi.amber b, .report-kpi.green b{color:#111 !important}
+  .report-section{margin-top:14px}
+  .report-sign span{border-color:#777 !important}
+  .report-doc a{color:#111 !important; text-decoration:none}
+  @page{size:A4 landscape; margin:10mm}
+}
+
 /* ---------- модальное окно подтверждения ---------- */
 body.modal-open{overflow:hidden}
 .modal-backdrop{position:fixed; inset:0; z-index:90; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(2,6,11,.74); backdrop-filter:blur(5px); animation:modalFade .16s ease-out}
@@ -892,6 +1168,72 @@ body.modal-open{overflow:hidden}
   .sd-open-btn{min-width:0; flex:1}
   .sd-cmd-hint{width:100%}
 }
+@media (max-width:1280px){
+  .map-layout,.energy-grid{grid-template-columns:1fr}
+  .map-side{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start}
+  .map-list{max-height:360px}
+  .notify-grid{grid-template-columns:1fr}
+}
+@media (max-width:900px){
+  .report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .report-doc{padding:20px 18px; overflow-x:auto; -webkit-overflow-scrolling:touch}
+  .map-side{grid-template-columns:1fr}
+  .map-sum{grid-template-columns:repeat(4,1fr)}
+  .notify-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .log-search{min-width:0; flex:1}
+  .report-stamp{text-align:left}
+  .report-sign{grid-template-columns:1fr; gap:20px}
+  body.kiosk .ov-grid{grid-template-columns:1fr}
+  body.kiosk .wrap{padding:12px 14px}
+  body.kiosk .house-title-row h1{font-size:24px}
+}
+@media (max-width:560px){
+  .role-box{padding:3px 4px 3px 7px}
+  .role-box > span{display:none}
+  .role-box select{max-width:120px; font-size:11px}
+  #btn-kiosk span{display:none}
+  .report-kpis{grid-template-columns:1fr}
+  .map-sum{grid-template-columns:repeat(2,1fr)}
+  .notify-summary{grid-template-columns:1fr}
+  .report-head{display:block}
+  .ab-item-actions{margin-left:0; width:100%}
+  .ab-ack,.ab-cam{flex:1; justify-content:center}
+  #kiosk-hud{gap:8px; border-radius:14px; padding:7px 10px}
+  .kh-next{display:none}
+}
+
+/* ---------- дополнения: квитирование, снимки, карта, роли ---------- */
+.nav-badge.ack-badge{background:rgba(248,113,113,.2); color:#fecaca}
+.nav-badge.ack-badge[hidden]{display:none}
+.nav-link.active .nav-badge.ack-badge{background:rgba(248,113,113,.34); color:#fff}
+body[data-role="observer"] .sd-open-btn:disabled{opacity:.42; cursor:not-allowed; pointer-events:none}
+body[data-role="observer"] .lock-chip-btn{opacity:.5; cursor:not-allowed; pointer-events:none}
+body[data-role="observer"] .skud-demo-actions .btn{opacity:.45; cursor:not-allowed; pointer-events:none}
+body[data-role="observer"] .feed-act[disabled]{opacity:.35; cursor:not-allowed}
+body[data-role="observer"] #log-actions .ack-btn[disabled]{opacity:.3; cursor:not-allowed}
+.map-pin .pin-unacked{display:none; fill:#38bdf8; stroke:#07101a; stroke-width:2}
+.map-pin[data-unacked="1"] .pin-unacked{display:block}
+.snap-mini{display:inline-flex; padding:0; border-radius:7px; overflow:hidden; border:1px solid rgba(248,113,113,.45); background:#05090d; cursor:pointer; vertical-align:middle}
+.snap-mini img{display:block; width:74px; height:42px; object-fit:cover}
+.snap-mini:hover,.snap-mini:focus-visible{border-color:#fca5a5; outline:none; box-shadow:0 0 0 2px rgba(248,113,113,.25)}
+#snap-modal .modal{width:min(860px,100%)}
+#snap-img{display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:12px; border:1px solid rgba(248,113,113,.4); background:#05090d; margin-bottom:12px}
+.snap-cap{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:6px}
+.snap-cap b{color:#fecaca}
+.nl-msg{min-width:240px; max-width:380px; white-space:normal; line-height:1.4}
+.plan-row{display:grid; grid-template-columns:96px minmax(0,1fr) 54px; align-items:center; gap:8px; margin-bottom:8px; font-size:11.5px}
+.plan-row .pr-name{color:#c9d8e6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.plan-row .pr-bar{height:7px; border-radius:6px; background:#17283a; overflow:hidden; position:relative}
+.plan-row .pr-bar i{display:block; height:100%; border-radius:6px; background:linear-gradient(90deg,#38bdf8,#34d399)}
+.plan-row .pr-bar.over i{background:linear-gradient(90deg,#34d399,#fbbf24)}
+.plan-row .pr-bar.low i{background:linear-gradient(90deg,#fbbf24,#f87171)}
+.plan-row b{font-family:var(--mono); font-size:11px; color:#dbe8f4; text-align:right}
+.plan-row .pr-meta{grid-column:2 / 4; font-size:10px; color:var(--dim); margin-top:-5px}
+.energy-table tbody tr{cursor:pointer}
+.log-table td[data-snap-cell]{padding-top:5px; padding-bottom:5px}
+.report-notes-list{margin:0; padding-left:18px; color:#d6e4f1; font-size:12.5px; line-height:1.6}
+.report-notes-list li{margin-bottom:4px}
+.report-notes-list small{color:var(--dim); font-size:10.5px; margin-left:4px}
 </style>
 </head>
 <body>
@@ -907,9 +1249,14 @@ body.modal-open{overflow:hidden}
     </div>
   </div>
   <nav class="main-nav" aria-label="Разделы">
-    <a class="nav-link active" href="#/" data-nav="overview">Оперативная сводка</a>
-    <a class="nav-link" href="#/skud" data-nav="skud">СКУД и доступ<span class="nav-badge" id="nav-skud-badge">0</span></a>
-    <a class="nav-link" href="#/archive" data-nav="archive">Архив и отчёты</a>
+    <a class="nav-link active" href="#/" data-nav="overview">Сводка</a>
+    <a class="nav-link" href="#/map" data-nav="map">Карта</a>
+    <a class="nav-link" href="#/skud" data-nav="skud">СКУД<span class="nav-badge" id="nav-skud-badge">0</span></a>
+    <a class="nav-link" href="#/archive" data-nav="archive">Архив</a>
+    <a class="nav-link" href="#/energy" data-nav="energy">Энергия</a>
+    <a class="nav-link" href="#/log" data-nav="log">Журнал<span class="nav-badge ack-badge" id="nav-log-badge">0</span></a>
+    <a class="nav-link" href="#/report" data-nav="report">Отчёт</a>
+    <a class="nav-link" href="#/notify" data-nav="notify">Уведомления</a>
   </nav>
   <div class="topbar-right">
     <button class="topbar-alarm" id="topbar-alarm" type="button" hidden title="Перейти к аварийной котельной">
@@ -918,9 +1265,26 @@ body.modal-open{overflow:hidden}
     </button>
     <div class="clock" aria-live="off"><span id="clock-time">--:--:--</span><span id="clock-date">—</span></div>
     <div class="demo-badge" id="demo-badge"><span class="dot"></span>ДЕМО-ДАННЫЕ</div>
+    <div class="role-box" title="Роль пользователя в демо-стенде: влияет на квитирование, открытие дверей и настройки уведомлений">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      <span>Роль</span>
+      <select id="role-select" aria-label="Роль пользователя">
+        <option value="dispatcher">Диспетчер</option>
+        <option value="supervisor">Начальник смены</option>
+        <option value="observer">Наблюдатель</option>
+      </select>
+    </div>
+    <button class="btn" id="btn-kiosk" type="button" title="Режим видеостены: автопереход по объектам, крупные шрифты">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 21h8M12 16.5V21"/></svg>
+      <span>Киоск</span>
+    </button>
     <button class="btn" id="btn-sound" type="button" title="Звуковая сигнализация при аварии и предупреждении">
       <svg id="ic-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
       <span id="sound-label">Звук вкл</span>
+    </button>
+    <button class="btn btn-alarm-mute" id="btn-alarm-mute" type="button" hidden aria-label="Остановить звук тревоги" title="Остановить звук тревоги">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 5 6M21 9l-5 6"/></svg>
+      <span id="alarm-mute-label">Стоп звук</span>
     </button>
     <button class="btn" id="btn-pause" type="button" title="Пауза симуляции">
       <svg id="ic-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>
@@ -932,6 +1296,13 @@ body.modal-open{overflow:hidden}
     </button>
   </div>
 </header>
+
+<div id="kiosk-hud" hidden>
+  <span class="kh-badge"><i></i>КИОСК</span>
+  <span class="kh-counts" id="kiosk-counts"></span>
+  <span class="kh-next" id="kiosk-next"></span>
+  <button id="kiosk-exit" type="button" title="Выйти из режима видеостены (Esc)">Выйти · Esc</button>
+</div>
 
 <main class="wrap">
 
@@ -962,7 +1333,7 @@ body.modal-open{overflow:hidden}
       </button>
       <button class="stat stat-alarm" id="stat-tile-alarm" type="button" data-filter="alarm" title="Показать аварийные объекты">
         <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 20h20L12 2ZM12 9v5M12 17h.01"/></svg></div>
-        <div><div class="stat-label">Аварии</div><div class="stat-num" id="stat-alarm">0</div></div>
+        <div><div class="stat-label">Аварии</div><div class="stat-num" id="stat-alarm">0</div><div class="stat-sub" id="stat-unacked">не принято: 0</div></div>
       </button>
     </div>
 
@@ -1336,6 +1707,7 @@ body.modal-open{overflow:hidden}
           <button type="button" data-layout="single">Крупный план</button>
         </div>
       </div>
+      <div id="cam-alarm-link" class="cam-alarm-link" hidden></div>
       <div id="cam-grid" class="cam-grid"></div>
       <div id="cam-thumbs" class="cam-thumbs" hidden></div>
     </div>
@@ -1492,10 +1864,202 @@ body.modal-open{overflow:hidden}
       </div>
     </section>
   </section>
+
+  <!-- ============ MAP ============ -->
+  <section id="view-map" aria-label="Карта объектов" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Карта объектов</h1>
+        <p class="sub">12 котельных на схеме города · статус, ключевые параметры и быстрый переход к объекту · клик по маркеру открывает котельную</p>
+      </div>
+      <div class="panel-meta">Демо-схема · расположение объектов условное · обновление каждую секунду</div>
+    </div>
+    <div class="map-layout">
+      <section class="panel map-panel">
+        <div class="map-toolbar">
+          <div class="map-legend">
+            <span><i></i>норма</span>
+            <span><i class="warn"></i>внимание</span>
+            <span><i class="alarm"></i>авария</span>
+            <span><i style="background:#38bdf8;box-shadow:0 0 8px #38bdf8"></i>не принята</span>
+          </div>
+          <span class="panel-meta">наведите на маркер для подсказки · клик — открыть объект</span>
+        </div>
+        <div class="map-wrap" id="map-wrap">
+          <svg id="map-svg" viewBox="0 0 1200 660" role="img" aria-label="Карта котельных города"></svg>
+          <div class="map-tip" id="map-tip" hidden></div>
+        </div>
+      </section>
+      <aside class="map-side">
+        <section class="panel">
+          <div class="panel-head"><h2>Объекты</h2><span class="panel-meta" id="map-list-meta"></span></div>
+          <div class="map-list" id="map-list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Сводка</h2><span class="panel-meta">сейчас</span></div>
+          <div class="map-sum" id="map-sum"></div>
+        </section>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ ACTION LOG ============ -->
+  <section id="view-log" aria-label="Журнал и квитирование" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Журнал и квитирование</h1>
+        <p class="sub">Жизненный цикл аварий, действия диспетчера, удалённые открытия и заметки смены · единый журнал с фильтрами и экспортом</p>
+      </div>
+      <div class="panel-meta">Квитирование доступно диспетчеру и начальнику смены · наблюдатель работает только на просмотр</div>
+    </div>
+    <div class="stats-grid">
+      <div class="stat stat-alarm">
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 20h20L12 2ZM12 9v5M12 17h.01"/></svg></div>
+        <div><div class="stat-label">Активные аварии</div><div class="stat-num" id="log-kpi-active">0</div></div>
+      </div>
+      <div class="stat stat-warn">
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 2.6 17.1A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg></div>
+        <div><div class="stat-label">Не принято</div><div class="stat-num" id="log-kpi-unacked">0</div></div>
+      </div>
+      <div class="stat stat-accent">
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></div>
+        <div><div class="stat-label">Действий за смену</div><div class="stat-num" id="log-kpi-actions">0</div></div>
+      </div>
+      <div class="stat stat-normal">
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.4-2.1"/></svg></div>
+        <div><div class="stat-label">Удалённых открытий</div><div class="stat-num" id="log-kpi-doors">0</div></div>
+      </div>
+    </div>
+    <section class="panel log-panel">
+      <div class="panel-head">
+        <h2>Аварии и квитирование</h2>
+        <div class="arch-actions">
+          <div class="seg" id="log-alarm-filter" role="group" aria-label="Фильтр аварий">
+            <button type="button" data-af="all" class="active">Все</button>
+            <button type="button" data-af="active">Активные</button>
+            <button type="button" data-af="unacked">Не приняты</button>
+            <button type="button" data-af="cleared">Восстановлены</button>
+          </div>
+          <button class="btn btn-sm" id="log-ack-all" type="button">Принять все</button>
+          <button class="btn btn-sm" id="log-export-alarms" type="button">Экспорт (CSV)</button>
+        </div>
+      </div>
+      <div class="log-scroll"><table class="jtable log-table" id="log-alarms"></table></div>
+    </section>
+    <section class="panel log-panel" style="margin-top:16px">
+      <div class="panel-head">
+        <h2>Журнал действий диспетчера</h2>
+        <div class="arch-actions">
+          <select class="select" id="log-type" aria-label="Тип действия">
+            <option value="all">Все действия</option>
+            <option value="alarm">Аварии</option>
+            <option value="door">Двери и СКУД</option>
+            <option value="control">Сценарии и сбросы</option>
+            <option value="notify">Уведомления</option>
+            <option value="note">Заметки</option>
+            <option value="system">Система и роли</option>
+          </select>
+          <select class="select" id="log-house" aria-label="Объект журнала"></select>
+          <input class="log-search" id="log-search" type="search" placeholder="Поиск по журналу…" aria-label="Поиск по журналу">
+          <button class="btn btn-sm" id="log-export-actions" type="button">Экспорт (CSV)</button>
+        </div>
+      </div>
+      <div class="log-scroll"><table class="jtable log-table" id="log-actions"></table></div>
+      <div class="note-composer">
+        <input id="log-note" type="text" maxlength="180" placeholder="Заметка диспетчера: что проверено, что передано следующей смене…" aria-label="Текст заметки">
+        <button class="btn btn-accent" id="log-note-add" type="button">Добавить заметку</button>
+        <span class="panel-meta" id="log-note-hint">заметки попадут в сменный отчёт</span>
+      </div>
+    </section>
+  </section>
+
+  <!-- ============ SHIFT REPORT ============ -->
+  <section id="view-report" aria-label="Сменный отчёт" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Сменный отчёт</h1>
+        <p class="sub">Готовый документ по текущей смене: состояние объектов, аварии и квитирование, действия, СКУД, энергоэффективность и заметки</p>
+      </div>
+      <div class="report-toolbar">
+        <button class="btn" id="report-refresh" type="button">Обновить</button>
+        <button class="btn btn-accent" id="report-print" type="button">Печать / PDF</button>
+        <button class="btn" id="report-csv" type="button">Экспорт (CSV)</button>
+      </div>
+    </div>
+    <article class="panel report-doc" id="report-doc"></article>
+  </section>
+
+  <!-- ============ NOTIFICATION RULES ============ -->
+  <section id="view-notify" aria-label="Правила уведомлений" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Правила уведомлений</h1>
+        <p class="sub">Кому и по каким событиям уходят E-mail и MAX · шаблоны сообщений, состояние доставки и повторные попытки · демо-имитация</p>
+      </div>
+      <div class="report-toolbar">
+        <button class="btn" id="notify-test" type="button">Тестовое уведомление</button>
+        <button class="btn btn-accent" id="notify-save" type="button">Сохранить настройки</button>
+      </div>
+    </div>
+    <div class="notify-summary" id="notify-summary"></div>
+    <div class="notify-grid" id="notify-rules"></div>
+    <section class="panel notify-log-panel">
+      <div class="panel-head">
+        <h2>Журнал доставки</h2>
+        <div class="arch-actions">
+          <span class="panel-meta" id="notify-log-meta">демо · повторы при ошибке</span>
+          <button class="btn btn-sm" id="notify-export" type="button">Экспорт (CSV)</button>
+        </div>
+      </div>
+      <div class="notify-log-scroll"><table class="jtable notify-log-table" id="notify-log"></table></div>
+    </section>
+  </section>
+
+  <!-- ============ ENERGY EFFICIENCY ============ -->
+  <section id="view-energy" aria-label="Энергоэффективность" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Энергоэффективность</h1>
+        <p class="sub">Удельный расход газа, КПД котла, подпитка и выполнение плана по тепловыработке · расчёт по демо-телеметрии</p>
+      </div>
+      <div class="panel-meta">Оценка: Q = G × ΔT / 1000, Гкал/ч · газ = Q × 116,3 / КПД · данные имитируются</div>
+    </div>
+    <div class="stats-grid" id="energy-kpis"></div>
+    <div class="energy-grid">
+      <section class="panel energy-panel">
+        <div class="panel-head">
+          <h2>Удельный расход газа по объектам</h2>
+          <span class="panel-meta">м³/Гкал · ниже — лучше · пунктир — среднее, точечная — цель 129,5</span>
+        </div>
+        <div class="energy-chart-wrap"><canvas id="energy-canvas"></canvas></div>
+        <div class="energy-note">Удельный расход рассчитан как отношение часового расхода газа к тепловой мощности. КПД оценивается по температуре уходящих газов и разрежению в топке. В пилоте значения будут браться из архивов OpenSCADA и коммерческого учёта газа.</div>
+      </section>
+      <aside class="energy-side">
+        <section class="panel">
+          <div class="panel-head"><h2>КПД и подпитка</h2><span class="panel-meta">рейтинг</span></div>
+          <div class="energy-rank" id="energy-rank"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>План / факт за сутки</h2><span class="panel-meta">Гкал</span></div>
+          <div id="energy-plan"></div>
+        </section>
+      </aside>
+    </div>
+    <section class="panel arch-matrix-panel">
+      <div class="panel-head">
+        <h2>Разрез по объектам · энергоэффективность</h2>
+        <div class="arch-actions">
+          <span class="panel-meta">клик по строке — открыть котельную · значения пересчитываются каждую секунду</span>
+          <button class="btn btn-sm" id="energy-export" type="button">Экспорт (CSV)</button>
+        </div>
+      </div>
+      <div class="table-wrap" style="max-height:none"><table class="energy-table" id="energy-table"></table></div>
+    </section>
+  </section>
 </main>
 
 <footer class="foot">
-  Прототип интерфейса для предварительной презентации · оперативные данные, СКУД (включая удалённое открытие двери), архив и отчёты генерируются в браузере · подключение к OpenSCADA и оборудованию не выполняется · уведомления E-mail и MAX, звуковая сигнализация и экспорт CSV имитируются
+  Прототип интерфейса для предварительной презентации · оперативные данные, СКУД (включая удалённое открытие двери), архив, квитирование, журнал действий, уведомления по правилам, энергоэффективность и сменный отчёт генерируются в браузере · подключение к OpenSCADA и оборудованию не выполняется · E-mail и MAX, звуковая сигнализация и экспорт CSV имитируются
 </footer>
 
 <div class="modal-backdrop" id="skud-modal" hidden>
@@ -1514,6 +2078,28 @@ body.modal-open{overflow:hidden}
     <div class="modal-foot">
       <button class="btn" id="skud-modal-cancel" type="button">Отмена</button>
       <button class="btn btn-warn" id="skud-modal-confirm" type="button">Открыть дверь на 5 с</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="snap-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="snap-title">
+    <button class="modal-x" id="snap-modal-x" type="button" aria-label="Закрыть окно">×</button>
+    <div class="modal-head">
+      <div class="modal-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="14" height="12" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3"/></svg>
+      </div>
+      <div>
+        <h2 id="snap-title">Снимок камеры в момент аварии</h2>
+        <p class="modal-sub snap-cap" id="snap-cap"></p>
+      </div>
+    </div>
+    <img id="snap-img" alt="Снимок с камеры в момент аварии">
+    <p class="modal-desc" id="snap-desc"></p>
+    <div class="modal-foot">
+      <button class="btn" id="snap-open-cam" type="button">Открыть камеры объекта</button>
+      <button class="btn btn-accent" id="snap-ack-btn" type="button">Принять</button>
+      <button class="btn" id="snap-close-btn" type="button">Закрыть</button>
     </div>
   </div>
 </div>
@@ -1598,6 +2184,34 @@ let tickCount = 0;
 let events = [];
 let journalDirty = true;
 
+/* ======================= роли, аварии, журнал действий, уведомления ======================= */
+const ROLES = {
+  dispatcher: { label:'Диспетчер',        canAck:true,  canDoor:true,  canControl:true,  canNote:true,  canNotify:false },
+  supervisor: { label:'Начальник смены',  canAck:true,  canDoor:true,  canControl:true,  canNote:true,  canNotify:true  },
+  observer:   { label:'Наблюдатель',      canAck:false, canDoor:false, canControl:false, canNote:false, canNotify:false }
+};
+const APP = { role: 'dispatcher' };
+const ALARMS = [];
+const ACTIONS = [];
+const LOGUI = { alarmFilter:'all', type:'all', house:'all', search:'' };
+const NOTIFY_RULES_DEF = [
+  { id:'alarm', title:'Аварии на объектах', desc:'Выход параметра за аварийный порог · немедленно, без задержки', enabled:true, email:true, max:true,
+    recipients:'дежурный инженер; начальник смены', template:'АВАРИЯ · {house}: {text} ({time})' },
+  { id:'warn', title:'Предупреждения', desc:'Приближение параметра к аварийному порогу · контроль в течение смены', enabled:true, email:true, max:false,
+    recipients:'начальник смены', template:'ВНИМАНИЕ · {house}: {text} ({time})' },
+  { id:'door', title:'СКУД: двери и доступ', desc:'Удалённое открытие двери диспетчером и незакрытая дверь', enabled:true, email:false, max:true,
+    recipients:'служба охраны; начальник смены', template:'СКУД · {house}: {text} ({time})' },
+  { id:'energy', title:'Энергоэффективность', desc:'Удельный расход газа выше цели 129,5 м³/Гкал · проверка раз в 30 с', enabled:true, email:true, max:false,
+    recipients:'главный инженер', template:'ЭНЕРГИЯ · {house}: {text} ({time})' }
+];
+const NOTIFY = {
+  rules: NOTIFY_RULES_DEF.map(r => ({ ...r })),
+  log: [], seq: 0, delSeq: 0, energyLast: {}
+};
+const kiosk = { on:false, idx:0, nextAt:0, timer:0 };
+let alarmSeq = 0, actionSeq = 0, eventSeq = 0;
+let logDirty = true, notifyDirty = true;
+
 const fmtVal = (p, v) => Number(v).toFixed(p.decimals);
 const houseById = id => HOUSES.find(h => h.id === id);
 const currentHouse = () => houseById(state.houseId);
@@ -1659,6 +2273,7 @@ function trimHistories(cutoff) {
 function simTick() {
   const now = Date.now();
   if (state.paused) {
+    notifyTick(now);
     const changed = skudTick(now, true);
     if (changed || skudAnyActive()) renderLive(now);
     return;
@@ -1689,20 +2304,25 @@ function simTick() {
   }
   if (tickCount % 30 === 0) trimHistories(now - 6 * 3600 * 1000 - 60000);
   skudTick(now);
+  notifyTick(now);
+  if (tickCount % 25 === 0) notifyCheckEnergy(now);
   updateAlarmSound();
   renderLive(now);
 }
 
 function addEvent(houseId, paramKey, level, text, t = Date.now()) {
-  events.unshift({ t, houseId, paramKey, level, text });
+  const ev = { id: 'ev' + (++eventSeq), t, houseId, paramKey, level, text };
+  events.unshift(ev);
   if (events.length > 300) events.length = 300;
   journalDirty = true;
+  return ev;
 }
 
 function handleTransition(h, key, prev, next, now) {
   const p = PARAMS[key], v = h.params[key].value;
+  const rising = rank(next) > rank(prev);
   let level, text;
-  if (rank(next) > rank(prev)) {
+  if (rising) {
     level = next;
     let th, dir;
     if (next === 'alarm') {
@@ -1712,17 +2332,46 @@ function handleTransition(h, key, prev, next, now) {
     }
     const port = next === 'alarm' ? 'аварийного порога' : 'предупредительного порога';
     text = `${p.name} ${fmtVal(p, v)} ${p.unit} — ${dir} ${port} (${fmtVal(p, th)} ${p.unit})`;
-    showToast(next, next === 'alarm' ? 'АВАРИЯ' : 'ПРЕДУПРЕЖДЕНИЕ', h.name, text);
-    soundOnTransition(next);
   } else if (next === 'warn') {
     level = 'warn';
     text = `${p.name} ${fmtVal(p, v)} ${p.unit} — аварийный уровень снят, сохраняется предупреждение`;
   } else {
     level = 'ok';
     text = `${p.name} ${fmtVal(p, v)} ${p.unit} — параметр вернулся в норму`;
-    showToast('ok', 'ВОССТАНОВЛЕНИЕ', h.name, text);
   }
-  addEvent(h.id, key, level, text, now);
+  const ev = addEvent(h.id, key, level, text, now);
+
+  if (rising && next === 'alarm') {
+    closeOpenAlarms(h.id, key, now, 'переход на аварийный уровень');
+    const rec = createAlarmRecord(h, key, 'alarm', text, now);
+    ev.alarmId = rec.id;
+    addAction('alarm', h.id, `Авария: ${p.name} — ${text}`, { at: now });
+    const del = notifySend('alarm', h.id, text, now);
+    showToast('alarm', 'АВАРИЯ', h.name, text, del ? { channels: del.channels, note: del.note } : { channels: false });
+    soundOnTransition('alarm');
+  } else if (rising && next === 'warn') {
+    const rec = createAlarmRecord(h, key, 'warn', text, now);
+    ev.alarmId = rec.id;
+    const del = notifySend('warn', h.id, text, now);
+    showToast('warn', 'ПРЕДУПРЕЖДЕНИЕ', h.name, text, del ? { channels: del.channels, note: del.note } : { channels: false });
+    soundOnTransition('warn');
+  } else if (!rising && next === 'warn') {
+    const closed = closeOpenAlarms(h.id, key, now, 'аварийный уровень снят');
+    for (const r of closed) {
+      if (r.level === 'alarm') addAction('alarm', h.id, `Восстановление (аварийный уровень снят): ${p.name} ${fmtVal(p, v)} ${p.unit}`, { at: now });
+    }
+    const rec = createAlarmRecord(h, key, 'warn', text, now);
+    ev.alarmId = rec.id;
+  } else {
+    const closed = closeOpenAlarms(h.id, key, now, 'параметр вернулся в норму');
+    if (closed.length) ev.alarmId = closed[0].id;
+    if (closed.some(r => r.level === 'alarm')) {
+      addAction('alarm', h.id, `Восстановление: ${p.name} ${fmtVal(p, v)} ${p.unit} — параметр вернулся в норму`, { at: now });
+    }
+    showToast('ok', 'ВОССТАНОВЛЕНИЕ', h.name, text, { channels: false });
+  }
+  journalDirty = true;
+  return ev;
 }
 
 /* ======================= toasts ======================= */
@@ -1733,8 +2382,11 @@ function showToast(type, title, subtitle, text, opts = {}) {
   while (root.children.length >= 4) root.firstElementChild.remove();
   const el = document.createElement('div');
   el.className = 'toast toast-' + type;
-  const channels = (type === 'info' || opts.channels === false) ? '' :
-    `<div class="toast-ch"><span class="ch">E-mail</span><span class="ch">MAX</span><span class="ch-note">${esc(opts.note || 'уведомление отправлено · демо')}</span></div>`;
+  const chList = Array.isArray(opts.channels) ? opts.channels
+    : (type === 'info' || opts.channels === false) ? [] : ['E-mail', 'MAX'];
+  const channels = chList.length
+    ? `<div class="toast-ch">${chList.map(c => `<span class="ch">${esc(c)}</span>`).join('')}<span class="ch-note">${esc(opts.note || 'уведомление отправлено · демо')}</span></div>`
+    : '';
   el.innerHTML =
     `<div class="toast-icon">${TOAST_ICON[type] || 'i'}</div>` +
     `<div class="toast-main">` +
@@ -1881,6 +2533,7 @@ function updateSummary() {
   $('#stat-alarm').textContent = counts.alarm;
   $('#stat-tile-warn').classList.toggle('hot', counts.warn > 0);
   $('#stat-tile-alarm').classList.toggle('hot', counts.alarm > 0);
+  updateAckBadges();
   $('#fc-all').textContent = HOUSES.length;
   $('#fc-alarm').textContent = counts.alarm;
   $('#fc-warn').textContent = counts.warn;
@@ -1966,7 +2619,7 @@ function renderFeedOverview() {
     const h = houseById(e.houseId);
     return `<div class="feed-row" data-level="${e.level}">` +
       `<span class="feed-time">${fmtTime(new Date(e.t))}</span><span class="feed-dot"></span>` +
-      `<div class="feed-body"><span class="feed-house">${esc(h ? h.short : '')}</span><span class="feed-text">${esc(e.text)}</span></div>` +
+      `<div class="feed-body"><span class="feed-house">${esc(h ? h.short : '')}</span><span class="feed-text">${esc(e.text)}</span>${feedActionsHtml(e)}</div>` +
     `</div>`;
   }).join('');
 }
@@ -1991,7 +2644,7 @@ function renderJournal() {
     `<div class="j-row" data-level="${e.level}">` +
       `<span class="j-time">${fmtTime(new Date(e.t))}</span>` +
       `<span class="j-badge">${LEVEL_WORD[e.level] || e.level}</span>` +
-      `<span class="j-text">${esc(e.text)}</span>` +
+      `<span class="j-text">${esc(e.text)}${feedActionsHtml(e)}</span>` +
     `</div>`
   ).join('');
 }
@@ -2353,14 +3006,25 @@ function renderLive(now = Date.now()) {
         updateMimic(h);
       } else if (state.tab === 'charts') {
         renderChartLive(now);
+      } else if (state.tab === 'cameras') {
+        renderCamAlarm(h);
       } else if (state.tab === 'skud') {
         renderSkudHouseLive(h, now);
       }
     }
   } else if (state.view === 'skud') {
     renderSkudPage(now, false);
+  } else if (state.view === 'map') {
+    renderMapLive(now);
+  } else if (state.view === 'log') {
+    renderLogPage(now);
+  } else if (state.view === 'notify') {
+    renderNotifyLive(false);
+  } else if (state.view === 'energy') {
+    renderEnergy(now);
   }
   if (journalDirty) renderJournalAll();
+  if (kiosk.on) updateKioskHud();
 }
 
 function switchTab(tab) {
@@ -2375,7 +3039,14 @@ function switchTab(tab) {
   $('#tab-cameras').hidden = tab !== 'cameras';
   $('#tab-skud').hidden = tab !== 'skud';
   if (tab === 'charts') requestAnimationFrame(() => renderChartLive(Date.now()));
-  if (tab === 'cameras') requestAnimationFrame(() => camApplyLayout());
+  if (tab === 'cameras') {
+    camAlarmSig = '';
+    requestAnimationFrame(() => {
+      camApplyLayout();
+      const h = currentHouse();
+      if (h) renderCamAlarm(h);
+    });
+  }
   if (tab === 'skud') requestAnimationFrame(() => enterSkudTab());
 }
 
@@ -2389,11 +3060,10 @@ function openHouseView(id, tab) {
   journalDirty = true;
   chartHover = null;
   $('#chart-tip').hidden = true;
-  $('#view-overview').hidden = true;
-  $('#view-archive').hidden = true;
-  $('#view-skud').hidden = true;
+  hideViews();
   $('#view-house').hidden = false;
   updateNav();
+  camAlarmSig = '';
   $('#house-title').textContent = h.name;
   $('#house-address').textContent = h.address;
   $$('#journal-filter button').forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
@@ -3043,13 +3713,18 @@ function skudHoldDoor(h, opts = {}) {
   }
   const d = skudRandPick(free);
   d.state = 'open'; d.hold = true; d.remote = false; d.openUntil = now + 8000; d.relockAt = d.openUntil + 1500;
-  if (opts.manual) showToast('info', 'СКУД · НЕЗАКРЫТАЯ ДВЕРЬ (ДЕМО)', h.name, `«${SKUD_DOORS[d.idx].name}» — дверь удерживается открытой, автозакрытие через 8 с (имитация события, демо)`);
+  if (opts.manual) {
+    const text = `«${SKUD_DOORS[d.idx].name}» — дверь удерживается открытой, автозакрытие через 8 с (имитация события, демо)`;
+    addAction('door', h.id, `Незакрытая дверь: «${SKUD_DOORS[d.idx].name}» — удержание 8 с (демо-имитация)`, { at: now });
+    const del = notifySend('door', h.id, `незакрытая дверь «${SKUD_DOORS[d.idx].name}» — удержание открытой 8 с`, now);
+    showToast('info', 'СКУД · НЕЗАКРЫТАЯ ДВЕРЬ (ДЕМО)', h.name, text, del ? { note: del.note } : {});
+  }
   return d;
 }
 
 /* ---------- СКУД: удалённое открытие двери диспетчером (демо-команда) ---------- */
 function addSkudAction(houseId, doorIdx, kind, extra = {}) {
-  const rec = Object.assign({ t: Date.now(), houseId, doorIdx, kind, by: 'Диспетчер' }, extra);
+  const rec = Object.assign({ t: Date.now(), houseId, doorIdx, kind, by: roleLabel() }, extra);
   if (extra.at) rec.t = extra.at;
   delete rec.at;
   skudActions.unshift(rec);
@@ -3059,23 +3734,28 @@ function addSkudAction(houseId, doorIdx, kind, extra = {}) {
 function skudRemoteOpen(h, doorIdx) {
   const sk = h && h.skud, d = sk && sk.doors[doorIdx];
   if (!d) return false;
+  if (!canDo('canDoor', 'Удалённое открытие двери')) return false;
   const now = Date.now();
   if (d.state !== 'locked') {
     showToast('info', 'СКУД · ПОСТ УЖЕ АКТИВЕН', h.name, `«${SKUD_DOORS[doorIdx].name}»: ${LOCK_WORD[d.state].toLowerCase()} — дождитесь автозакрытия или закройте дверь.`);
     return false;
   }
   d.state = 'unlocked'; d.hold = false; d.remote = true; d.relockAt = now + SKUD_REMOTE_MS;
-  addSkudAction(h.id, doorIdx, 'open', { at: now });
-  showToast('ok', 'СКУД · ДВЕРЬ ОТКРЫТА УДАЛЁННО (ДЕМО)', h.name, `«${SKUD_DOORS[doorIdx].name}» — замок разблокирован диспетчером на 5 с, автозакрытие по таймауту (демо-команда)`, { channels: false });
+  addSkudAction(h.id, doorIdx, 'open', { at: now, by: roleLabel() });
+  addAction('door', h.id, `Удалённое открытие двери: «${SKUD_DOORS[doorIdx].name}» — разблокировка на 5 с`, { at: now });
+  const del = notifySend('door', h.id, `дверь «${SKUD_DOORS[doorIdx].name}» открыта удалённо на 5 с (${roleLabel()})`, now);
+  showToast('ok', 'СКУД · ДВЕРЬ ОТКРЫТА УДАЛЁННО (ДЕМО)', h.name, `«${SKUD_DOORS[doorIdx].name}» — замок разблокирован диспетчером на 5 с, автозакрытие по таймауту (демо-команда)`, del ? { channels: del.channels, note: del.note } : { channels: false });
   return true;
 }
 
 function skudRemoteClose(h, doorIdx) {
   const sk = h && h.skud, d = sk && sk.doors[doorIdx];
   if (!d || d.state !== 'unlocked' || !d.remote) return false;
+  if (!canDo('canDoor', 'Досрочное закрытие замка')) return false;
   const now = Date.now();
   d.state = 'locked'; d.remote = false; d.hold = false; d.relockAt = now;
-  addSkudAction(h.id, doorIdx, 'close', { at: now });
+  addSkudAction(h.id, doorIdx, 'close', { at: now, by: roleLabel() });
+  addAction('door', h.id, `Досрочная блокировка замка: «${SKUD_DOORS[doorIdx].name}»`, { at: now });
   showToast('info', 'СКУД · ЗАМОК ЗАКРЫТ (ДЕМО)', h.name, `«${SKUD_DOORS[doorIdx].name}» — досрочная блокировка диспетчером, не дожидаясь таймаута`);
   return true;
 }
@@ -3159,7 +3839,8 @@ function lockChipHtml(state, houseId, doorIdx) {
     : '';
   const inner = `${ic}<span>${LOCK_WORD[state]}</span>${plus}`;
   if (state === 'locked' && houseId != null && doorIdx != null) {
-    return `<button type="button" class="lock-chip locked lock-chip-btn" data-open-house="${esc(houseId)}" data-open-door="${doorIdx}" title="Замок закрыт, дверь закрыта · нажмите, чтобы открыть дверь удалённо">${inner}</button>`;
+    const canOpen = role().canDoor;
+    return `<button type="button" class="lock-chip locked lock-chip-btn" data-open-house="${esc(houseId)}" data-open-door="${doorIdx}" ${canOpen ? '' : 'disabled'} title="${canOpen ? 'Замок закрыт, дверь закрыта · нажмите, чтобы открыть дверь удалённо' : `Недоступно для роли «${roleLabel()}»`}">${inner}</button>`;
   }
   return `<span class="lock-chip ${state}" title="${LOCK_TITLE[state]}">${inner}</span>`;
 }
@@ -3477,13 +4158,13 @@ function renderSkudHouseLive(h, now) {
       r.remoteTag.hidden = !isRemote;
     }
     const bs = skudDoorBtnState(d);
-    const bkey = bs.act + '|' + bs.label;
+    const bkey = bs.act + '|' + bs.label + '|' + (role().canDoor ? '1' : '0');
     if (pr.btn !== bkey) {
       pr.btn = bkey;
       r.btn.className = bs.cls;
-      r.btn.disabled = bs.disabled;
+      r.btn.disabled = bs.disabled || (!role().canDoor && (bs.act === 'open' || bs.act === 'close'));
       r.btn.dataset.act = bs.act;
-      r.btn.title = bs.title;
+      r.btn.title = role().canDoor ? bs.title : `Недоступно для роли «${roleLabel()}»`;
       r.btn.innerHTML = bs.icon + `<span>${bs.label}</span>`;
     }
     const hintText = d.state === 'locked' ? 'разблокировка на 5 с' : (isRemote ? 'команда диспетчера' : 'автоматический режим');
@@ -3560,6 +4241,7 @@ function renderSkudHouseLive(h, now) {
 
 /* ---------- СКУД: подтверждение удалённого открытия ---------- */
 function openSkudConfirm(houseId, doorIdx, trigger) {
+  if (!canDo('canDoor', 'Удалённое открытие двери')) return;
   const h = houseById(houseId), def = SKUD_DOORS[doorIdx];
   if (!h || !h.skud || !def) return;
   const d = h.skud.doors[doorIdx];
@@ -3582,7 +4264,7 @@ function openSkudConfirm(houseId, doorIdx, trigger) {
     `<div class="mi-row"><span>Пост доступа</span><b>${esc(def.name)}</b></div>` +
     `<div class="mi-row"><span>Оборудование</span><b>${esc(def.sub)}</b></div>` +
     `<div class="mi-row"><span>Текущее состояние</span><b>${lockChipHtml('locked')}</b></div>` +
-    `<div class="mi-row"><span>Инициатор</span><b>Диспетчер · демо-стенд</b></div>`;
+    `<div class="mi-row"><span>Инициатор</span><b>${esc(roleLabel())} · демо-стенд</b></div>`;
   $('#skud-modal-warn').innerHTML = `<b>Демо-режим.</b> Команда имитируется в браузере и не отправляется на оборудование. В пилоте удалённое открытие — управляющая функция: понадобятся интеграция с контроллером СКУД, права ролей и журнал аудита.`;
   bd.hidden = false;
   document.body.classList.add('modal-open');
@@ -3660,14 +4342,23 @@ function renderAlarmBanner(counts) {
   }
   const list = sortedHouses().filter(h => h.status === level);
   const others = level === 'alarm' ? sortedHouses().filter(h => h.status === 'warn') : [];
-  const items = list.map(h => ({ id: h.id, name: h.name, text: houseDeviationText(h, level) }));
-  const otherItems = others.map(h => ({ id: h.id, name: h.name, text: houseDeviationText(h, 'warn') }));
-  const key = level + '|' + JSON.stringify(items) + '|' + JSON.stringify(otherItems);
-  if (key === bannerKey && !el.hidden) return;
-  bannerKey = key;
-  const isAlarm = level === 'alarm';
+  const canAck = role().canAck;
+  const mkItem = (h, lvl) => ({
+    id: h.id, name: h.name, text: houseDeviationText(h, lvl),
+    unacked: ALARMS.some(r => r.houseId === h.id && !r.ackedAt && !r.clearedAt)
+  });
+  const items = list.map(h => mkItem(h, level));
+  const otherItems = others.map(h => mkItem(h, 'warn'));
+  const key = level + '|' + canAck + '|' + roleLabel() + '|' + JSON.stringify(items) + '|' + JSON.stringify(otherItems.map(o => ({ id:o.id, text:o.text })));
+  if (key === bannerKey && !el.hidden) {
+    const mb = $('.alert-mute-btn', el);
+    if (mb) updateBannerMuteBtn(mb);
+    return;
+  }
+  bannerKey = key;  const isAlarm = level === 'alarm';
   const noun = list.length === 1 ? '1 объект' : list.length + ' объектов';
   const word = isAlarm ? 'АВАРИЯ' : 'ВНИМАНИЕ';
+  const ackNote = canAck ? '' : ` · роль «${roleLabel()}»: квитирование недоступно`;
   el.className = 'alarm-banner';
   el.dataset.level = level;
   el.hidden = false;
@@ -3677,16 +4368,24 @@ function renderAlarmBanner(counts) {
       `<div class="ab-head">` +
         `<span class="ab-title">${isAlarm ? 'Аварийная ситуация' : 'Предупреждение'}</span>` +
         `<span class="ab-count">${noun}</span>` +
-        `<span class="ab-sub">${isAlarm ? 'Требуется немедленное внимание диспетчера' : 'Отклонение параметров · усиленный контроль'} · уведомления E-mail / MAX отправлены (демо)</span>` +
+        `<span class="ab-sub">${isAlarm ? 'Требуется немедленное внимание диспетчера' : 'Отклонение параметров · усиленный контроль'} · уведомления по правилам (демо)${ackNote}</span>` +
+        `<button class="alert-mute-btn" type="button" data-alert-mute aria-pressed="false" title="?????????? ???? ??????? ? ?????? ? ???????????? ?? ???????? ?????????">🔇Остановить звук тревоги</button>` +
       `</div>` +
       `<div class="ab-items">` +
-        items.map(it =>
-          `<button class="ab-item" type="button" data-house="${it.id}">` +
+        items.map(it => {
+          const ackHtml = it.unacked
+            ? `<button class="ab-ack" type="button" data-ack-house="${it.id}" data-ack-level="${level}" ${canAck ? '' : 'disabled'} title="${canAck ? 'Квитировать: подтвердить, что диспетчер увидел событие' : `Недоступно для роли «${roleLabel()}»`}">${ICON_ACK}<span>Принять</span></button>`
+            : `<span class="ack-chip ok">✓ принято</span>`;
+          return `<div class="ab-item" role="button" tabindex="0" data-house="${it.id}">` +
             `<span class="ab-item-house"><b>${esc(it.name)}</b><i>${word}</i></span>` +
             `<span class="ab-item-text">${esc(it.text)}</span>` +
-            `<span class="ab-item-go">Открыть →</span>` +
-          `</button>`
-        ).join('') +
+            `<span class="ab-item-actions">` +
+              ackHtml +
+              `<button class="ab-cam" type="button" data-cam-house="${it.id}" title="Открыть камеры объекта и снимок в момент аварии">${ICON_CAM}<span>Камера</span></button>` +
+              `<span class="ab-item-go">Открыть →</span>` +
+            `</span>` +
+          `</div>`;
+        }).join('') +
       `</div>` +
       (otherItems.length
         ? `<div class="ab-note"><b>Также предупреждения:</b>` +
@@ -3694,8 +4393,25 @@ function renderAlarmBanner(counts) {
           `</div>`
         : '') +
     `</div>`;
+  const mb = $('.alert-mute-btn', el);
+  if (mb) {
+    if (mb.parentElement !== el.querySelector('.ab-head')) {
+      const head = el.querySelector('.ab-head');
+      if (head) head.appendChild(mb);
+    }
+    updateBannerMuteBtn(mb);
+  }
 }
 
+function updateBannerMuteBtn(btn) {
+  if (!btn) return;
+  const silenced = soundMuted || !soundOn;
+  btn.classList.toggle('on', silenced);
+  btn.classList.toggle('attn', !silenced);
+  btn.setAttribute('aria-pressed', silenced ? 'true' : 'false');
+  btn.textContent = silenced ? '🔊 Звук тревоги остановлен · включить' : '🔇 Остановить звук тревоги';
+  btn.title = silenced ? 'Звук тревоги остановлен. Нажмите, чтобы снова включить' : 'Остановить звук тревоги — баннер и сигнализация на странице останутся';
+}
 function updateAlarmUi(counts) {
   const anyAlarm = counts.alarm > 0, anyWarn = counts.warn > 0;
   document.body.classList.toggle('has-alarm', anyAlarm);
@@ -3720,9 +4436,27 @@ function updateAlarmUi(counts) {
 /* ======================= alarm signaling: sound (Web Audio, без файлов) ======================= */
 let soundOn = true, audioCtx = null, masterGain = null;
 let lastAlarmSound = 0, lastWarnSound = 0;
+let soundMuted = false; // временное отключение сирены по кнопке «Звук тревоги» — возвращается при квитировании/восстановлении
+try { soundMuted = localStorage.getItem('kotelAlarmMute') === '1'; } catch (err) { /* localStorage недоступен */ }
+function setAlarmMuted(m) {
+  soundMuted = !!m;
+  try { localStorage.setItem('kotelAlarmMute', soundMuted ? '1' : '0'); } catch (err) { /* игнорируем */ }
+  if (soundMuted || !soundOn) {
+    // мгновенно глушим всё, что уже запланировано в AudioContext
+    try { if (masterGain) { masterGain.gain.cancelScheduledValues(0); masterGain.gain.value = 0; } } catch (err) {}
+    try { if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {}); } catch (err) {}
+  } else {
+    try { if (masterGain) masterGain.gain.value = 0.9; } catch (err) {}
+    try { if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {}); } catch (err) {}
+    lastAlarmSound = 0; lastWarnSound = 0;
+  }
+  updateSoundBtn();
+  updateAlarmSound();
+  if (typeof journalDirty !== 'undefined') journalDirty = true;
+}
 
 function audioReady() {
-  return soundOn && !!audioCtx && audioCtx.state === 'running';
+  return soundOn && !soundMuted && !!audioCtx && audioCtx.state === 'running';
 }
 
 function ensureAudio() {
@@ -3764,8 +4498,20 @@ function updateSoundBtn() {
     btn.title = 'Звуковая сигнализация включена — нажмите, чтобы выключить';
   }
   const anyDev = HOUSES.some(h => h.status !== 'normal');
-  btn.classList.toggle('attention', soundOn && anyDev && !ready);
+  btn.classList.toggle('attention', soundOn && !soundMuted && anyDev && !ready);
   btn.setAttribute('aria-pressed', soundOn && ready ? 'true' : 'false');
+  const muteBtn = $('#btn-alarm-mute');
+  if (muteBtn) {
+    muteBtn.hidden = !(soundOn && anyDev);
+    muteBtn.classList.toggle('muted', soundMuted);
+    const ml = $('#alarm-mute-label');
+    if (ml) ml.textContent = soundMuted ? 'Звук тревоги вкл' : 'Стоп звук';
+    muteBtn.setAttribute('aria-pressed', soundMuted ? 'true' : 'false');
+    muteBtn.setAttribute('aria-label', soundMuted ? 'Включить звук тревоги' : 'Остановить звук тревоги');
+    muteBtn.title = soundMuted ? 'Звук тревоги остановлен — нажмите, чтобы включить' : 'Остановить звук тревоги (визуальная сигнализация останется)';
+  }
+  const bannerMute = document.querySelector('#alarm-banner .alert-mute-btn');
+  if (bannerMute) updateBannerMuteBtn(bannerMute);
 }
 
 function onSoundBtnClick() {
@@ -3780,6 +4526,11 @@ function onSoundBtnClick() {
     try { if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {}); } catch (err) {}
   }
   updateSoundBtn();
+}
+
+function onAlarmMuteClick() {
+  setAlarmMuted(!soundMuted);
+  updateAlarmSound();
 }
 
 function tone(freq, startOffset, dur, opts = {}) {
@@ -3825,6 +4576,7 @@ function soundOnTransition(level) {
 }
 
 function updateAlarmSound() {
+  updateSoundBtn();
   if (!audioReady()) return;
   const now = Date.now();
   if (HOUSES.some(h => h.status === 'alarm')) {
@@ -3873,11 +4625,19 @@ function seedEvents() {
 }
 
 /* ======================= router ======================= */
+function hideViews() {
+  ['overview', 'house', 'archive', 'skud', 'map', 'log', 'report', 'notify', 'energy'].forEach(v => {
+    const el = $('#view-' + v);
+    if (el) el.hidden = true;
+  });
+}
+
 function parseHash() {
   const raw = (location.hash || '#/').replace(/^#\/?/, '');
   const parts = raw.split('/').filter(Boolean);
   if (parts[0] === 'archive') return { view:'archive' };
   if (parts[0] === 'skud') return { view:'skud' };
+  if (['map', 'log', 'report', 'notify', 'energy'].includes(parts[0])) return { view:parts[0] };
   if (parts[0] === 'house' && parts[1]) {
     const h = houseById(parts[1]);
     if (h) {
@@ -3894,7 +4654,8 @@ function navigate(hash) {
 }
 
 function updateNav() {
-  const active = state.view === 'archive' ? 'archive' : state.view === 'skud' ? 'skud' : 'overview';
+  const v = state.view;
+  const active = (v === 'house') ? 'overview' : v;
   $$('.main-nav .nav-link').forEach(a => a.classList.toggle('active', a.dataset.nav === active));
 }
 
@@ -3906,9 +4667,7 @@ function goOverview() {
   state.journalFilter = 'all';
   chartHover = null;
   $('#chart-tip').hidden = true;
-  $('#view-house').hidden = true;
-  $('#view-archive').hidden = true;
-  $('#view-skud').hidden = true;
+  hideViews();
   $('#view-overview').hidden = false;
   updateNav();
   renderLive();
@@ -3922,9 +4681,7 @@ function openSkud() {
   state.houseId = null;
   state.tab = 'overview';
   $('#chart-tip').hidden = true;
-  $('#view-overview').hidden = true;
-  $('#view-house').hidden = true;
-  $('#view-archive').hidden = true;
+  hideViews();
   $('#view-skud').hidden = false;
   updateNav();
   renderLive();
@@ -3937,9 +4694,7 @@ function openArchive() {
   state.view = 'archive';
   state.houseId = null;
   $('#chart-tip').hidden = true;
-  $('#view-overview').hidden = true;
-  $('#view-house').hidden = true;
-  $('#view-skud').hidden = true;
+  hideViews();
   $('#view-archive').hidden = false;
   updateNav();
   if (!arch.inited) {
@@ -3955,12 +4710,79 @@ function openArchive() {
   if (!same) window.scrollTo(0, 0);
 }
 
+function openMap() {
+  const same = state.view === 'map';
+  state.view = 'map';
+  state.houseId = null;
+  hideViews();
+  $('#view-map').hidden = false;
+  updateNav();
+  mapBuilt = false;
+  renderMapLive(Date.now());
+  if (!same) window.scrollTo(0, 0);
+}
+
+function openLog() {
+  const same = state.view === 'log';
+  state.view = 'log';
+  state.houseId = null;
+  hideViews();
+  $('#view-log').hidden = false;
+  updateNav();
+  renderLogPage(Date.now());
+  if (!same) window.scrollTo(0, 0);
+}
+
+function openReport() {
+  const same = state.view === 'report';
+  state.view = 'report';
+  state.houseId = null;
+  hideViews();
+  $('#view-report').hidden = false;
+  updateNav();
+  renderShiftReport();
+  if (!same) window.scrollTo(0, 0);
+}
+
+function openNotify() {
+  const same = state.view === 'notify';
+  state.view = 'notify';
+  state.houseId = null;
+  hideViews();
+  $('#view-notify').hidden = false;
+  updateNav();
+  buildNotifyRules();
+  renderNotifyLive(true);
+  if (!same) window.scrollTo(0, 0);
+}
+
+function openEnergy() {
+  const same = state.view === 'energy';
+  state.view = 'energy';
+  state.houseId = null;
+  hideViews();
+  $('#view-energy').hidden = false;
+  updateNav();
+  renderEnergy(Date.now());
+  if (!same) window.scrollTo(0, 0);
+}
+
 function route() {
   const r = parseHash();
   if (r.view === 'archive') {
     openArchive();
   } else if (r.view === 'skud') {
     openSkud();
+  } else if (r.view === 'map') {
+    openMap();
+  } else if (r.view === 'log') {
+    openLog();
+  } else if (r.view === 'report') {
+    openReport();
+  } else if (r.view === 'notify') {
+    openNotify();
+  } else if (r.view === 'energy') {
+    openEnergy();
   } else if (r.view === 'house') {
     if (state.view === 'house' && state.houseId === r.id) {
       if (state.tab !== r.tab) {
@@ -4575,7 +5397,7 @@ function archFileStamp() {
   const d = new Date();
   return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
 }
-function downloadCsv(filename, rows) {
+function downloadCsv(filename, rows, subtitle) {
   const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(';')).join('\r\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -4585,7 +5407,7 @@ function downloadCsv(filename, rows) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-  showToast('info', 'ЭКСПОРТ CSV', 'Архив и отчёты · демо-данные', `Сформирован файл ${filename}`, { ttl: 6500 });
+  showToast('info', 'ЭКСПОРТ CSV', subtitle || 'Архив и отчёты · демо-данные', `Сформирован файл ${filename}`, { ttl: 6500 });
 }
 
 function archExportMatrix() {
@@ -4661,6 +5483,1387 @@ function syncArchSelection() {
   if (hs) hs.value = arch.houseId;
 }
 
+/* ======================= роли и права ======================= */
+const ICON_ACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+const ICON_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="14" height="12" rx="2.5"/><path d="m16.5 10.5 5-3v9l-5-3"/></svg>';
+let mapBuilt = false, mapTipId = null, mapPinRefs = {};
+let logSig = '', energySig = '', camAlarmSig = '';
+let notifySummarySig = '', notifyLogSig = '', notifyDirtyUi = true;
+let snapModalCtx = null;
+
+function role() { return ROLES[APP.role] || ROLES.dispatcher; }
+function roleLabel() { return role().label; }
+function denyAction(what) {
+  showToast('info', 'НЕДОСТУПНО ДЛЯ РОЛИ', `Роль «${roleLabel()}»`, `${what} — действие недоступно. Переключите роль в верхней панели (демо).`, { ttl: 6500 });
+}
+function canDo(perm, what) {
+  if (role()[perm]) return true;
+  denyAction(what);
+  return false;
+}
+function roleDesc(id) {
+  if (id === 'observer') return 'Только просмотр: квитирование, открытие дверей, сценарии, заметки и настройка уведомлений недоступны.';
+  if (id === 'supervisor') return 'Полные права: квитирование, двери, сценарии, заметки и настройка правил уведомлений.';
+  return 'Операционные права: квитирование, двери, сценарии и заметки. Настройка правил уведомлений — у начальника смены.';
+}
+function initRole() {
+  try {
+    const saved = localStorage.getItem('kotelRole');
+    if (saved && ROLES[saved]) APP.role = saved;
+  } catch (err) { /* localStorage недоступен — роль по умолчанию */ }
+}
+function applyRoleUi() {
+  const r = role();
+  document.body.dataset.role = APP.role;
+  const sel = $('#role-select');
+  if (sel && sel.value !== APP.role) sel.value = APP.role;
+  const sim = $('#btn-simulate'), reset = $('#btn-reset');
+  if (sim) {
+    sim.disabled = !r.canControl;
+    sim.title = r.canControl ? 'Демонстрация выхода параметра за аварийный порог' : `Недоступно для роли «${roleLabel()}»`;
+  }
+  if (reset) {
+    reset.disabled = !r.canControl;
+    reset.title = r.canControl ? 'Вернуть параметры котельной к базовым значениям' : `Недоступно для роли «${roleLabel()}»`;
+  }
+  const passBtn = $('#btn-skud-pass'), holdBtn = $('#btn-skud-hold'), simBtn = $('#skud-sim-random');
+  for (const b of [passBtn, holdBtn, simBtn]) {
+    if (!b) continue;
+    b.disabled = !r.canDoor;
+    b.title = r.canDoor ? b.title : `Недоступно для роли «${roleLabel()}»`;
+  }
+  const note = $('#log-note'), noteBtn = $('#log-note-add'), hint = $('#log-note-hint');
+  if (note) {
+    note.disabled = !r.canNote;
+    note.placeholder = r.canNote ? 'Заметка диспетчера: что проверено, что передано следующей смене…' : `Роль «${roleLabel()}»: добавление заметок недоступно`;
+  }
+  if (noteBtn) {
+    noteBtn.disabled = !r.canNote;
+    noteBtn.title = r.canNote ? 'Добавить заметку в журнал и сменный отчёт' : `Недоступно для роли «${roleLabel()}»`;
+  }
+  if (hint) hint.textContent = r.canNote ? 'заметки попадут в сменный отчёт' : `роль «${roleLabel()}» — только просмотр`;
+  bannerKey = '';
+  journalDirty = true; logDirty = true; notifyDirty = true; notifyDirtyUi = true;
+  updateSummary();
+  renderJournalAll();
+  if (state.view === 'log') renderLogPage(Date.now());
+  else if (state.view === 'notify') { buildNotifyRules(); renderNotifyLive(true); }
+  else if (state.view === 'report') renderShiftReport();
+  else if (state.view === 'house' && state.tab === 'cameras') { camAlarmSig = ''; const h = currentHouse(); if (h) renderCamAlarm(h); }
+}
+function setRole(id, announce = true) {
+  if (!ROLES[id] || APP.role === id) return;
+  const prev = roleLabel();
+  APP.role = id;
+  try { localStorage.setItem('kotelRole', id); } catch (err) { /* игнорируем */ }
+  applyRoleUi();
+  if (announce) {
+    addAction('system', null, `Роль переключена: ${prev} → ${roleLabel()}`);
+    showToast('info', 'РОЛЬ ПОЛЬЗОВАТЕЛЯ', `Роль: ${roleLabel()}`, roleDesc(id), { ttl: 6500 });
+  }
+}
+
+/* ======================= аварии: жизненный цикл и квитирование ======================= */
+function captureAlarmSnapshot(h, key, now) {
+  try {
+    const idx = key === 'gas_pressure' ? 1 : ['flow', 'supply_temp', 'return_temp'].includes(key) ? 2 : 0;
+    const cv = document.createElement('canvas');
+    cv.width = 320; cv.height = 180;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return null;
+    const draw = [drawBoilerCam, drawBurnerCam, drawPumpsCam, drawYardCam][idx] || drawBoilerCam;
+    ctx.save();
+    draw(ctx, 320, 180, now / 1000);
+    const grd = ctx.createLinearGradient(0, 138, 0, 180);
+    grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,.78)');
+    ctx.fillStyle = grd; ctx.fillRect(0, 138, 320, 42);
+    ctx.fillStyle = 'rgba(254,202,202,.95)';
+    ctx.font = 'bold 11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`${h.num} · ${h.short} · ${fmtTime(new Date(now))}`, 10, 171);
+    ctx.restore();
+    return { dataUrl: cv.toDataURL('image/jpeg', 0.74), camIdx: idx, camName: CAMS[idx].name };
+  } catch (err) { return null; }
+}
+function createAlarmRecord(h, key, level, text, now) {
+  const rec = {
+    id: 'al' + (++alarmSeq), houseId: h.id, paramKey: key, level, text,
+    raisedAt: now, ackedAt: null, ackedBy: null, clearedAt: null, clearedReason: null,
+    snap: null, snapCamIdx: null, snapCamName: null
+  };
+  if (level === 'alarm') {
+    const shot = captureAlarmSnapshot(h, key, now);
+    if (shot) { rec.snap = shot.dataUrl; rec.snapCamIdx = shot.camIdx; rec.snapCamName = shot.camName; }
+  }
+  ALARMS.unshift(rec);
+  if (ALARMS.length > 200) ALARMS.length = 200;
+  journalDirty = true; logDirty = true; notifyDirty = true;
+  return rec;
+}
+function closeOpenAlarms(houseId, paramKey, now, reason) {
+  const closed = [];
+  for (const r of ALARMS) {
+    if (r.houseId === houseId && r.paramKey === paramKey && !r.clearedAt) {
+      r.clearedAt = now;
+      r.clearedReason = reason || 'параметр вернулся в норму';
+      closed.push(r);
+    }
+  }
+  if (closed.length) { journalDirty = true; logDirty = true; notifyDirty = true; bannerKey = ''; }
+  return closed;
+}
+function activeAlarmsCount() { return ALARMS.filter(r => r.level === 'alarm' && !r.clearedAt).length; }
+function unackedAlarms() { return ALARMS.filter(r => !r.ackedAt && !r.clearedAt); }
+function houseUnacked(houseId) { return ALARMS.some(r => r.houseId === houseId && !r.ackedAt && !r.clearedAt); }
+function updateAckBadges() {
+  const now = Date.now();
+  const unacked = unackedAlarms().length;
+  // все активные события (аварии + предупреждения) приняты — снимаем временное отключение сирены
+  if (soundMuted && !ALARMS.some(r => !r.ackedAt && !r.clearedAt)) setAlarmMuted(false);
+  const su = $('#stat-unacked');
+  if (su) {
+    su.textContent = `не принято: ${unacked}`;
+    su.classList.toggle('hot', unacked > 0);
+  }
+  const nb = $('#nav-log-badge');
+  if (nb) {
+    nb.textContent = String(unacked);
+    nb.hidden = unacked === 0;
+  }
+}
+function refreshAckUi() {
+  bannerKey = '';
+  journalDirty = true; logDirty = true;
+  updateSummary();
+  renderJournalAll();
+  if (state.view === 'log') renderLogPage(Date.now());
+  else if (state.view === 'report') renderShiftReport();
+  else if (state.view === 'map') renderMapLive(Date.now());
+  else if (state.view === 'house' && state.tab === 'cameras') { camAlarmSig = ''; const h = currentHouse(); if (h) renderCamAlarm(h); }
+}
+function ackRecordAs(rec, quiet) {
+  if (!rec || rec.ackedAt || rec.clearedAt) return false;
+  const now = Date.now();
+  rec.ackedAt = now;
+  rec.ackedBy = roleLabel();
+  const h = houseById(rec.houseId);
+  addAction('alarm', rec.houseId, `Квитирование (${rec.level === 'alarm' ? 'авария' : 'предупреждение'}): ${h ? h.short + ' · ' : ''}${rec.text}`, { at: now });
+  if (!quiet) showToast('ok', 'СОБЫТИЕ ПРИНЯТО', h ? h.name : 'Демо-стенд', `Квитирование подтверждено · ${roleLabel()} · ${fmtTime(new Date(now))}`, { channels: false, ttl: 4200 });
+  journalDirty = true; logDirty = true;
+  return true;
+}
+function ackAlarm(id) {
+  if (!canDo('canAck', 'Квитирование события')) return false;
+  const rec = ALARMS.find(r => r.id === id);
+  if (!rec || rec.ackedAt || rec.clearedAt) return false;
+  ackRecordAs(rec, false);
+  refreshAckUi();
+  return true;
+}
+function ackHouse(houseId) {
+  if (!canDo('canAck', 'Квитирование событий объекта')) return 0;
+  const h = houseById(houseId);
+  const list = ALARMS.filter(r => r.houseId === houseId && !r.ackedAt && !r.clearedAt);
+  if (!list.length) { showToast('info', 'НЕТ СОБЫТИЙ ДЛЯ ПРИНЯТИЯ', h ? h.name : '', 'Все активные события этого объекта уже приняты.', { channels: false, ttl: 3500 }); return 0; }
+  for (const r of list) ackRecordAs(r, true);
+  showToast('ok', 'СОБЫТИЯ ПРИНЯТЫ', h ? h.name : '', `Принято событий: ${list.length} · ${roleLabel()} · ${fmtTime(new Date())}`, { channels: false, ttl: 4200 });
+  refreshAckUi();
+  return list.length;
+}
+function ackAllActive() {
+  if (!canDo('canAck', 'Квитирование всех событий')) return 0;
+  const list = ALARMS.filter(r => !r.ackedAt && !r.clearedAt);
+  if (!list.length) { showToast('info', 'НЕТ СОБЫТИЙ ДЛЯ ПРИНЯТИЯ', 'Все активные события уже приняты', 'Неподтверждённых аварий и предупреждений нет.', { channels: false, ttl: 3500 }); return 0; }
+  for (const r of list) ackRecordAs(r, true);
+  showToast('ok', 'ВСЕ СОБЫТИЯ ПРИНЯТЫ', `${list.length} событий`, `Квитирование подтверждено · ${roleLabel()} · ${fmtTime(new Date())}`, { channels: false, ttl: 4200 });
+  refreshAckUi();
+  return list.length;
+}
+function feedActionsHtml(e) {
+  if (!e || !e.alarmId) return '';
+  const rec = ALARMS.find(r => r.id === e.alarmId);
+  if (!rec) return '';
+  const active = !rec.clearedAt;
+  const ack = active && !rec.ackedAt;
+  const canAck = role().canAck;
+  let html = '';
+  if (ack) {
+    html += `<button class="feed-act" type="button" data-ack-rec="${rec.id}" ${canAck ? '' : 'disabled'} title="${canAck ? 'Квитировать событие' : `Недоступно для роли «${roleLabel()}»`}">${ICON_ACK}</button>`;
+  }
+  if (rec.snap) {
+    html += `<button class="feed-act" type="button" data-snap-rec="${rec.id}" title="Снимок камеры в момент аварии">${ICON_CAM}</button>`;
+  }
+  return html ? `<span class="feed-actions">${html}</span>` : '';
+}
+function openSnapModal(recId, trigger) {
+  const rec = ALARMS.find(r => r.id === recId);
+  if (!rec || !rec.snap) return;
+  const bd = $('#snap-modal');
+  if (!bd) return;
+  const h = houseById(rec.houseId);
+  snapModalCtx = { recId, trigger: trigger || document.activeElement };
+  $('#snap-img').src = rec.snap;
+  $('#snap-cap').innerHTML = `<span><b>${esc(h ? h.name : '')}</b> · ${esc(rec.snapCamName || 'камера')} · ${fmtDateTime(rec.raisedAt)}</span>`;
+  const stateTxt = rec.clearedAt
+    ? `событие восстановлено в ${fmtTime(new Date(rec.clearedAt))} (${esc(rec.clearedReason || '')})`
+    : rec.ackedAt ? `принято ${fmtTime(new Date(rec.ackedAt))} · ${esc(rec.ackedBy || '')}` : 'не принято — требуется квитирование';
+  $('#snap-desc').innerHTML = `<b>${esc(rec.level === 'alarm' ? 'Авария' : 'Предупреждение')}:</b> ${esc(rec.text)}.<br>Статус: ${stateTxt}. Снимок сформирован автоматически в момент перехода параметра в аварийный режим (демо-снимок, без записи видео).`;
+  const ackBtn = $('#snap-ack-btn');
+  if (ackBtn) {
+    ackBtn.hidden = !(!rec.ackedAt && !rec.clearedAt);
+    ackBtn.disabled = !role().canAck;
+    ackBtn.dataset.rec = rec.id;
+    ackBtn.title = role().canAck ? 'Квитировать событие' : `Недоступно для роли «${roleLabel()}»`;
+  }
+  const openBtn = $('#snap-open-cam');
+  if (openBtn) openBtn.dataset.house = rec.houseId;
+  bd.hidden = false;
+  document.body.classList.add('modal-open');
+  requestAnimationFrame(() => { const c = $('#snap-close-btn'); if (c) c.focus(); });
+}
+function closeSnapModal() {
+  const bd = $('#snap-modal');
+  if (!bd || bd.hidden) return;
+  bd.hidden = true;
+  document.body.classList.remove('modal-open');
+  const trig = snapModalCtx && snapModalCtx.trigger;
+  snapModalCtx = null;
+  if (trig && trig.isConnected && typeof trig.focus === 'function') {
+    try { trig.focus({ preventScroll: true }); } catch (err) { /* фокус не критичен */ }
+  }
+}
+function renderCamAlarm(h) {
+  const box = $('#cam-alarm-link');
+  if (!box || !h) return;
+  const rec = ALARMS.find(r => r.houseId === h.id && r.snap && !r.clearedAt) ||
+              ALARMS.find(r => r.houseId === h.id && r.snap);
+  if (!rec) {
+    if (!box.hidden) box.hidden = true;
+    camAlarmSig = '';
+    return;
+  }
+  const sig = [rec.id, rec.ackedAt || 0, rec.clearedAt || 0, roleLabel()].join('|');
+  if (sig === camAlarmSig && !box.hidden) return;
+  camAlarmSig = sig;
+  const canAck = role().canAck && !rec.ackedAt && !rec.clearedAt;
+  const stateChip = rec.clearedAt
+    ? `<span class="ack-chip cleared">восстановлено ${fmtTime(new Date(rec.clearedAt))}</span>`
+    : rec.ackedAt ? `<span class="ack-chip ok">✓ принято ${fmtTime(new Date(rec.ackedAt))} · ${esc(rec.ackedBy || '')}</span>`
+    : `<span class="ack-chip wait">не принято</span>`;
+  box.hidden = false;
+  box.innerHTML =
+    `<img src="${rec.snap}" alt="Снимок камеры в момент события">` +
+    `<div class="cam-alarm-main">` +
+      `<b>${rec.level === 'alarm' ? 'Авария' : 'Предупреждение'} · снимок камеры «${esc(rec.snapCamName || 'камера')}» · ${fmtTime(new Date(rec.raisedAt))}</b>` +
+      `<span>${esc(rec.text)} · ${stateChip}</span>` +
+    `</div>` +
+    `<button class="btn btn-sm" type="button" data-snap-rec="${rec.id}">Открыть снимок</button>` +
+    (rec.snapCamIdx != null ? `<button class="btn btn-sm" type="button" data-cam-focus="${rec.snapCamIdx}">Ракурс камеры</button>` : '') +
+    (!rec.ackedAt && !rec.clearedAt ? `<button class="btn btn-sm btn-accent" type="button" data-ack-rec="${rec.id}" ${canAck ? '' : 'disabled'} title="${canAck ? 'Квитировать событие' : `Недоступно для роли «${roleLabel()}»`}">Принять</button>` : '');
+}
+
+/* ======================= единый журнал действий ======================= */
+const ACTION_TYPE_META = {
+  alarm:   { label:'Авария',     cls:'alarm' },
+  door:    { label:'СКУД',       cls:'door' },
+  control: { label:'Управление', cls:'info' },
+  notify:  { label:'Уведомл.',   cls:'info' },
+  note:    { label:'Заметка',    cls:'note' },
+  system:  { label:'Система',    cls:'ok' }
+};
+function addAction(type, houseId, text, opts = {}) {
+  const rec = {
+    id: 'ac' + (++actionSeq),
+    t: opts.at != null ? opts.at : Date.now(),
+    type: ACTION_TYPE_META[type] ? type : 'system',
+    houseId: houseId || null,
+    user: opts.user || roleLabel(),
+    text
+  };
+  ACTIONS.unshift(rec);
+  if (ACTIONS.length > 600) ACTIONS.length = 600;
+  logDirty = true;
+  return rec;
+}
+function actionTypeBadge(type) {
+  const m = ACTION_TYPE_META[type] || ACTION_TYPE_META.system;
+  return `<span class="type-badge ${m.cls}">${m.label}</span>`;
+}
+function seedActions() {
+  const now = Date.now();
+  const s = shiftInfo(now);
+  const span = Math.max(120000, now - s.start);
+  const ago = f => now - Math.floor(span * f);
+  addAction('system', null, 'Смена принята · вход в демо-стенд диспетчерской', { at: ago(0.96), user: 'Диспетчер' });
+  addAction('note', null, 'Проверены показания датчиков и работа котлов: отклонений по объектам нет, замечаний нет.', { at: ago(0.8), user: 'Диспетчер' });
+  addAction('notify', null, 'Проверка канала уведомлений E-mail / MAX · тестовое сообщение доставлено (демо)', { at: ago(0.55), user: 'Диспетчер' });
+  addAction('system', null, 'Проверка связи с объектами: 12 из 12 котельных на связи', { at: ago(0.15), user: 'Диспетчер' });
+}
+function seedAlarmHistory() {
+  const now = Date.now();
+  const s = shiftInfo(now);
+  const span = Math.max(120000, now - s.start);
+  const ago = f => now - Math.floor(span * f);
+  const y = houseById('yuzhnaya'), v = houseById('vokzalnaya');
+  if (y) {
+    ALARMS.unshift({
+      id: 'al' + (++alarmSeq), houseId: y.id, paramKey: 'supply_temp', level: 'warn',
+      text: 'Температура подачи 110.6 °C — выше предупредительного порога (110.0 °C)',
+      raisedAt: ago(0.70), ackedAt: ago(0.66), ackedBy: 'Диспетчер',
+      clearedAt: ago(0.52), clearedReason: 'параметр вернулся в норму',
+      snap: null, snapCamIdx: null, snapCamName: null
+    });
+  }
+  if (v) {
+    ALARMS.unshift({
+      id: 'al' + (++alarmSeq), houseId: v.id, paramKey: 'flue_temp', level: 'warn',
+      text: 'Темп. уходящих газов 182 °C — выше предупредительного порога (180 °C)',
+      raisedAt: ago(0.45), ackedAt: ago(0.42), ackedBy: 'Диспетчер',
+      clearedAt: ago(0.28), clearedReason: 'параметр вернулся в норму',
+      snap: null, snapCamIdx: null, snapCamName: null
+    });
+  }
+  journalDirty = true; logDirty = true;
+}
+
+/* ======================= уведомления по правилам ======================= */
+function notifyRule(id) { return NOTIFY.rules.find(r => r.id === id) || null; }
+function notifyFormat(template, houseName, text, now) {
+  return String(template || '')
+    .replace(/\{house\}/g, houseName || '')
+    .replace(/\{text\}/g, text || '')
+    .replace(/\{time\}/g, fmtTime(new Date(now)));
+}
+function pushNotifyDelivery(rule, channel, houseId, houseName, text, now, opts = {}) {
+  const idNum = ++NOTIFY.delSeq;
+  const willRetry = channel === 'MAX' && (opts.forceRetry || idNum % 2 === 0);
+  const entry = {
+    id: 'dl' + idNum, t: now, ruleId: rule ? rule.id : 'test', ruleTitle: opts.ruleTitle || (rule ? rule.title : 'Уведомление'),
+    houseId: houseId || null, houseName: houseName || 'Демо-стенд', channel,
+    recipients: rule ? rule.recipients : 'дежурный инженер', message: opts.message || notifyFormat(rule ? rule.template : '{text}', houseName, text, now),
+    status: willRetry ? 'retry' : 'ok', attempts: 1, retryAt: willRetry ? now + 1800 : 0,
+    note: willRetry ? 'таймаут шлюза MAX · повтор через 2 с' : 'доставлено'
+  };
+  NOTIFY.log.unshift(entry);
+  if (NOTIFY.log.length > 160) NOTIFY.log.length = 160;
+  notifyDirty = true; notifyDirtyUi = true;
+  return entry;
+}
+function notifySend(ruleId, houseId, text, now = Date.now(), opts = {}) {
+  const rule = notifyRule(ruleId);
+  if (!rule || !rule.enabled) return null;
+  const h = houseId ? houseById(houseId) : null;
+  const houseName = h ? h.name : (opts.houseName || 'Демо-стенд');
+  const channels = [];
+  if (rule.email) channels.push('E-mail');
+  if (rule.max) channels.push('MAX');
+  if (!channels.length) return { channels: [], note: 'каналы отключены в правиле' };
+  const message = notifyFormat(rule.template, houseName, text, now);
+  for (const ch of channels) pushNotifyDelivery(rule, ch, houseId, houseName, text, now, { message });
+  return { channels, note: 'уведомление по правилу · демо' };
+}
+function notifyTick(now) {
+  let changed = false;
+  for (const e of NOTIFY.log) {
+    if (e.status === 'retry' && e.retryAt && now >= e.retryAt) {
+      e.status = 'ok';
+      e.attempts = 2;
+      e.retryAt = 0;
+      e.note = 'доставлено со второй попытки';
+      changed = true;
+    }
+  }
+  if (changed) { notifyDirty = true; notifyDirtyUi = true; }
+}
+function notifyCheckEnergy(now) {
+  const rule = notifyRule('energy');
+  if (!rule || !rule.enabled) return;
+  for (const h of HOUSES) {
+    const m = energyMetrics(h);
+    if (m.specific <= 129.5) continue;
+    const last = NOTIFY.energyLast[h.id] || 0;
+    if (now - last < 10 * 60 * 1000) continue;
+    NOTIFY.energyLast[h.id] = now;
+    const text = `удельный расход газа ${m.specific.toFixed(1)} м³/Гкал выше цели 129,5 (КПД ${m.eff.toFixed(1)}%, уходящие газы ${Math.round(h.params.flue_temp.value)} °C)`;
+    notifySend('energy', h.id, text, now);
+    addAction('notify', h.id, `Уведомление по правилу «${rule.title}»: ${text}`, { at: now });
+  }
+}
+function notifyTestSend() {
+  if (APP.role === 'observer') { denyAction('Тестовое уведомление'); return; }
+  const now = Date.now();
+  const rule = notifyRule('alarm') || NOTIFY.rules[0];
+  const chans = [];
+  if (rule && rule.email) chans.push('E-mail');
+  if (rule && rule.max) chans.push('MAX');
+  if (!chans.length) { showToast('info', 'НЕТ КАНАЛОВ', 'Правила уведомлений', 'Включите хотя бы один канал (E-mail или MAX) в правиле.', { channels: false }); return; }
+  const msg = `ТЕСТ · Диспетчерская котельных: проверка канала связи (${fmtTime(new Date(now))})`;
+  for (const ch of chans) pushNotifyDelivery(rule, ch, null, 'Демо-стенд', msg, now, { ruleTitle: 'Тестовое уведомление', message: msg });
+  addAction('notify', null, `Тестовое уведомление: ${chans.join(', ')} — отправлено (демо)`, { at: now });
+  showToast('ok', 'ТЕСТОВОЕ УВЕДОМЛЕНИЕ', 'Проверка каналов', `Отправлено: ${chans.join(', ')} · получатели: ${rule ? rule.recipients : '—'}`, { channels: chans, note: 'демо-доставка' });
+  notifyDirtyUi = true;
+  if (state.view === 'notify') renderNotifyLive(true);
+}
+function initNotify() {
+  try {
+    const raw = localStorage.getItem('kotelNotifyRules');
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved)) {
+        for (const r of NOTIFY.rules) {
+          const s = saved.find(x => x && x.id === r.id);
+          if (!s) continue;
+          if (typeof s.enabled === 'boolean') r.enabled = s.enabled;
+          if (typeof s.email === 'boolean') r.email = s.email;
+          if (typeof s.max === 'boolean') r.max = s.max;
+          if (typeof s.recipients === 'string') r.recipients = s.recipients.slice(0, 200);
+          if (typeof s.template === 'string') r.template = s.template.slice(0, 300);
+        }
+      }
+    }
+  } catch (err) { /* localStorage недоступен — правила по умолчанию */ }
+}
+
+/* ======================= карта объектов ======================= */
+const MAP_POS = {
+  severnaya:{ x:210, y:120 }, zarechnaya:{ x:470, y:105 }, shkolnaya:{ x:760, y:120 }, vostochnaya:{ x:1040, y:150 },
+  solnechnaya:{ x:150, y:300 }, centralnaya:{ x:395, y:290 }, bolnichnaya:{ x:640, y:310 }, vokzalnaya:{ x:900, y:275 },
+  lugovaya:{ x:1085, y:360 }, stroiteley:{ x:320, y:500 }, tekstil:{ x:640, y:505 }, yuzhnaya:{ x:930, y:490 }
+};
+function buildMap() {
+  const svg = $('#map-svg');
+  if (!svg || mapBuilt) return;
+  const bg =
+    `<defs>` +
+      `<linearGradient id="map-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a1826"/><stop offset="1" stop-color="#07111b"/></linearGradient>` +
+      `<pattern id="map-grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" stroke="rgba(90,130,170,.085)" stroke-width="1"/></pattern>` +
+    `</defs>` +
+    `<rect width="1200" height="660" fill="url(#map-bg)"/>` +
+    `<rect width="1200" height="660" fill="url(#map-grid)"/>` +
+    // районы
+    `<path d="M0 0H520L470 210L250 260L0 220Z" fill="rgba(56,189,248,.045)" stroke="rgba(56,189,248,.12)" stroke-width="1.2"/>` +
+    `<path d="M520 0H1200V330L980 360L860 250L640 180Z" fill="rgba(52,211,153,.04)" stroke="rgba(52,211,153,.1)" stroke-width="1.2"/>` +
+    `<path d="M0 380L300 340L540 420L520 660H0Z" fill="rgba(167,139,250,.04)" stroke="rgba(167,139,250,.1)" stroke-width="1.2"/>` +
+    `<path d="M540 420L860 360L1200 330V660H520Z" fill="rgba(251,191,36,.035)" stroke="rgba(251,191,36,.1)" stroke-width="1.2"/>` +
+    // река
+    `<path d="M-30 610 C 170 520, 330 640, 540 585 S 900 500, 1230 590" fill="none" stroke="rgba(56,120,170,.28)" stroke-width="30" stroke-linecap="round"/>` +
+    `<path d="M-30 610 C 170 520, 330 640, 540 585 S 900 500, 1230 590" fill="none" stroke="rgba(125,211,252,.18)" stroke-width="2" stroke-dasharray="10 14"/>` +
+    // магистрали
+    `<g fill="none" stroke="rgba(120,160,195,.26)" stroke-width="7" stroke-linecap="round">` +
+      `<path d="M60 420 C 300 390, 560 250, 1140 200"/>` +
+      `<path d="M520 20 C 500 220, 520 420, 560 650"/>` +
+      `<path d="M150 250 C 380 320, 700 360, 1150 320"/>` +
+    `</g>` +
+    `<g fill="none" stroke="rgba(186,220,245,.22)" stroke-width="1.5" stroke-dasharray="16 16">` +
+      `<path d="M60 420 C 300 390, 560 250, 1140 200"/>` +
+      `<path d="M520 20 C 500 220, 520 420, 560 650"/>` +
+      `<path d="M150 250 C 380 320, 700 360, 1150 320"/>` +
+    `</g>` +
+    // подписи районов
+    `<g fill="rgba(160,195,225,.28)" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" font-weight="700" letter-spacing="3">` +
+      `<text x="42" y="46">СЕВЕРНЫЙ РАЙОН</text>` +
+      `<text x="680" y="46">ВОСТОЧНЫЙ ПРОМУЗЕЛ</text>` +
+      `<text x="520" y="250">ЦЕНТР</text>` +
+      `<text x="52" y="628">ЗАРЕЧЬЕ</text>` +
+      `<text x="980" y="628">ЮЖНЫЙ</text>` +
+    `</g>` +
+    `<text x="1170" y="648" text-anchor="end" fill="rgba(160,195,225,.3)" font-family="'Segoe UI', system-ui, sans-serif" font-size="11">СХЕМА РАЗМЕЩЕНИЯ ИСТОЧНИКОВ ТЕПЛОСНАБЖЕНИЯ · ДЕМО</text>`;
+  const pins = HOUSES.map(h => {
+    const p = MAP_POS[h.id] || { x: 600, y: 330 };
+    return `<g class="map-pin" data-house="${h.id}" data-status="normal" data-unacked="0" tabindex="0" role="button" aria-label="Открыть ${esc(h.name)}">` +
+      `<circle class="pin-halo" cx="${p.x}" cy="${p.y}" r="29"/>` +
+      `<circle class="pin-unacked" cx="${p.x + 21}" cy="${p.y - 21}" r="6"/>` +
+      `<circle class="pin-core" cx="${p.x}" cy="${p.y}" r="16"/>` +
+      `<text class="pin-num" x="${p.x}" y="${p.y}">${h.num}</text>` +
+      `<text class="pin-label" x="${p.x}" y="${p.y + 35}">котельная</text>` +
+      `<text class="pin-name" x="${p.x}" y="${p.y + 50}">${esc(h.short)}</text>` +
+    `</g>`;
+  }).join('');
+  svg.innerHTML = bg + pins;
+  mapPinRefs = {};
+  $$('.map-pin', svg).forEach(el => { mapPinRefs[el.dataset.house] = el; });
+  mapBuilt = true;
+}
+function mapTipHtml(h) {
+  const un = houseUnacked(h.id);
+  const p = h.params;
+  return `<b>${esc(h.name)}</b>` +
+    `<span>${esc(h.address)}</span>` +
+    `<span>Статус: <b style="display:inline;color:${h.status === 'alarm' ? '#fca5a5' : h.status === 'warn' ? '#fcd34d' : '#6ee7b7'}">${PILL[h.status]}</b>${un ? ' · есть непринятые события' : ''}</span>` +
+    `<span>Подача ${fmtVal(PARAMS.supply_temp, p.supply_temp.value)} °C · обратка ${fmtVal(PARAMS.return_temp, p.return_temp.value)} °C</span>` +
+    `<span>Давление ${fmtVal(PARAMS.boiler_pressure, p.boiler_pressure.value)} МПа · газ ${fmtVal(PARAMS.gas_pressure, p.gas_pressure.value)} кПа · расход ${fmtVal(PARAMS.flow, p.flow.value)} т/ч</span>`;
+}
+function positionMapTip(ev) {
+  const wrap = $('#map-wrap'), tip = $('#map-tip');
+  if (!wrap || !tip) return;
+  const r = wrap.getBoundingClientRect();
+  const tw = tip.offsetWidth || 240, th = tip.offsetHeight || 100;
+  let x = ev.clientX - r.left + 14;
+  let y = ev.clientY - r.top + 14;
+  if (x + tw > r.width - 8) x = ev.clientX - r.left - tw - 14;
+  if (y + th > r.height - 8) y = ev.clientY - r.top - th - 14;
+  tip.style.left = Math.max(8, Math.min(r.width - tw - 8, x)) + 'px';
+  tip.style.top = Math.max(8, Math.min(r.height - th - 8, y)) + 'px';
+}
+function showMapTip(houseId, ev) {
+  const h = houseById(houseId), tip = $('#map-tip');
+  if (!h || !tip) return;
+  tip.innerHTML = mapTipHtml(h);
+  tip.hidden = false;
+  mapTipId = houseId;
+  positionMapTip(ev);
+}
+function hideMapTip() {
+  const tip = $('#map-tip');
+  if (tip) tip.hidden = true;
+  mapTipId = null;
+}
+function renderMapLive(now = Date.now()) {
+  if (!mapBuilt) buildMap();
+  for (const h of HOUSES) {
+    const pin = mapPinRefs[h.id];
+    if (!pin) continue;
+    if (pin.dataset.status !== h.status) pin.dataset.status = h.status;
+    const un = houseUnacked(h.id) ? '1' : '0';
+    if (pin.dataset.unacked !== un) pin.dataset.unacked = un;
+  }
+  const list = $('#map-list');
+  if (list) {
+    list.innerHTML = sortedHouses().map(h => {
+      const un = houseUnacked(h.id);
+      const st = PARAMS.supply_temp;
+      return `<button class="map-row" type="button" data-house="${h.id}" data-status="${h.status}">` +
+        `<span class="mr-dot"></span>` +
+        `<span class="mr-main"><span class="mr-name">${esc(h.name)}</span>` +
+        `<span class="mr-meta">${esc(h.address)} · ${STATE_WORD[h.status]}${un ? ' · не принято' : ''}</span></span>` +
+        `<span class="mr-val">${fmtVal(st, h.params.supply_temp.value)} °C</span>` +
+      `</button>`;
+    }).join('');
+  }
+  const meta = $('#map-list-meta');
+  if (meta) meta.textContent = `${HOUSES.length} объектов · сначала требующие внимания`;
+  const sum = $('#map-sum');
+  if (sum) {
+    let norm = 0, warn = 0, alarm = 0;
+    for (const h of HOUSES) { if (h.status === 'alarm') alarm++; else if (h.status === 'warn') warn++; else norm++; }
+    const un = unackedAlarms().length;
+    sum.innerHTML =
+      `<div class="ms-box"><span class="ms-label">В норме</span><span class="ms-val green">${norm}</span></div>` +
+      `<div class="ms-box"><span class="ms-label">Внимание</span><span class="ms-val amber">${warn}</span></div>` +
+      `<div class="ms-box"><span class="ms-label">Аварии</span><span class="ms-val red">${alarm}</span></div>` +
+      `<div class="ms-box"><span class="ms-label">Не принято</span><span class="ms-val${un ? ' amber' : ' green'}">${un}</span></div>`;
+  }
+  if (mapTipId) {
+    const h = houseById(mapTipId), tip = $('#map-tip');
+    if (h && tip && !tip.hidden) tip.innerHTML = mapTipHtml(h);
+  }
+}
+
+/* ======================= журнал и квитирование (страница) ======================= */
+function buildLogUi() {
+  const sel = $('#log-house');
+  if (sel && !sel.dataset.built) {
+    sel.innerHTML = `<option value="all">Все объекты</option>` + HOUSES.map(h => `<option value="${h.id}">${esc(h.name)}</option>`).join('');
+    sel.dataset.built = '1';
+  }
+  const tsel = $('#log-type');
+  if (tsel) tsel.value = LOGUI.type;
+  if (sel) sel.value = LOGUI.house;
+  const search = $('#log-search');
+  if (search) search.value = LOGUI.search;
+  const seg = $('#log-alarm-filter');
+  if (seg) $$('button[data-af]', seg).forEach(b => b.classList.toggle('active', b.dataset.af === LOGUI.alarmFilter));
+}
+function filteredActions() {
+  const q = LOGUI.search.trim().toLowerCase();
+  return ACTIONS.filter(a => {
+    if (LOGUI.type !== 'all' && a.type !== LOGUI.type) return false;
+    if (LOGUI.house !== 'all' && a.houseId !== LOGUI.house) return false;
+    if (q) {
+      const h = a.houseId ? houseById(a.houseId) : null;
+      const meta = ACTION_TYPE_META[a.type] || {};
+      const hay = `${a.text} ${a.user} ${h ? h.name + ' ' + h.short : 'смена система'} ${meta.label || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+function renderLogPage(now = Date.now(), force = false) {
+  const box = $('#view-log');
+  if (!box) return;
+  buildLogUi();
+  const s = shiftInfo(now);
+  const activeA = ALARMS.filter(r => r.level === 'alarm' && !r.clearedAt).length;
+  const unacked = unackedAlarms().length;
+  const shiftActions = ACTIONS.filter(a => a.t >= s.start);
+  const shiftDoorOps = shiftActions.filter(a => a.type === 'door' && a.text.startsWith('Удалённое открытие')).length;
+  const kp = (id, v) => { const el = $(id); if (el && el.textContent !== String(v)) el.textContent = String(v); };
+  kp('#log-kpi-active', activeA);
+  kp('#log-kpi-unacked', unacked);
+  kp('#log-kpi-actions', shiftActions.length);
+  kp('#log-kpi-doors', shiftDoorOps);
+  const ackAll = $('#log-ack-all');
+  const canAck = role().canAck;
+  if (ackAll) {
+    ackAll.disabled = !canAck || unacked === 0;
+    ackAll.textContent = unacked ? `Принять все (${unacked})` : 'Принять все';
+    ackAll.title = !canAck ? `Недоступно для роли «${roleLabel()}»` : unacked ? 'Квитировать все активные аварии и предупреждения' : 'Нет непринятых событий';
+  }
+  const sig = [
+    LOGUI.alarmFilter, LOGUI.type, LOGUI.house, LOGUI.search, roleLabel(), canAck ? '1' : '0',
+    ALARMS.length, ALARMS[0] ? ALARMS[0].id + ':' + (ALARMS[0].ackedAt || 0) + ':' + (ALARMS[0].clearedAt || 0) : '',
+    ACTIONS.length, ACTIONS[0] ? ACTIONS[0].id : '', logDirty ? '1' : '0'
+  ].join('|');
+  if (!force && sig === logSig) return;
+  logSig = sig;
+  logDirty = false;
+
+  // --- таблица аварий и квитирования
+  const alTbl = $('#log-alarms');
+  if (alTbl) {
+    let list = ALARMS.slice().sort((a, b) => b.raisedAt - a.raisedAt);
+    if (LOGUI.alarmFilter === 'active') list = list.filter(r => !r.clearedAt);
+    else if (LOGUI.alarmFilter === 'unacked') list = list.filter(r => !r.ackedAt && !r.clearedAt);
+    else if (LOGUI.alarmFilter === 'cleared') list = list.filter(r => r.clearedAt);
+    list = list.slice(0, 80);
+    const head = `<thead><tr><th>Время</th><th>Объект</th><th>Уровень</th><th>Событие</th><th>Статус</th><th>Снимок</th><th>Действия</th></tr></thead>`;
+    let body;
+    if (!list.length) {
+      body = `<tr><td colspan="7"><div class="log-empty">Записей по выбранному фильтру нет. Аварии и предупреждения появляются здесь автоматически при отклонении параметров.</div></td></tr>`;
+    } else {
+      body = list.map(r => {
+        const h = houseById(r.houseId);
+        const lvl = r.level === 'alarm' ? `<span class="type-badge alarm">Авария</span>` : `<span class="type-badge warn">Внимание</span>`;
+        let st = '';
+        if (r.ackedAt) st += `<span class="ack-chip ok">✓ принято ${fmtTime(new Date(r.ackedAt))}</span><small>${esc(r.ackedBy || '')}</small>`;
+        else st += `<span class="ack-chip wait">не принято</span><small>${r.clearedAt ? 'без квитирования · восстановлено' : 'ожидает подтверждения'}</small>`;
+        if (r.clearedAt) st += `<span class="ack-chip cleared">восстановлено ${fmtTime(new Date(r.clearedAt))}</span><small>${esc(r.clearedReason || '')}</small>`;
+        const snap = r.snap
+          ? `<button class="snap-mini" type="button" data-snap-rec="${r.id}" title="Открыть снимок камеры «${esc(r.snapCamName || 'камера')}»"><img src="${r.snap}" alt="Снимок"></button>`
+          : `<span class="rp-muted">—</span>`;
+        const canAckRec = canAck && !r.ackedAt && !r.clearedAt;
+        const act = canAckRec
+          ? `<button class="ack-btn" type="button" data-ack-rec="${r.id}" title="Квитировать событие">${ICON_ACK}<span>Принять</span></button>`
+          : `<span class="rp-muted">—</span>`;
+        return `<tr>` +
+          `<td class="mono" title="${fmtDateTime(r.raisedAt)}">${fmtTime(new Date(r.raisedAt))}</td>` +
+          `<td><span class="rp-obj">${esc(h ? h.short : r.houseId)}</span></td>` +
+          `<td>${lvl}</td>` +
+          `<td>${esc(r.text)}</td>` +
+          `<td><div class="log-alarm-status">${st}</div></td>` +
+          `<td data-snap-cell>${snap}</td>` +
+          `<td>${act}</td>` +
+        `</tr>`;
+      }).join('');
+    }
+    alTbl.innerHTML = head + `<tbody>${body}</tbody>`;
+  }
+
+  // --- журнал действий
+  const actTbl = $('#log-actions');
+  if (actTbl) {
+    const acts = filteredActions().slice(0, 200);
+    const head = `<thead><tr><th>Время</th><th>Тип</th><th>Объект</th><th>Пользователь</th><th>Действие</th></tr></thead>`;
+    let body;
+    if (!acts.length) {
+      body = `<tr><td colspan="5"><div class="log-empty">Действий по выбранным фильтрам нет. Измените фильтр или добавьте заметку.</div></td></tr>`;
+    } else {
+      body = acts.map(a => {
+        const h = a.houseId ? houseById(a.houseId) : null;
+        return `<tr>` +
+          `<td class="mono" title="${fmtDateTime(a.t)}">${fmtTime(new Date(a.t))}</td>` +
+          `<td>${actionTypeBadge(a.type)}</td>` +
+          `<td>${h ? `<span class="rp-obj">${esc(h.short)}</span>` : `<span class="rp-muted">Смена / система</span>`}</td>` +
+          `<td><span class="log-user">${esc(a.user)}</span></td>` +
+          `<td>${esc(a.text)}</td>` +
+        `</tr>`;
+      }).join('');
+    }
+    actTbl.innerHTML = head + `<tbody>${body}</tbody>`;
+  }
+  const note = $('#log-note'), noteBtn = $('#log-note-add');
+  if (note) note.disabled = !role().canNote;
+  if (noteBtn) noteBtn.disabled = !role().canNote;
+}
+function logAddNote() {
+  if (!canDo('canNote', 'Добавить заметку')) return;
+  const inp = $('#log-note');
+  if (!inp) return;
+  const val = inp.value.trim();
+  if (!val) { inp.focus(); return; }
+  const houseId = LOGUI.house !== 'all' ? LOGUI.house : null;
+  const h = houseId ? houseById(houseId) : null;
+  addAction('note', houseId, val, { at: Date.now() });
+  inp.value = '';
+  showToast('ok', 'ЗАМЕТКА ДОБАВЛЕНА', h ? h.name : 'Смена · демо-стенд', val, { channels: false, ttl: 4200 });
+  logDirty = true;
+  renderLogPage(Date.now(), true);
+}
+function logExportAlarms() {
+  const rows = [['Время подъёма', 'Объект', 'Уровень', 'Событие', 'Квитировано', 'Кем', 'Восстановлено', 'Причина', 'Снимок']];
+  for (const r of ALARMS.slice().sort((a, b) => a.raisedAt - b.raisedAt)) {
+    const h = houseById(r.houseId);
+    rows.push([
+      fmtDateTime(r.raisedAt), h ? h.name : r.houseId, r.level === 'alarm' ? 'Авария' : 'Предупреждение', r.text,
+      r.ackedAt ? fmtDateTime(r.ackedAt) : 'не принято', r.ackedBy || '',
+      r.clearedAt ? fmtDateTime(r.clearedAt) : 'активно', r.clearedReason || '', r.snap ? 'есть' : 'нет'
+    ]);
+  }
+  downloadCsv(`alarms-${archFileStamp()}.csv`, rows, 'Журнал аварий и квитирования');
+}
+function logExportActions() {
+  const rows = [['Время', 'Тип', 'Объект', 'Пользователь', 'Действие']];
+  for (const a of filteredActions().slice().reverse()) {
+    const h = a.houseId ? houseById(a.houseId) : null;
+    rows.push([fmtDateTime(a.t), (ACTION_TYPE_META[a.type] || {}).label || a.type, h ? h.name : 'Смена / система', a.user, a.text]);
+  }
+  downloadCsv(`actions-${archFileStamp()}.csv`, rows, 'Журнал действий диспетчера');
+}
+
+/* ======================= сменный отчёт ======================= */
+function shiftInfo(now = Date.now()) {
+  const d = new Date(now);
+  const h = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+  const day = h >= 8 && h < 20;
+  const start = new Date(d), end = new Date(d);
+  if (day) {
+    start.setHours(8, 0, 0, 0);
+    end.setHours(20, 0, 0, 0);
+  } else if (h >= 20) {
+    start.setHours(20, 0, 0, 0);
+    end.setDate(end.getDate() + 1);
+    end.setHours(8, 0, 0, 0);
+  } else {
+    start.setDate(start.getDate() - 1);
+    start.setHours(20, 0, 0, 0);
+    end.setHours(8, 0, 0, 0);
+  }
+  return {
+    day, name: day ? 'Дневная смена' : 'Ночная смена',
+    start: start.getTime(), end: end.getTime(), startD: start, endD: end
+  };
+}
+function reportAlarmStatus(r) {
+  const parts = [];
+  parts.push(r.ackedAt ? `принято ${fmtTime(new Date(r.ackedAt))} · ${r.ackedBy || ''}` : 'не принято');
+  if (r.clearedAt) parts.push(`восстановлено ${fmtTime(new Date(r.clearedAt))}`);
+  else parts.push('активно');
+  return parts.join(' · ');
+}
+function renderShiftReport(now = Date.now()) {
+  const doc = $('#report-doc');
+  if (!doc) return;
+  const s = shiftInfo(now);
+  let normal = 0, warn = 0, alarm = 0;
+  for (const h of HOUSES) { if (h.status === 'alarm') alarm++; else if (h.status === 'warn') warn++; else normal++; }
+  const activeAlarmRecs = ALARMS.filter(r => r.level === 'alarm' && !r.clearedAt);
+  const unacked = unackedAlarms();
+  const shiftActions = ACTIONS.filter(a => a.t >= s.start && a.t <= now).sort((a, b) => a.t - b.t);
+  const notes = shiftActions.filter(a => a.type === 'note');
+  const doorOps = shiftActions.filter(a => a.type === 'door');
+  const repAlarms = ALARMS.filter(r => r.raisedAt >= s.start || !r.clearedAt || (r.clearedAt && r.clearedAt >= s.start))
+    .sort((a, b) => a.raisedAt - b.raisedAt);
+  const met = HOUSES.map(h => ({ h, m: energyMetrics(h) }));
+  const sumQ = met.reduce((x, y) => x + y.m.q, 0);
+  const sumGas = met.reduce((x, y) => x + y.m.gas, 0);
+  const avgSpec = met.reduce((x, y) => x + y.m.specific, 0) / met.length;
+  const sumPlan = met.reduce((x, y) => x + y.m.plan, 0);
+  const sumFact = met.reduce((x, y) => x + y.m.fact, 0);
+  const planPct = sumPlan > 0 ? sumFact / sumPlan * 100 : 0;
+  const skT = skudTotals();
+
+  const objRows = HOUSES.map(h => {
+    const m = energyMetrics(h);
+    return `<tr>` +
+      `<td class="rp-obj">${esc(h.name)}</td>` +
+      `<td>${PILL[h.status].toLowerCase()}</td>` +
+      `<td class="num">${fmtVal(PARAMS.supply_temp, h.params.supply_temp.value)}</td>` +
+      `<td class="num">${fmtVal(PARAMS.return_temp, h.params.return_temp.value)}</td>` +
+      `<td class="num">${fmtVal(PARAMS.flow, h.params.flow.value)}</td>` +
+      `<td class="num">${fmtVal(PARAMS.boiler_pressure, h.params.boiler_pressure.value)}</td>` +
+      `<td class="num">${m.specific.toFixed(1)}</td>` +
+      `<td class="num">${m.eff.toFixed(1)}</td>` +
+    `</tr>`;
+  }).join('');
+
+  const alarmRows = repAlarms.length
+    ? repAlarms.map(r => {
+        const h = houseById(r.houseId);
+        return `<tr>` +
+          `<td class="mono">${fmtDateTime(r.raisedAt)}</td>` +
+          `<td class="rp-obj">${esc(h ? h.short : r.houseId)}</td>` +
+          `<td>${r.level === 'alarm' ? 'авария' : 'предупреждение'}</td>` +
+          `<td>${esc(r.text)}</td>` +
+          `<td>${reportAlarmStatus(r)}</td>` +
+        `</tr>`;
+      }).join('')
+    : `<tr><td colspan="5" class="rp-muted">За текущую смену аварий и предупреждений не зарегистрировано.</td></tr>`;
+
+  const actList = shiftActions.slice(-60);
+  const actRows = actList.length
+    ? actList.map(a => {
+        const h = a.houseId ? houseById(a.houseId) : null;
+        return `<tr>` +
+          `<td class="mono">${fmtTime(new Date(a.t))}</td>` +
+          `<td>${(ACTION_TYPE_META[a.type] || {}).label || a.type}</td>` +
+          `<td>${h ? esc(h.short) : 'смена'}</td>` +
+          `<td>${esc(a.user)}</td>` +
+          `<td>${esc(a.text)}</td>` +
+        `</tr>`;
+      }).join('')
+    : `<tr><td colspan="5" class="rp-muted">Действий за смену не зафиксировано.</td></tr>`;
+
+  const doorRows = doorOps.length
+    ? doorOps.map(a => {
+        const h = a.houseId ? houseById(a.houseId) : null;
+        return `<tr><td class="mono">${fmtTime(new Date(a.t))}</td><td class="rp-obj">${esc(h ? h.short : '—')}</td><td>${esc(a.text)}</td><td>${esc(a.user)}</td></tr>`;
+      }).join('')
+    : `<tr><td colspan="4" class="rp-muted">Операций с дверями и замками за смену не было.</td></tr>`;
+
+  const notesHtml = notes.length
+    ? `<ul class="report-notes-list">${notes.map(a => { const h = a.houseId ? houseById(a.houseId) : null; return `<li>${esc(a.text)} <small>${fmtTime(new Date(a.t))} · ${esc(a.user)}${h ? ' · ' + esc(h.short) : ''}</small></li>`; }).join('')}</ul>`
+    : `<div class="rp-muted" style="font-size:12.5px">Заметок за смену нет — добавьте их на странице «Журнал».</div>`;
+
+  const energyRows = met.map(({ h, m }) =>
+    `<tr>` +
+      `<td class="rp-obj">${esc(h.short)}</td>` +
+      `<td class="num">${m.q.toFixed(3)}</td>` +
+      `<td class="num">${m.gas.toFixed(1)}</td>` +
+      `<td class="num">${m.specific.toFixed(2)}</td>` +
+      `<td class="num">${m.eff.toFixed(1)}</td>` +
+      `<td class="num">${m.makeup.toFixed(2)}</td>` +
+      `<td class="num">${m.plan}</td>` +
+      `<td class="num">${m.fact}</td>` +
+      `<td class="num">${m.pct.toFixed(0)} %</td>` +
+    `</tr>`
+  ).join('') +
+    `<tr><td class="rp-obj">Итого / среднее</td><td class="num">${sumQ.toFixed(3)}</td><td class="num">${sumGas.toFixed(1)}</td>` +
+    `<td class="num">${avgSpec.toFixed(2)}</td><td class="num">—</td><td class="num">—</td>` +
+    `<td class="num">${sumPlan}</td><td class="num">${sumFact}</td><td class="num">${planPct.toFixed(0)} %</td></tr>`;
+
+  doc.innerHTML =
+    `<div class="report-head">` +
+      `<div>` +
+        `<div class="report-title">Сменный отчёт диспетчерской котельных</div>` +
+        `<div class="report-sub">${esc(s.name)} · ${fmtDate(s.startD)} · ${fmtHM(s.startD)}–${fmtHM(s.endD)} · демо-стенд, данные имитируются</div>` +
+      `</div>` +
+      `<div class="report-stamp">` +
+        `<div>Сформирован: <b>${fmtDate(new Date(now))} ${fmtTime(new Date(now))}</b></div>` +
+        `<div>Роль на стенде: <b>${esc(roleLabel())}</b></div>` +
+        `<div>Объектов на связи: <b>${HOUSES.length} / ${HOUSES.length}</b></div>` +
+      `</div>` +
+    `</div>` +
+    `<div class="report-kpis">` +
+      `<div class="report-kpi green"><span>Объектов в норме</span><b>${normal} <small>из ${HOUSES.length}</small></b></div>` +
+      `<div class="report-kpi red"><span>Аварии сейчас</span><b>${activeAlarmRecs.length} <small>предупреждений: ${warn}</small></b></div>` +
+      `<div class="report-kpi amber"><span>Не принято событий</span><b>${unacked.length} <small>требуют квитирования</small></b></div>` +
+      `<div class="report-kpi"><span>Действий за смену</span><b>${shiftActions.length} <small>заметок: ${notes.length}</small></b></div>` +
+    `</div>` +
+    `<div class="report-section"><h3>1. Состояние объектов <span>телеметрия на ${fmtTime(new Date(now))}</span></h3>` +
+      `<table class="report-table"><thead><tr><th>Объект</th><th>Статус</th><th>Подача, °C</th><th>Обратка, °C</th><th>Расход, т/ч</th><th>Давление, МПа</th><th>Уд. расход, м³/Гкал</th><th>КПД, %</th></tr></thead><tbody>${objRows}</tbody></table>` +
+    `</div>` +
+    `<div class="report-section"><h3>2. Аварии, предупреждения и квитирование <span>записей за смену: ${repAlarms.length} · не принято сейчас: ${unacked.length}</span></h3>` +
+      `<table class="report-table"><thead><tr><th>Поднято</th><th>Объект</th><th>Уровень</th><th>Событие</th><th>Квитирование / статус</th></tr></thead><tbody>${alarmRows}</tbody></table>` +
+    `</div>` +
+    `<div class="report-section"><h3>3. Действия диспетчера <span>всего за смену: ${shiftActions.length}${shiftActions.length > 60 ? ' · показаны последние 60' : ''}</span></h3>` +
+      `<table class="report-table"><thead><tr><th>Время</th><th>Тип</th><th>Объект</th><th>Пользователь</th><th>Действие</th></tr></thead><tbody>${actRows}</tbody></table>` +
+    `</div>` +
+    `<div class="report-section"><h3>4. СКУД и доступ <span>на ${fmtTime(new Date(now))}</span></h3>` +
+      `<div class="report-note-box" style="margin-top:0; margin-bottom:10px">Сейчас внутри объектов: <b>${skT.inside} чел.</b> (объектов с людьми: ${skT.busy} из ${HOUSES.length}) · входов за сутки: <b>${skT.inToday}</b> · выходов: <b>${skT.outToday}</b> · не закрыто замков: <b>${skT.notLocked}</b> из ${skT.totalDoors}.</div>` +
+      `<table class="report-table"><thead><tr><th>Время</th><th>Объект</th><th>Действие</th><th>Пользователь</th></tr></thead><tbody>${doorRows}</tbody></table>` +
+    `</div>` +
+    `<div class="report-section"><h3>5. Энергоэффективность <span>средний уд. расход ${avgSpec.toFixed(1)} м³/Гкал · цель 129,5 · план ${planPct.toFixed(0)}%</span></h3>` +
+      `<table class="report-table"><thead><tr><th>Объект</th><th>Q, Гкал/ч</th><th>Газ, м³/ч</th><th>Уд. расход, м³/Гкал</th><th>КПД, %</th><th>Подпитка, %</th><th>План, Гкал</th><th>Факт, Гкал</th><th>Вып.</th></tr></thead><tbody>${energyRows}</tbody></table>` +
+    `</div>` +
+    `<div class="report-section"><h3>6. Заметки смены <span>записей: ${notes.length}</span></h3>${notesHtml}</div>` +
+    `<div class="report-note-box"><b>Примечание.</b> Отчёт сформирован автоматически по демонстрационным данным стенда: телеметрия имитируется в браузере, команды СКУД и уведомления не отправляются на оборудование. В пилоте источником телеметрии будет реплика/бэкап OpenSCADA (только чтение), а сменный отчёт — формироваться по журналу событий и действий с подписью ответственного.</div>` +
+    `<div class="report-sign">` +
+      `<div><b>Диспетчер</b><span></span>подпись / расшифровка · роль на стенде: ${esc(roleLabel())}</div>` +
+      `<div><b>Начальник смены</b><span></span>подпись / расшифровка</div>` +
+    `</div>` +
+    `<div class="report-print-note">Сформировано автоматически · демо-стенд диспетчерской котельных · ${fmtDateTime(now)}</div>`;
+}
+function reportCsvRows(now = Date.now()) {
+  const s = shiftInfo(now);
+  const rows = [];
+  rows.push(['СМЕННЫЙ ОТЧЁТ ДИСПЕТЧЕРСКОЙ КОТЕЛЬНЫХ']);
+  rows.push(['Смена', s.name, `${fmtDate(s.startD)} ${fmtHM(s.startD)}–${fmtHM(s.endD)}`]);
+  rows.push(['Сформирован', fmtDateTime(now), 'Роль', roleLabel(), 'Демо-стенд']);
+  rows.push([]);
+  rows.push(['1. СОСТОЯНИЕ ОБЪЕКТОВ']);
+  rows.push(['Объект', 'Статус', 'Подача, °C', 'Обратка, °C', 'Расход, т/ч', 'Давление, МПа', 'Уд. расход, м³/Гкал', 'КПД, %']);
+  for (const h of HOUSES) {
+    const m = energyMetrics(h);
+    rows.push([h.name, STATE_WORD[h.status], fmtVal(PARAMS.supply_temp, h.params.supply_temp.value), fmtVal(PARAMS.return_temp, h.params.return_temp.value),
+      fmtVal(PARAMS.flow, h.params.flow.value), fmtVal(PARAMS.boiler_pressure, h.params.boiler_pressure.value), m.specific.toFixed(2), m.eff.toFixed(1)]);
+  }
+  rows.push([]);
+  rows.push(['2. АВАРИИ И КВИТИРОВАНИЕ']);
+  rows.push(['Поднято', 'Объект', 'Уровень', 'Событие', 'Квитирование и статус']);
+  const repAlarms = ALARMS.filter(r => r.raisedAt >= s.start || !r.clearedAt || (r.clearedAt && r.clearedAt >= s.start)).sort((a, b) => a.raisedAt - b.raisedAt);
+  for (const r of repAlarms) {
+    const h = houseById(r.houseId);
+    rows.push([fmtDateTime(r.raisedAt), h ? h.name : r.houseId, r.level === 'alarm' ? 'Авария' : 'Предупреждение', r.text, reportAlarmStatus(r)]);
+  }
+  rows.push([]);
+  rows.push(['3. ДЕЙСТВИЯ ДИСПЕТЧЕРА']);
+  rows.push(['Время', 'Тип', 'Объект', 'Пользователь', 'Действие']);
+  const shiftActions = ACTIONS.filter(a => a.t >= s.start && a.t <= now).sort((a, b) => a.t - b.t);
+  for (const a of shiftActions) {
+    const h = a.houseId ? houseById(a.houseId) : null;
+    rows.push([fmtDateTime(a.t), (ACTION_TYPE_META[a.type] || {}).label || a.type, h ? h.name : 'Смена / система', a.user, a.text]);
+  }
+  rows.push([]);
+  rows.push(['4. СКУД']);
+  const skT = skudTotals();
+  rows.push(['Внутри, чел.', skT.inside, 'Вошло за сутки', skT.inToday, 'Вышло за сутки', skT.outToday, 'Не закрыто замков', skT.notLocked]);
+  rows.push(['Время', 'Объект', 'Действие', 'Пользователь']);
+  for (const a of shiftActions.filter(x => x.type === 'door')) {
+    const h = a.houseId ? houseById(a.houseId) : null;
+    rows.push([fmtDateTime(a.t), h ? h.name : '—', a.text, a.user]);
+  }
+  rows.push([]);
+  rows.push(['5. ЭНЕРГОЭФФЕКТИВНОСТЬ']);
+  rows.push(['Объект', 'Q, Гкал/ч', 'Газ, м³/ч', 'Уд. расход, м³/Гкал', 'КПД, %', 'Подпитка, %', 'План, Гкал', 'Факт, Гкал', 'Вып., %']);
+  for (const h of HOUSES) {
+    const m = energyMetrics(h);
+    rows.push([h.name, m.q.toFixed(3), m.gas.toFixed(1), m.specific.toFixed(2), m.eff.toFixed(1), m.makeup.toFixed(2), m.plan, m.fact, m.pct.toFixed(0)]);
+  }
+  rows.push([]);
+  rows.push(['6. ЗАМЕТКИ СМЕНЫ']);
+  rows.push(['Время', 'Пользователь', 'Объект', 'Заметка']);
+  const notes = shiftActions.filter(a => a.type === 'note');
+  if (!notes.length) rows.push(['', '', '', 'Заметок нет']);
+  for (const a of notes) {
+    const h = a.houseId ? houseById(a.houseId) : null;
+    rows.push([fmtDateTime(a.t), a.user, h ? h.name : 'Смена', a.text]);
+  }
+  return rows;
+}
+function exportShiftReportCsv() {
+  downloadCsv(`shift-report-${archFileStamp()}.csv`, reportCsvRows(Date.now()), 'Сменный отчёт');
+}
+
+/* ======================= уведомления: страница и правила ======================= */
+let NOTIFY_DRAFT = null;
+function buildNotifyRules() {
+  const box = $('#notify-rules');
+  if (!box) return;
+  NOTIFY_DRAFT = NOTIFY.rules.map(r => ({ ...r }));
+  const editable = role().canNotify;
+  const dis = editable ? '' : 'disabled';
+  const hint = editable ? 'изменения применяются после «Сохранить настройки»' : `только просмотр · редактирует начальник смены`;
+  box.innerHTML = NOTIFY.rules.map(r => {
+    const d = NOTIFY_DRAFT.find(x => x.id === r.id) || r;
+    return `<article class="notify-rule" data-rule="${r.id}">` +
+      `<div class="nr-head">` +
+        `<div class="nr-main"><h3>${esc(r.title)}</h3><p>${esc(r.desc)}</p></div>` +
+        `<label class="switch" title="Включить или выключить правило"><input type="checkbox" data-f="enabled" ${d.enabled ? 'checked' : ''} ${dis} aria-label="Правило ${esc(r.title)} включено"><span></span></label>` +
+      `</div>` +
+      `<div class="nr-row"><label>Каналы</label><div class="nr-channels">` +
+        `<label class="ch-check"><input type="checkbox" data-f="email" ${d.email ? 'checked' : ''} ${dis}> E-mail</label>` +
+        `<label class="ch-check"><input type="checkbox" data-f="max" ${d.max ? 'checked' : ''} ${dis}> MAX</label>` +
+      `</div></div>` +
+      `<div class="nr-row"><label>Получатели</label><input class="nr-input" type="text" data-f="recipients" maxlength="200" value="${esc(d.recipients)}" ${dis} aria-label="Получатели правила"></div>` +
+      `<div class="nr-row"><label>Шаблон</label><textarea class="nr-textarea" data-f="template" maxlength="300" ${dis} aria-label="Шаблон сообщения">${esc(d.template)}</textarea></div>` +
+      `<div class="nr-foot"><span class="nr-stat" data-stat>—</span><span class="nr-stat">${hint}</span></div>` +
+    `</article>`;
+  }).join('');
+  renderNotifyLive(true);
+}
+function syncNotifyDraftFromDom() {
+  const box = $('#notify-rules');
+  if (!box || !NOTIFY_DRAFT) return;
+  $$('.notify-rule', box).forEach(card => {
+    const d = NOTIFY_DRAFT.find(x => x.id === card.dataset.rule);
+    if (!d) return;
+    for (const el of $$('[data-f]', card)) {
+      const f = el.dataset.f;
+      if (el.type === 'checkbox') d[f] = el.checked;
+      else d[f] = el.value;
+    }
+  });
+}
+function saveNotifyRules() {
+  if (!canDo('canNotify', 'Сохранение правил уведомлений')) return;
+  syncNotifyDraftFromDom();
+  if (NOTIFY_DRAFT) {
+    for (const r of NOTIFY.rules) {
+      const d = NOTIFY_DRAFT.find(x => x.id === r.id);
+      if (!d) continue;
+      r.enabled = !!d.enabled; r.email = !!d.email; r.max = !!d.max;
+      r.recipients = String(d.recipients || '').slice(0, 200);
+      r.template = String(d.template || '').slice(0, 300);
+    }
+  }
+  try {
+    localStorage.setItem('kotelNotifyRules', JSON.stringify(NOTIFY.rules.map(r => ({
+      id: r.id, enabled: r.enabled, email: r.email, max: r.max, recipients: r.recipients, template: r.template
+    }))));
+  } catch (err) { /* localStorage недоступен — настройки живут до перезагрузки */ }
+  addAction('notify', null, `Правила уведомлений сохранены: включено ${NOTIFY.rules.filter(r => r.enabled).length} из ${NOTIFY.rules.length}`);
+  notifyDirty = true; notifyDirtyUi = true;
+  buildNotifyRules();
+  showToast('ok', 'НАСТРОЙКИ СОХРАНЕНЫ', 'Правила уведомлений', 'Изменения применены и сохранены в браузере (демо).', { channels: false, ttl: 4500 });
+}
+function renderNotifyLive(force) {
+  const box = $('#view-notify');
+  if (!box) return;
+  const testBtn = $('#notify-test'), saveBtn = $('#notify-save');
+  if (testBtn) {
+    testBtn.disabled = APP.role === 'observer';
+    testBtn.title = APP.role === 'observer' ? `Недоступно для роли «${roleLabel()}»` : 'Отправить тестовое уведомление по выбранным каналам (демо)';
+  }
+  if (saveBtn) {
+    saveBtn.disabled = !role().canNotify;
+    saveBtn.title = role().canNotify ? 'Сохранить изменения правил уведомлений' : `Настройка правил доступна только начальнику смены (сейчас «${roleLabel()}»)` ;
+  }
+  const enabled = NOTIFY.rules.filter(r => r.enabled).length;
+  const emailRules = NOTIFY.rules.filter(r => r.enabled && r.email).length;
+  const maxRules = NOTIFY.rules.filter(r => r.enabled && r.max).length;
+  const okN = NOTIFY.log.filter(e => e.status === 'ok').length;
+  const retryN = NOTIFY.log.filter(e => e.status === 'retry').length;
+  const errN = NOTIFY.log.filter(e => e.status === 'err').length;
+  const last = NOTIFY.log[0];
+  const sumSig = [enabled, emailRules, maxRules, okN, retryN, errN, last ? last.id + ':' + last.status : ''].join('|');
+  if (force || sumSig !== notifySummarySig) {
+    notifySummarySig = sumSig;
+    const sum = $('#notify-summary');
+    if (sum) sum.innerHTML =
+      `<div class="stat ss-card"><div><div class="stat-label">Активные правила</div><div class="stat-num">${enabled} <small>/ ${NOTIFY.rules.length}</small></div><div class="stat-sub">отключено: ${NOTIFY.rules.length - enabled}</div></div></div>` +
+      `<div class="stat ss-card"><div><div class="stat-label">Каналы доставки</div><div class="stat-num">E-mail · MAX</div><div class="stat-sub">правил с E-mail: ${emailRules} · с MAX: ${maxRules}</div></div></div>` +
+      `<div class="stat ss-card"><div><div class="stat-label">Доставлено сообщений</div><div class="stat-num">${okN} <small>из ${NOTIFY.log.length}</small></div><div class="stat-sub">повтор: ${retryN} · ошибок: ${errN}</div></div></div>` +
+      `<div class="stat ss-card"><div><div class="stat-label">Последняя отправка</div><div class="stat-num" style="font-size:20px">${last ? fmtTime(new Date(last.t)) : '—'}</div><div class="stat-sub">${last ? esc(last.ruleTitle + ' · ' + last.channel) : 'уведомлений ещё не было'}</div></div></div>`;
+  }
+  // статистика в карточках правил
+  const stats = {};
+  for (const e of NOTIFY.log) {
+    const s = stats[e.ruleId] || (stats[e.ruleId] = { n: 0, last: 0 });
+    s.n++;
+    if (e.t > s.last) s.last = e.t;
+  }
+  const draft = NOTIFY_DRAFT || NOTIFY.rules;
+  $$('.notify-rule', box).forEach(card => {
+    const rule = draft.find(r => r.id === card.dataset.rule);
+    const el = $('[data-stat]', card);
+    if (!rule || !el) return;
+    const st = stats[rule.id] || { n: 0, last: 0 };
+    const channels = [rule.email ? 'E-mail' : '', rule.max ? 'MAX' : ''].filter(Boolean).join(' + ') || 'каналы не выбраны';
+    el.textContent = `${rule.enabled ? 'включено' : 'выключено'} · ${channels} · доставок: ${st.n}${st.last ? ' · последняя ' + fmtTime(new Date(st.last)) : ''}`;
+  });
+  const logTbl = $('#notify-log');
+  if (logTbl) {
+    const sig = NOTIFY.log.length + '|' + NOTIFY.log.slice(0, 30).map(e => e.id + ':' + e.status + ':' + e.attempts).join(',');
+    if (force || sig !== notifyLogSig) {
+      notifyLogSig = sig;
+      const head = `<thead><tr><th>Время</th><th>Правило</th><th>Канал</th><th>Получатели</th><th>Сообщение</th><th>Статус</th><th>Попытки</th></tr></thead>`;
+      let body;
+      if (!NOTIFY.log.length) {
+        body = `<tr><td colspan="7"><div class="log-empty">Уведомлений пока не было. Они появятся здесь при аварии, предупреждении, открытии двери или тестовой отправке.</div></td></tr>`;
+      } else {
+        body = NOTIFY.log.slice(0, 80).map(e => {
+          const statusChip = e.status === 'ok'
+            ? `<span class="status-chip ok">доставлено</span>`
+            : e.status === 'retry' ? `<span class="status-chip retry">повтор…</span>`
+            : `<span class="status-chip err">ошибка</span>`;
+          const h = e.houseId ? houseById(e.houseId) : null;
+          return `<tr>` +
+            `<td class="mono" title="${fmtDateTime(e.t)}">${fmtTime(new Date(e.t))}</td>` +
+            `<td><span class="rp-obj">${esc(e.ruleTitle)}</span><br><small class="rp-muted">${esc(h ? h.short : e.houseName)}</small></td>` +
+            `<td><span class="ch">${esc(e.channel)}</span></td>` +
+            `<td>${esc(e.recipients)}</td>` +
+            `<td class="nl-msg">${esc(e.message)}</td>` +
+            `<td>${statusChip}</td>` +
+            `<td class="mono" title="${esc(e.note || '')}">${e.attempts}${e.status === 'retry' ? ' · ждёт' : ''}</td>` +
+          `</tr>`;
+        }).join('');
+      }
+      logTbl.innerHTML = head + `<tbody>${body}</tbody>`;
+    }
+  }
+  const meta = $('#notify-log-meta');
+  if (meta) meta.textContent = `записей: ${NOTIFY.log.length} · демо · повторы при ошибке (MAX)`;
+  notifyDirtyUi = false;
+}
+function exportNotifyCsv() {
+  const rows = [['Время', 'Правило', 'Объект', 'Канал', 'Получатели', 'Сообщение', 'Статус', 'Попыток', 'Примечание']];
+  const stWord = { ok: 'доставлено', retry: 'повтор', err: 'ошибка' };
+  for (const e of NOTIFY.log.slice().reverse()) {
+    const h = e.houseId ? houseById(e.houseId) : null;
+    rows.push([fmtDateTime(e.t), e.ruleTitle, h ? h.name : e.houseName, e.channel, e.recipients, e.message, stWord[e.status] || e.status, e.attempts, e.note || '']);
+  }
+  downloadCsv(`notify-log-${archFileStamp()}.csv`, rows, 'Журнал доставки уведомлений');
+}
+
+/* ======================= энергоэффективность ======================= */
+function energyMetrics(h) {
+  const p = h.params;
+  const flow = p.flow.value;
+  const dT = Math.max(1, p.supply_temp.value - p.return_temp.value);
+  const q = flow * dT / 1000;
+  const flue = p.flue_temp.value;
+  const draft = Math.abs(p.draft.value);
+  const eff = clamp(94.5 - (flue - 110) * 0.09 + (draft - 40) * 0.04, 78, 96);
+  const gas = q * 116.3 / (eff / 100);
+  const specific = q > 0 ? gas / q : 0;
+  const makeup = clamp(0.7 + Math.max(0, 58 - p.return_temp.value) * 0.045 + (draft - 42) * 0.025 + Math.abs(p.water_level.value - 56) * 0.02, 0.2, 5.5);
+  const d = new Date();
+  const dayKey = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+  const dayOfYear = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 86400000);
+  const rnd = mulberry32(strSeed('energy:' + h.id + ':' + dayKey));
+  const baseQ = h.bases.flow * (h.bases.supply_temp - h.bases.return_temp) / 1000;
+  const plan = Math.max(1, Math.round(baseQ * 24 * (0.94 + rnd() * 0.12)));
+  const progress = clamp(0.96 + rnd() * 0.09 - (dayOfYear % 7 === 0 ? 0.08 : 0), 0.86, 1.08);
+  const fact = Math.max(1, Math.round(plan * progress));
+  return { q, gas, specific, eff, makeup, dT, plan, fact, pct: plan > 0 ? fact / plan * 100 : 0 };
+}
+function energyColor(specific) {
+  if (specific < 126) return '#34d399';
+  if (specific <= 129.5) return '#38bdf8';
+  if (specific <= 132) return '#fbbf24';
+  return '#f87171';
+}
+function drawEnergyChart(met) {
+  const cv = $('#energy-canvas');
+  if (!cv) return;
+  const fit = fitCanvas(cv);
+  if (!fit) return;
+  const { ctx, w, h } = fit;
+  if (!met) met = HOUSES.map(h => ({ h, m: energyMetrics(h) }));
+  const vals = met.map(x => x.m.specific);
+  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const lo = Math.floor(Math.min(...vals, 129.5) - 4);
+  const hi = Math.ceil(Math.max(...vals, 129.5) + 4);
+  const pad = { l: 46, r: 16, t: 24, b: 34 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  if (pw < 60 || ph < 60) return;
+  const Y = v => pad.t + ph - (v - lo) / Math.max(1e-6, hi - lo) * ph;
+  // сетка и подписи оси Y
+  ctx.font = '10px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.textBaseline = 'middle';
+  const ticks = 5;
+  for (let i = 0; i <= ticks; i++) {
+    const v = lo + (hi - lo) * i / ticks;
+    const y = Math.round(Y(v)) + .5;
+    ctx.strokeStyle = 'rgba(90,125,160,.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+    ctx.fillStyle = '#7f98ad';
+    ctx.textAlign = 'right';
+    ctx.fillText(v.toFixed(0), pad.l - 8, y);
+  }
+  // столбцы
+  const step = pw / met.length;
+  const bw = Math.min(42, step * 0.58);
+  met.forEach(({ h: hh, m }, i) => {
+    const x = pad.l + step * i + (step - bw) / 2;
+    const y = Y(m.specific);
+    const bh = Math.max(1, pad.t + ph - y);
+    const col = energyColor(m.specific);
+    const grd = ctx.createLinearGradient(0, y, 0, pad.t + ph);
+    grd.addColorStop(0, col);
+    grd.addColorStop(1, col + '33');
+    ctx.fillStyle = grd;
+    const r = Math.min(4, bw / 2, bh);
+    ctx.beginPath();
+    ctx.moveTo(x, y + bh);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.lineTo(x + bw - r, y);
+    ctx.quadraticCurveTo(x + bw, y, x + bw, y + r);
+    ctx.lineTo(x + bw, y + bh);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#cfe6f8';
+    ctx.textAlign = 'center';
+    ctx.font = '10px ui-monospace, "Cascadia Mono", Consolas, monospace';
+    ctx.fillText(m.specific.toFixed(1), x + bw / 2, Math.max(pad.t + 7, y - 9));
+    ctx.fillStyle = '#8ea8bd';
+    ctx.fillText(hh.num, x + bw / 2, pad.t + ph + 14);
+  });
+  // среднее (пунктир)
+  const ya = Math.round(Y(avg)) + .5;
+  ctx.save();
+  ctx.setLineDash([6, 5]);
+  ctx.strokeStyle = 'rgba(125,211,252,.85)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(pad.l, ya); ctx.lineTo(pad.l + pw, ya); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#7dd3fc'; ctx.textAlign = 'left'; ctx.font = '10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(`среднее ${avg.toFixed(1)}`, pad.l + 4, Math.max(pad.t + 7, ya - 9));
+  // цель 129,5 (точечная)
+  const yt = Math.round(Y(129.5)) + .5;
+  ctx.save();
+  ctx.setLineDash([2, 4]);
+  ctx.strokeStyle = 'rgba(52,211,153,.9)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(pad.l, yt); ctx.lineTo(pad.l + pw, yt); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#6ee7b7'; ctx.textAlign = 'right';
+  ctx.fillText('цель 129,5', pad.l + pw - 4, yt - 24);
+}
+function renderEnergy(now = Date.now()) {
+  if (!document.body.contains($('#view-energy'))) return;
+  const met = HOUSES.map(h => ({ h, m: energyMetrics(h) }));
+  const avgSpec = met.reduce((a, x) => a + x.m.specific, 0) / met.length;
+  const sumQ = met.reduce((a, x) => a + x.m.q, 0);
+  const sumGas = met.reduce((a, x) => a + x.m.gas, 0);
+  const sumPlan = met.reduce((a, x) => a + x.m.plan, 0);
+  const sumFact = met.reduce((a, x) => a + x.m.fact, 0);
+  const planPct = sumPlan > 0 ? sumFact / sumPlan * 100 : 0;
+  const above = met.filter(x => x.m.specific > 129.5).length;
+  const kpi = $('#energy-kpis');
+  if (kpi) {
+    kpi.innerHTML =
+      `<div class="stat ${avgSpec <= 129.5 ? 'stat-normal' : 'stat-warn'}"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c1.5 3-3 4.5-3 8a3 3 0 0 0 6 0c0-1.2-.5-2.2-1-3 2.4 1.3 4 3.6 4 6a6 6 0 0 1-12 0c0-4.6 4.6-6.8 6-11Z"/></svg></div><div><div class="stat-label">Средний удельный расход газа</div><div class="stat-num">${avgSpec.toFixed(1)} <small>м³/Гкал</small></div><div class="stat-sub">цель ≤ 129,5 · объектов выше цели: ${above}</div></div></div>` +
+      `<div class="stat stat-accent"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 8h14M7 21h10"/><circle cx="12" cy="12" r="3"/></svg></div><div><div class="stat-label">Тепловая мощность</div><div class="stat-num">${sumQ.toFixed(2)} <small>Гкал/ч</small></div><div class="stat-sub">${HOUSES.length} котельных · сумма Q = G × ΔT / 1000</div></div></div>` +
+      `<div class="stat stat-warn"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10l8-5 8 5v10M8 20v-5h8v5"/></svg></div><div><div class="stat-label">Расход газа</div><div class="stat-num">${Math.round(sumGas).toLocaleString('ru-RU')} <small>м³/ч</small></div><div class="stat-sub">оценка по КПД котлов · демо-расчёт</div></div></div>` +
+      `<div class="stat ${planPct >= 98 ? 'stat-normal' : 'stat-accent'}"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M6 15l4-4 3 3 5-6"/></svg></div><div><div class="stat-label">Выполнение плана за сутки</div><div class="stat-num">${planPct.toFixed(0)} <small>%</small></div><div class="stat-sub">факт ${sumFact.toLocaleString('ru-RU')} / план ${sumPlan.toLocaleString('ru-RU')} Гкал</div></div></div>`;
+  }
+  const rank = $('#energy-rank');
+  if (rank) {
+    const sorted = met.slice().sort((a, b) => b.m.eff - a.m.eff);
+    rank.innerHTML = sorted.map(({ h, m }) => {
+      const w = clamp((m.eff - 76) / 21 * 100, 4, 100);
+      const col = m.eff >= 90 ? '#34d399' : m.eff >= 88 ? '#fbbf24' : '#f87171';
+      return `<div class="er-row" title="${esc(h.name)} · КПД ${m.eff.toFixed(1)} % · подпитка ${m.makeup.toFixed(2)} %">` +
+        `<span class="er-name">${esc(h.short)}</span>` +
+        `<span class="er-bar"><i style="width:${w.toFixed(0)}%; background:${col}"></i></span>` +
+        `<span class="er-sub">${m.makeup.toFixed(2)}%</span>` +
+        `<b>${m.eff.toFixed(1)}%</b>` +
+      `</div>`;
+    }).join('');
+  }
+  const planBox = $('#energy-plan');
+  if (planBox) {
+    const ps = met.slice().sort((a, b) => a.m.pct - b.m.pct);
+    planBox.innerHTML = ps.map(({ h, m }) => {
+      const cls = m.pct < 92 ? ' low' : m.pct > 104 ? ' over' : '';
+      return `<div class="plan-row">` +
+        `<span class="pr-name" title="${esc(h.name)}">${esc(h.short)}</span>` +
+        `<div class="pr-bar${cls}"><i style="width:${clamp(m.pct, 0, 100).toFixed(0)}%"></i></div>` +
+        `<b>${m.pct.toFixed(0)}%</b>` +
+        `<span class="pr-meta">факт ${m.fact} / план ${m.plan} Гкал</span>` +
+      `</div>`;
+    }).join('');
+  }
+  const tbl = $('#energy-table');
+  if (tbl) {
+    const rowHtml = met.slice().sort((a, b) => b.m.specific - a.m.specific).map(({ h, m }) => {
+      const effCls = m.eff >= 90 ? 'good' : m.eff >= 88 ? 'warn' : 'bad';
+      const effW = clamp((m.eff - 78) / 18 * 100, 2, 100);
+      return `<tr data-house="${h.id}" tabindex="0" title="Открыть ${esc(h.name)}">` +
+        `<td>${h.num} · ${esc(h.name)}</td>` +
+        `<td>${m.q.toFixed(3)}</td>` +
+        `<td>${m.gas.toFixed(1)}</td>` +
+        `<td style="color:${energyColor(m.specific)}">${m.specific.toFixed(2)}</td>` +
+        `<td><div class="eff-wrap"><span class="eff-bar"><i style="width:${effW.toFixed(0)}%"></i></span><span class="eff-val ${effCls}">${m.eff.toFixed(1)}</span></div></td>` +
+        `<td>${m.makeup.toFixed(2)}</td>` +
+        `<td>${m.plan}</td>` +
+        `<td>${m.fact}</td>` +
+        `<td>${m.pct.toFixed(0)}%</td>` +
+      `</tr>`;
+    }).join('');
+    const sig = met.map(({ m }) => [m.q.toFixed(2), m.gas.toFixed(0), m.specific.toFixed(1), m.eff.toFixed(1), m.makeup.toFixed(2), m.fact].join(':')).join('|');
+    if (sig !== energySig) {
+      energySig = sig;
+      tbl.innerHTML =
+        `<thead><tr><th>Объект</th><th>Q, Гкал/ч</th><th>Газ, м³/ч</th><th>Уд. расход, м³/Гкал</th><th>КПД, %</th><th>Подпитка, %</th><th>План, Гкал</th><th>Факт, Гкал</th><th>Вып.</th></tr></thead>` +
+        `<tbody>${rowHtml}</tbody>`;
+    }
+  }
+  drawEnergyChart(met);
+}
+function exportEnergyCsv() {
+  const met = HOUSES.map(h => ({ h, m: energyMetrics(h) }));
+  const rows = [['Объект', 'Q, Гкал/ч', 'Газ, м³/ч', 'Уд. расход, м³/Гкал', 'КПД, %', 'Подпитка, %', 'План, Гкал', 'Факт, Гкал', 'Вып., %']];
+  for (const { h, m } of met) {
+    rows.push([h.name, m.q.toFixed(3), m.gas.toFixed(1), m.specific.toFixed(2), m.eff.toFixed(1), m.makeup.toFixed(2), m.plan, m.fact, m.pct.toFixed(0)]);
+  }
+  const sumQ = met.reduce((a, x) => a + x.m.q, 0), sumGas = met.reduce((a, x) => a + x.m.gas, 0);
+  const avg = met.reduce((a, x) => a + x.m.specific, 0) / met.length;
+  rows.push(['Среднее / итого', sumQ.toFixed(3), sumGas.toFixed(1), avg.toFixed(2), '', '', met.reduce((a, x) => a + x.m.plan, 0), met.reduce((a, x) => a + x.m.fact, 0), '']);
+  downloadCsv(`energy-${archFileStamp()}.csv`, rows, 'Энергоэффективность объектов');
+}
+
+/* ======================= киоск / видеостена ======================= */
+function kioskSlides() {
+  return [
+    { hash: '#/', label: 'Оперативная сводка', dur: 12000 },
+    { hash: '#/map', label: 'Карта объектов', dur: 12000 },
+    { hash: '#/energy', label: 'Энергоэффективность', dur: 12000 },
+    { hash: '#/skud', label: 'СКУД и доступ', dur: 12000 },
+    ...HOUSES.map(h => ({ hash: `#/house/${h.id}/overview`, label: h.name, dur: 10000 }))
+  ];
+}
+function setKiosk(on) {
+  if (on === kiosk.on) return;
+  kiosk.on = on;
+  const hud = $('#kiosk-hud');
+  const btn = $('#btn-kiosk');
+  if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  if (on) {
+    const list = kioskSlides();
+    document.body.classList.add('kiosk');
+    const toastRoot = $('#toasts');
+    if (toastRoot) toastRoot.innerHTML = '';
+    closeSnapModal();
+    const skudModal = $('#skud-modal');
+    if (skudModal && !skudModal.hidden) closeSkudConfirm();
+    if (hud) hud.hidden = false;
+    kiosk.idx = 0;
+    kiosk.nextAt = Date.now() + list[0].dur;
+    navigate(list[0].hash);
+    if (kiosk.timer) clearInterval(kiosk.timer);
+    kiosk.timer = setInterval(kioskTick, 400);
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        const p = document.documentElement.requestFullscreen();
+        if (p && p.catch) p.catch(() => {});
+      }
+    } catch (err) { /* полноэкранный режим может быть заблокирован политикой браузера */ }
+    addAction('system', null, 'Включён режим видеостены (киоск): автопереход по объектам, 12 с на обзор и 10 с на объект');
+    updateKioskHud();
+  } else {
+    document.body.classList.remove('kiosk');
+    if (hud) hud.hidden = true;
+    if (kiosk.timer) { clearInterval(kiosk.timer); kiosk.timer = 0; }
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        const p = document.exitFullscreen();
+        if (p && p.catch) p.catch(() => {});
+      }
+    } catch (err) { /* игнорируем */ }
+    addAction('system', null, 'Режим видеостены (киоск) выключен');
+    navigate('#/');
+  }
+}
+function kioskTick() {
+  if (!kiosk.on) return;
+  const now = Date.now();
+  const list = kioskSlides();
+  if (now >= kiosk.nextAt) {
+    kiosk.idx = (kiosk.idx + 1) % list.length;
+    const sl = list[kiosk.idx];
+    kiosk.nextAt = now + sl.dur;
+    navigate(sl.hash);
+  }
+  updateKioskHud();
+}
+function updateKioskHud() {
+  if (!kiosk.on) return;
+  const list = kioskSlides();
+  const cur = list[kiosk.idx % list.length];
+  const next = list[(kiosk.idx + 1) % list.length];
+  let normal = 0, warn = 0, alarm = 0;
+  for (const h of HOUSES) { if (h.status === 'alarm') alarm++; else if (h.status === 'warn') warn++; else normal++; }
+  const un = unackedAlarms().length;
+  const c = $('#kiosk-counts');
+  if (c) c.innerHTML = `Объектов <b>${HOUSES.length}</b> · в норме <b>${normal}</b> · внимание <b>${warn}</b> · аварии <b>${alarm}</b> · не принято <b>${un}</b>`;
+  const n = $('#kiosk-next');
+  if (n) {
+    const sec = Math.max(0, Math.ceil((kiosk.nextAt - Date.now()) / 1000));
+    n.textContent = `Слайд ${kiosk.idx + 1}/${list.length}: ${cur.label} · далее «${next.label}» через ${sec} с`;
+  }
+}
+
 /* ======================= controls ======================= */
 function bindControls() {
   // pause
@@ -4693,6 +6896,7 @@ function bindControls() {
 
   // simulate accident / reset
   $('#btn-simulate').addEventListener('click', () => {
+    if (!canDo('canControl', 'Моделирование аварии')) return;
     const h = currentHouse();
     if (!h) return;
     if (h.incident) {
@@ -4707,14 +6911,17 @@ function bindControls() {
     h.scenarioIdx++;
     const text = `Запущен демо-сценарий «${sc.title}»: ${p.name} уходит ${dir} базового значения (${fmtVal(p, base)} ${p.unit}) в сторону аварийного порога`;
     addEvent(h.id, sc.param, 'info', text);
+    addAction('control', h.id, `Запущен демо-сценарий «${sc.title}» (${p.name} → ${fmtVal(p, target)} ${p.unit})`);
     showToast('warn', 'СМОДЕЛИРОВАН СЦЕНАРИЙ', h.name, text, { note:'демонстрация · без управления оборудованием', ttl: 8000 });
     renderLive();
   });
 
   $('#btn-reset').addEventListener('click', () => {
+    if (!canDo('canControl', 'Возврат параметров в норму')) return;
     const h = currentHouse();
     if (!h) return;
     const hadIncident = !!h.incident;
+    const incTitle = h.incident ? h.incident.title : '';
     h.incident = null;
     const now = Date.now();
     for (const k of PARAM_KEYS) {
@@ -4727,6 +6934,11 @@ function bindControls() {
       if (prev !== ns) {
         const text = `${p.name} ${fmtVal(p, st.base)} ${p.unit} — принудительно возвращено в норму (демо-сброс)`;
         addEvent(h.id, k, 'ok', text);
+        const closed = closeOpenAlarms(h.id, k, now, 'демо-сброс');
+        if (closed.some(r => r.level === 'alarm')) {
+          addAction('alarm', h.id, `Восстановление (демо-сброс): ${p.name} ${fmtVal(p, st.base)} ${p.unit} — параметр возвращён в норму`, { at: now });
+          if (soundMuted && !ALARMS.some(r => !r.ackedAt && !r.clearedAt)) setAlarmMuted(false);
+        }
         if (prev === 'alarm') showToast('ok', 'ВОССТАНОВЛЕНИЕ', h.name, text);
       }
     }
@@ -4734,8 +6946,10 @@ function bindControls() {
     if (hadIncident) {
       const text = 'Демо-сценарий остановлен · параметры котельной возвращены к базовым значениям';
       addEvent(h.id, null, 'ok', text);
+      addAction('control', h.id, `Демо-сценарий «${incTitle}» остановлен · параметры возвращены в норму`);
       showToast('ok', 'СБРОС СЦЕНАРИЯ', h.name, text);
     } else {
+      addAction('control', h.id, 'Параметры котельной приведены к базовым значениям (демо-сброс)');
       showToast('info', 'СБРОС', h.name, 'Параметры уже в норме — значения приведены к базовым');
     }
     renderLive();
@@ -4820,6 +7034,7 @@ function bindControls() {
     resizeTimer = setTimeout(() => {
       if (state.view === 'overview') renderLive();
       else if (state.view === 'archive') drawArchChart();
+      else if (state.view === 'energy') renderEnergy(Date.now());
       else if (state.tab === 'charts') renderChartLive();
     }, 120);
   });
@@ -4833,6 +7048,7 @@ function bindControls() {
 
   bindArchiveControls();
   bindSkudControls();
+  bindExtraControls();
 }
 
 function bindSkudControls() {
@@ -4904,22 +7120,222 @@ function bindSkudControls() {
     renderSkudPage(Date.now(), true);
   });
   $('#skud-sim-random').addEventListener('click', () => {
+    if (!canDo('canDoor', 'Имитация прохода')) return;
     const h = skudRandPick(HOUSES);
     skud.lastAuto = h.id;
     skudDoPass(h, { manual: true });
     renderLive();
   });
   $('#btn-skud-pass').addEventListener('click', () => {
+    if (!canDo('canDoor', 'Имитация прохода')) return;
     const h = currentHouse();
     if (!h) return;
     skudDoPass(h, { manual: true });
     renderLive();
   });
   $('#btn-skud-hold').addEventListener('click', () => {
+    if (!canDo('canDoor', 'Удержание двери')) return;
     const h = currentHouse();
     if (!h) return;
     skudHoldDoor(h, { manual: true });
     renderLive();
+  });
+}
+
+function bindExtraControls() {
+  // роль
+  const roleSel = $('#role-select');
+  if (roleSel) roleSel.addEventListener('change', e => setRole(e.target.value));
+  // киоск / видеостена
+  const btnKiosk = $('#btn-kiosk');
+  if (btnKiosk) btnKiosk.addEventListener('click', () => setKiosk(!kiosk.on));
+  const kioskExit = $('#kiosk-exit');
+  if (kioskExit) kioskExit.addEventListener('click', () => setKiosk(false));
+
+  // делегированные кнопки: квитирование, снимок, ракурс камеры
+  const onAckSnapClick = e => {
+    const focus = e.target.closest('[data-cam-focus]');
+    if (focus) {
+      e.preventDefault(); e.stopPropagation();
+      const idx = Number(focus.dataset.camFocus);
+      if (idx >= 0 && idx < CAMS.length) { state.camIndex = idx; camApplyLayout(); }
+      return true;
+    }
+    const snap = e.target.closest('[data-snap-rec]');
+    if (snap) { e.preventDefault(); e.stopPropagation(); openSnapModal(snap.dataset.snapRec, snap); return true; }
+    const ack = e.target.closest('[data-ack-rec]');
+    if (ack) {
+      e.preventDefault(); e.stopPropagation();
+      if (!ack.disabled) ackAlarm(ack.dataset.ackRec);
+      return true;
+    }
+    return false;
+  };
+  ['#overview-feed', '#journal-list', '#log-alarms', '#log-actions', '#cam-alarm-link'].forEach(sel => {
+    const el = $(sel);
+    if (el) el.addEventListener('click', onAckSnapClick);
+  });
+
+  // журнал и квитирование (страница)
+  const logSeg = $('#log-alarm-filter');
+  if (logSeg) logSeg.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-af]');
+    if (!btn) return;
+    LOGUI.alarmFilter = btn.dataset.af;
+    $$('button[data-af]', logSeg).forEach(b => b.classList.toggle('active', b === btn));
+    logDirty = true;
+    renderLogPage(Date.now(), true);
+  });
+  const ackAll = $('#log-ack-all');
+  if (ackAll) ackAll.addEventListener('click', () => { if (!ackAll.disabled) ackAllActive(); });
+  const expAl = $('#log-export-alarms');
+  if (expAl) expAl.addEventListener('click', logExportAlarms);
+  const expAct = $('#log-export-actions');
+  if (expAct) expAct.addEventListener('click', logExportActions);
+  const logType = $('#log-type');
+  if (logType) logType.addEventListener('change', e => { LOGUI.type = e.target.value; logDirty = true; renderLogPage(Date.now(), true); });
+  const logHouse = $('#log-house');
+  if (logHouse) logHouse.addEventListener('change', e => { LOGUI.house = e.target.value; logDirty = true; renderLogPage(Date.now(), true); });
+  const logSearch = $('#log-search');
+  if (logSearch) logSearch.addEventListener('input', e => { LOGUI.search = e.target.value; logDirty = true; renderLogPage(Date.now(), true); });
+  const noteAdd = $('#log-note-add');
+  if (noteAdd) noteAdd.addEventListener('click', logAddNote);
+  const noteInp = $('#log-note');
+  if (noteInp) noteInp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); logAddNote(); } });
+
+  // карта объектов
+  const mapSvg = $('#map-svg');
+  if (mapSvg) {
+    mapSvg.addEventListener('mouseover', e => {
+      const pin = e.target.closest('.map-pin');
+      if (pin) showMapTip(pin.dataset.house, e);
+    });
+    mapSvg.addEventListener('mousemove', e => {
+      const pin = e.target.closest('.map-pin');
+      if (!pin) return;
+      if (mapTipId !== pin.dataset.house) showMapTip(pin.dataset.house, e);
+      else positionMapTip(e);
+    });
+    mapSvg.addEventListener('mouseout', e => {
+      const pin = e.target.closest('.map-pin');
+      if (!pin) return;
+      const to = e.relatedTarget;
+      if (to && to.closest && to.closest('.map-pin') === pin) return;
+      hideMapTip();
+    });
+    mapSvg.addEventListener('focusin', e => {
+      const pin = e.target.closest('.map-pin');
+      if (!pin || !pin.dataset.house) return;
+      const r = pin.getBoundingClientRect();
+      showMapTip(pin.dataset.house, { clientX: r.left + r.width / 2, clientY: r.top });
+    });
+    mapSvg.addEventListener('focusout', e => { if (e.target.closest('.map-pin')) hideMapTip(); });
+    const openPin = pin => {
+      hideMapTip();
+      if (pin && houseById(pin.dataset.house)) navigate(`#/house/${pin.dataset.house}/overview`);
+    };
+    mapSvg.addEventListener('click', e => { const pin = e.target.closest('.map-pin'); if (pin) openPin(pin); });
+    mapSvg.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const pin = e.target.closest('.map-pin');
+      if (!pin) return;
+      e.preventDefault();
+      openPin(pin);
+    });
+  }
+  const mapList = $('#map-list');
+  if (mapList) mapList.addEventListener('click', e => {
+    const row = e.target.closest('.map-row[data-house]');
+    if (row && houseById(row.dataset.house)) navigate(`#/house/${row.dataset.house}/overview`);
+  });
+
+  // сменный отчёт
+  const repRefresh = $('#report-refresh');
+  if (repRefresh) repRefresh.addEventListener('click', () => {
+    renderShiftReport();
+    showToast('info', 'ОТЧЁТ ОБНОВЛЁН', 'Сменный отчёт', 'Документ пересобран по текущим данным (демо).', { channels: false, ttl: 3200 });
+  });
+  const repPrint = $('#report-print');
+  if (repPrint) repPrint.addEventListener('click', () => {
+    renderShiftReport();
+    setTimeout(() => { try { window.print(); } catch (err) { /* печать недоступна */ } }, 60);
+  });
+  const repCsv = $('#report-csv');
+  if (repCsv) repCsv.addEventListener('click', exportShiftReportCsv);
+
+  // правила уведомлений
+  const notifyBox = $('#notify-rules');
+  if (notifyBox) {
+    const onEdit = e => {
+      if (!role().canNotify) return;
+      const el = e.target.closest('[data-f]');
+      if (!el) return;
+      syncNotifyDraftFromDom();
+      notifyDirtyUi = true;
+    };
+    notifyBox.addEventListener('input', onEdit);
+    notifyBox.addEventListener('change', onEdit);
+  }
+  const notifyTest = $('#notify-test');
+  if (notifyTest) notifyTest.addEventListener('click', notifyTestSend);
+  const notifySave = $('#notify-save');
+  if (notifySave) notifySave.addEventListener('click', saveNotifyRules);
+  const notifyExport = $('#notify-export');
+  if (notifyExport) notifyExport.addEventListener('click', exportNotifyCsv);
+
+  // энергоэффективность
+  const energyTbl = $('#energy-table');
+  if (energyTbl) {
+    energyTbl.addEventListener('click', e => {
+      const tr = e.target.closest('tr[data-house]');
+      if (tr) navigate(`#/house/${tr.dataset.house}/overview`);
+    });
+    energyTbl.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tr = e.target.closest('tr[data-house]');
+      if (!tr) return;
+      e.preventDefault();
+      navigate(`#/house/${tr.dataset.house}/overview`);
+    });
+  }
+  const energyExp = $('#energy-export');
+  if (energyExp) energyExp.addEventListener('click', exportEnergyCsv);
+
+  // модальное окно снимка камеры
+  const snapBd = $('#snap-modal');
+  if (snapBd) {
+    snapBd.addEventListener('click', e => { if (e.target === snapBd) closeSnapModal(); });
+    const sx = $('#snap-modal-x'); if (sx) sx.addEventListener('click', closeSnapModal);
+    const sc = $('#snap-close-btn'); if (sc) sc.addEventListener('click', closeSnapModal);
+    const openCam = $('#snap-open-cam');
+    if (openCam) openCam.addEventListener('click', () => {
+      const hid = openCam.dataset.house;
+      closeSnapModal();
+      if (hid && houseById(hid)) navigate(`#/house/${hid}/cameras`);
+    });
+    const ackBtn = $('#snap-ack-btn');
+    if (ackBtn) ackBtn.addEventListener('click', () => {
+      if (ackBtn.disabled) return;
+      const ok = ackAlarm(ackBtn.dataset.rec);
+      if (ok) closeSnapModal();
+    });
+    const focusables = () => $$('button:not([disabled])', snapBd).filter(el => !el.hidden && el.offsetParent !== null);
+    snapBd.addEventListener('keydown', e => {
+      if (e.key !== 'Tab') return;
+      const f = focusables();
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+  }
+
+  // Escape: закрыть снимок или выйти из режима киоска
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const sbm = $('#snap-modal');
+    if (sbm && !sbm.hidden) { e.preventDefault(); closeSnapModal(); return; }
+    if (kiosk.on) { e.preventDefault(); setKiosk(false); }
   });
 }
 
@@ -5003,6 +7419,8 @@ function bindArchiveControls() {
 
   // звук: включаем AudioContext после первого действия пользователя (политика автозапуска браузеров)
   $('#btn-sound').addEventListener('click', onSoundBtnClick);
+  const alarmMuteBtn = $('#btn-alarm-mute');
+  if (alarmMuteBtn) alarmMuteBtn.addEventListener('click', onAlarmMuteClick);
   document.addEventListener('pointerdown', e => {
     if (!soundOn) return;
     if (e.target instanceof Element && e.target.closest('#btn-sound')) return;
@@ -5020,8 +7438,26 @@ function bindArchiveControls() {
     if (h) navigate(`#/house/${h.id}/overview`);
   });
   $('#alarm-banner').addEventListener('click', e => {
+    const mbtn = e.target.closest('[data-alert-mute]');
+    if (mbtn) { e.preventDefault(); setAlarmMuted(!soundMuted); return; }
+    const ack = e.target.closest('[data-ack-house]');
+    if (ack) { ackHouse(ack.dataset.ackHouse); return; }
+    const cam = e.target.closest('[data-cam-house]');
+    if (cam) {
+      if (houseById(cam.dataset.camHouse)) navigate(`#/house/${cam.dataset.camHouse}/cameras`);
+      return;
+    }
     const it = e.target.closest('[data-house]');
     if (!it) return;
+    const h = houseById(it.dataset.house);
+    if (h) navigate(`#/house/${h.id}/overview`);
+  });
+  $('#alarm-banner').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('button')) return;
+    const it = e.target.closest('.ab-item[data-house]');
+    if (!it) return;
+    e.preventDefault();
     const h = houseById(it.dataset.house);
     if (h) navigate(`#/house/${h.id}/overview`);
   });
@@ -5045,9 +7481,16 @@ function boot() {
   seedEvents();
   initSim();
   initSkud();
+  initRole();
+  initNotify();
+  seedActions();
+  seedAlarmHistory();
   buildOverview();
   buildHouseSwitch();
+  buildMap();
+  buildNotifyRules();
   bindControls();
+  applyRoleUi();
   updateClock();
   route();
 
