@@ -178,6 +178,14 @@ body.paused .demo-badge .dot{animation:none; background:var(--dim); box-shadow:n
 .spark canvas{width:100%; height:100%; display:block}
 .hc-open{font-size:12px; color:var(--dim); white-space:nowrap; display:inline-flex; align-items:center; gap:4px; transition:color .15s}
 .house-card:hover .hc-open{color:var(--accent)}
+.hc-energy{display:flex; align-items:center; gap:7px; margin-top:0; padding:10px 0 9px; border-top:1px solid var(--line-soft); font-size:11.5px; color:var(--muted); min-width:0}
+.hc-energy .hc-e-label{white-space:nowrap}
+.hc-energy b{font-family:var(--mono); font-size:13px; color:#e6f2fc; font-variant-numeric:tabular-nums}
+.hc-energy .hc-e-unit{color:var(--dim); font-size:10.5px; margin-left:-3px}
+.hc-energy .hc-e-src{margin-left:auto; font-size:10px; font-weight:700; letter-spacing:.03em; padding:2px 7px; border-radius:999px; border:1px solid var(--line-soft); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:60%; background:rgba(13,22,33,.55)}
+.hc-e-src[data-mode="reserve"]{color:#fcd34d; border-color:rgba(251,191,36,.35); background:rgba(251,191,36,.08)}
+.hc-e-src[data-mode="turbine"]{color:#6ee7b7; border-color:rgba(52,211,153,.4); background:rgba(52,211,153,.1)}
+.hc-e-src[data-mode="mixed"]{color:#fcd34d; border-color:rgba(251,191,36,.4); background:rgba(251,191,36,.1)}
 
 .events-panel{padding:16px 20px 12px}
 .feed{display:flex; flex-direction:column; gap:2px; max-height:215px; overflow:auto; padding-right:4px}
@@ -278,6 +286,53 @@ body.paused .demo-badge .dot{animation:none; background:var(--dim); box-shadow:n
 .chip[data-state="ok"] rect{stroke:#34d399}
 .chip[data-state="ok"] .chip-val{fill:#a7f3d0}
 .chip[data-state="ok"] .chip-dot{fill:#34d399}
+.energy-card rect.ebg{fill:rgba(9,16,25,.96); stroke:#243c52; stroke-width:1.3; transition:stroke .2s}
+.energy-card[data-mode="turbine"] rect.ebg{stroke:#34d399; filter:drop-shadow(0 0 8px rgba(52,211,153,.26))}
+.energy-card[data-mode="mixed"] rect.ebg{stroke:#fbbf24}
+.energy-card .eb-label{font-size:8.6px; font-weight:700; letter-spacing:.12em; fill:#7f97ad}
+.energy-card .eb-big{font-family:var(--mono); font-size:21px; font-weight:700; fill:#eef6fd}
+.energy-card .eb-unit{font-family:"Segoe UI",system-ui,sans-serif; font-size:10px; font-weight:600; fill:#8ea3b7}
+.energy-card .eb-sub{font-size:9.5px; fill:#8ea3b7}
+.energy-card .eb-strong{font-family:var(--mono); font-size:12px; font-weight:700; fill:#cfe6f8}
+.energy-card .eb-divider{stroke:#1a2d40; stroke-width:1}
+.energy-card .eb-src-dot{fill:#38bdf8}
+.energy-card[data-mode="turbine"] .eb-src-dot{fill:#34d399}
+.energy-card[data-mode="mixed"] .eb-src-dot{fill:#fbbf24}
+.energy-card .eb-src{font-size:12.5px; font-weight:700; fill:#7dd3fc}
+.energy-card[data-mode="turbine"] .eb-src{fill:#6ee7b7}
+.energy-card[data-mode="mixed"] .eb-src{fill:#fcd34d}
+.energy-card #mimic-gen{fill:#8ea3b7}
+.energy-card[data-mode="turbine"] #mimic-gen{fill:#6ee7b7}
+.energy-card[data-mode="mixed"] #mimic-gen{fill:#fcd34d}
+.gtu-pill rect{fill:rgba(251,191,36,.12); stroke:rgba(251,191,36,.4); stroke-width:1}
+.gtu-pill circle{fill:#fbbf24}
+.gtu-pill text{font-size:8.5px; font-weight:700; letter-spacing:.08em; fill:#fcd34d}
+.energy-card[data-mode="turbine"] .gtu-pill rect{fill:rgba(52,211,153,.14); stroke:rgba(52,211,153,.45)}
+.energy-card[data-mode="turbine"] .gtu-pill circle{fill:#34d399}
+.energy-card[data-mode="turbine"] .gtu-pill text{fill:#6ee7b7}
+.energy-card[data-mode="mixed"] .gtu-pill rect{fill:rgba(251,191,36,.14); stroke:rgba(251,191,36,.45)}
+.gtu-toggle{cursor:pointer; outline:none}
+.gtu-toggle .gtu-btn-bg{fill:rgba(56,189,248,.1); stroke:rgba(56,189,248,.4); stroke-width:1.1; transition:fill .15s, stroke .15s}
+.gtu-toggle:hover .gtu-btn-bg{fill:rgba(56,189,248,.17); stroke:rgba(56,189,248,.65)}
+.gtu-toggle .gtu-track{fill:#1a2d40; stroke:#2c4a63; stroke-width:1}
+.gtu-toggle .gtu-knob{fill:#8ea3b7}
+.gtu-toggle .gtu-btn-text{font-size:11px; font-weight:700; fill:#cfeaff}
+.energy-card[data-mode="turbine"] .gtu-toggle .gtu-btn-bg,
+.energy-card[data-mode="mixed"] .gtu-toggle .gtu-btn-bg{fill:rgba(248,113,113,.09); stroke:rgba(248,113,113,.38)}
+.energy-card[data-mode="turbine"] .gtu-toggle:hover .gtu-btn-bg,
+.energy-card[data-mode="mixed"] .gtu-toggle:hover .gtu-btn-bg{fill:rgba(248,113,113,.15); stroke:rgba(248,113,113,.6)}
+.energy-card[data-mode="turbine"] .gtu-toggle .gtu-track,
+.energy-card[data-mode="mixed"] .gtu-toggle .gtu-track{fill:rgba(52,211,153,.25); stroke:rgba(52,211,153,.6)}
+.energy-card[data-mode="turbine"] .gtu-toggle .gtu-knob,
+.energy-card[data-mode="mixed"] .gtu-toggle .gtu-knob{fill:#34d399}
+.energy-card[data-mode="turbine"] .gtu-toggle .gtu-btn-text,
+.energy-card[data-mode="mixed"] .gtu-toggle .gtu-btn-text{fill:#fecaca}
+.gtu-toggle.role-locked{opacity:.45; cursor:not-allowed}
+.gtu-toggle:focus-visible .gtu-btn-bg{stroke:#38bdf8; stroke-width:2}
+.power-line{fill:none; stroke:#38bdf8; stroke-width:2.2; stroke-dasharray:5 5; animation:dashPower .9s linear infinite; opacity:.8}
+.power-line[data-mode="turbine"]{stroke:#34d399; stroke-width:2.8; opacity:1}
+.power-line[data-mode="mixed"]{stroke:#fbbf24; opacity:1}
+@keyframes dashPower{to{stroke-dashoffset:-20}}
 .flame{transform-box:fill-box; transform-origin:50% 100%; animation:flick .5s ease-in-out infinite alternate}
 .flame.f2{animation-duration:.38s; animation-delay:-.2s}
 .flame.f3{animation-duration:.46s; animation-delay:-.33s}
@@ -322,6 +377,43 @@ body.paused #mimic-svg *{animation-play-state:paused !important}
   background:#f2f9ff; border:2px solid #0b141e; box-shadow:0 0 0 1px #cfe6f8, 0 0 10px rgba(255,255,255,.35);
   transition:left .45s ease; z-index:1;
 }
+
+/* ---------- units & power ---------- */
+.units-panel{padding:15px 20px 14px; margin-bottom:16px}
+.units-head-meta{display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:flex-end}
+.power-src{display:inline-flex; align-items:center; gap:7px; padding:4px 10px; border-radius:999px; border:1px solid var(--line-soft); background:rgba(13,22,33,.7); font-size:11px; font-weight:700; letter-spacing:.03em; color:#cfe6f8; white-space:nowrap}
+.power-src i{width:7px; height:7px; border-radius:50%; background:#38bdf8; box-shadow:0 0 8px rgba(56,189,248,.7); flex:none}
+.power-src[data-mode="reserve"]{color:#fcd34d; border-color:rgba(251,191,36,.35); background:rgba(251,191,36,.08)}
+.power-src[data-mode="reserve"] i{background:#fbbf24; box-shadow:0 0 8px rgba(251,191,36,.8)}
+.power-src[data-mode="turbine"]{color:#a7f3d0; border-color:rgba(52,211,153,.4); background:rgba(52,211,153,.08)}
+.power-src[data-mode="turbine"] i{background:#34d399; box-shadow:0 0 8px rgba(52,211,153,.8)}
+.power-src[data-mode="mixed"]{color:#fde68a; border-color:rgba(251,191,36,.4); background:rgba(251,191,36,.08)}
+.power-src[data-mode="mixed"] i{background:#fbbf24; box-shadow:0 0 8px rgba(251,191,36,.8)}
+.units-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px}
+.unit-card{position:relative; padding:12px 14px 11px; border-radius:12px; border:1px solid var(--line-soft); background:linear-gradient(180deg,rgba(15,26,39,.85),rgba(9,16,25,.85)); min-width:0; overflow:hidden}
+.unit-card::before{content:""; position:absolute; left:0; top:12px; bottom:12px; width:2px; border-radius:2px; background:#38bdf8; opacity:.7}
+.unit-card.unit-total{border-color:rgba(56,189,248,.32); background:linear-gradient(180deg,rgba(18,38,56,.9),rgba(10,19,29,.9))}
+.unit-card.unit-total::before{background:var(--accent); opacity:1}
+.unit-card.unit-gtu{border-color:rgba(52,211,153,.32)}
+.unit-card.unit-gtu::before{background:var(--green)}
+.unit-card.unit-gtu[data-mode="reserve"]{border-color:rgba(251,191,36,.28)}
+.unit-card.unit-gtu[data-mode="reserve"]::before{background:var(--amber)}
+.unit-top{display:flex; align-items:center; gap:8px; margin-bottom:7px; padding-left:8px}
+.unit-name{flex:1; min-width:0; font-size:12.5px; font-weight:700; color:#e3effa; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.unit-badge{font-size:9.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#6ee7b7; background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.28); padding:2px 6px; border-radius:6px; white-space:nowrap; flex:none}
+.unit-badge.blue{color:#7dd3fc; background:rgba(56,189,248,.1); border-color:rgba(56,189,248,.3)}
+.unit-val{display:flex; align-items:baseline; gap:5px; padding-left:8px}
+.unit-val b{font-family:var(--mono); font-size:23px; font-weight:700; line-height:1.15; color:#f2f8fd; font-variant-numeric:tabular-nums}
+.unit-val small{font-size:11.5px; color:var(--dim); font-weight:600}
+.unit-kwh{font-size:11px; color:var(--muted); margin-top:2px; padding-left:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.unit-kwh span{font-family:var(--mono); color:#cfe6f8; font-variant-numeric:tabular-nums}
+.unit-load{display:flex; align-items:center; gap:8px; margin-top:9px; padding-left:8px; font-size:10.5px; color:var(--dim)}
+.unit-load .unit-bar{flex:1; height:5px; border-radius:5px; background:#152435; overflow:hidden; min-width:30px}
+.unit-load .unit-bar i{display:block; height:100%; border-radius:5px; background:linear-gradient(90deg,#38bdf8,#34d399)}
+.unit-load b{font-family:var(--mono); color:#bfe2f8; font-weight:600}
+.unit-source{margin-top:9px; padding-left:8px; font-size:11px; color:#a7f3d0; line-height:1.4}
+.unit-source[data-mode="grid"],.unit-source[data-mode="reserve"]{color:var(--muted)}
+.unit-gtu-btn{margin-top:9px; margin-left:8px}
 
 /* ---------- journal ---------- */
 .journal-panel{padding:15px 20px 12px}
@@ -1007,7 +1099,7 @@ body[data-role="observer"] .role-box svg{color:#fcd34d}
 .energy-panel{padding:15px 18px 13px; min-width:0}
 .energy-chart-wrap{height:330px; border-radius:12px; overflow:hidden; background:rgba(6,11,17,.55); border:1px solid var(--line-soft)}
 #energy-canvas{width:100%; height:100%; display:block}
-.energy-table{width:100%; border-collapse:collapse; font-size:12px; min-width:880px}
+.energy-table{width:100%; border-collapse:collapse; font-size:12px; min-width:1060px}
 .energy-table th{position:sticky; top:0; z-index:2; background:#0d1824; color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; text-align:right; padding:8px 9px; border-bottom:1px solid var(--line); white-space:nowrap}
 .energy-table th:first-child{text-align:left}
 .energy-table td{padding:7px 9px; border-bottom:1px solid rgba(29,46,64,.55); text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap; color:#dbe8f4}
@@ -1212,6 +1304,10 @@ body[data-role="observer"] .feed-act[disabled]{opacity:.35; cursor:not-allowed}
 body[data-role="observer"] #log-actions .ack-btn[disabled]{opacity:.3; cursor:not-allowed}
 .map-pin .pin-unacked{display:none; fill:#38bdf8; stroke:#07101a; stroke-width:2}
 .map-pin[data-unacked="1"] .pin-unacked{display:block}
+.pin-gtu circle{fill:rgba(251,191,36,.16); stroke:rgba(251,191,36,.55); stroke-width:1.2}
+.pin-gtu path{fill:#fcd34d}
+.map-pin[data-mode="turbine"] .pin-gtu circle{fill:rgba(52,211,153,.22); stroke:rgba(52,211,153,.75)}
+.map-pin[data-mode="turbine"] .pin-gtu path{fill:#6ee7b7}
 .snap-mini{display:inline-flex; padding:0; border-radius:7px; overflow:hidden; border:1px solid rgba(248,113,113,.45); background:#05090d; cursor:pointer; vertical-align:middle}
 .snap-mini img{display:block; width:74px; height:42px; object-fit:cover}
 .snap-mini:hover,.snap-mini:focus-visible{border-color:#fca5a5; outline:none; box-shadow:0 0 0 2px rgba(248,113,113,.25)}
@@ -1229,6 +1325,11 @@ body[data-role="observer"] #log-actions .ack-btn[disabled]{opacity:.3; cursor:no
 .plan-row b{font-family:var(--mono); font-size:11px; color:#dbe8f4; text-align:right}
 .plan-row .pr-meta{grid-column:2 / 4; font-size:10px; color:var(--dim); margin-top:-5px}
 .energy-table tbody tr{cursor:pointer}
+.power-tag{display:inline-block; font-family:inherit; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px; border:1px solid var(--line-soft); color:var(--muted); white-space:nowrap}
+.power-tag[data-mode="reserve"]{color:#fcd34d; border-color:rgba(251,191,36,.35); background:rgba(251,191,36,.08)}
+.power-tag[data-mode="turbine"]{color:#6ee7b7; border-color:rgba(52,211,153,.4); background:rgba(52,211,153,.1)}
+.power-tag[data-mode="mixed"]{color:#fcd34d; border-color:rgba(251,191,36,.4); background:rgba(251,191,36,.1)}
+.report-subhead{font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#8ea3b7; margin:14px 0 6px}
 .log-table td[data-snap-cell]{padding-top:5px; padding-bottom:5px}
 .report-notes-list{margin:0; padding-left:18px; color:#d6e4f1; font-size:12.5px; line-height:1.6}
 .report-notes-list li{margin-bottom:4px}
@@ -1582,7 +1683,7 @@ body.kiosk #btn-weather{display:none !important}
           <span class="dot-sep">·</span>
           <a class="link-accent" href="#/archive" id="house-archive-link">архив и отчёты по объекту →</a>
           <span class="dot-sep">·</span>
-          <span class="ro-note">телеметрия «только чтение» · управление котлами недоступно · открытие дверей — во вкладке СКУД</span>
+          <span class="ro-note">телеметрия «только чтение» · управление котлами недоступно · ГТУ — демо-переключение · открытие дверей — во вкладке СКУД</span>
         </div>
       </div>
       <div class="house-actions">
@@ -1624,7 +1725,7 @@ body.kiosk #btn-weather{display:none !important}
       <div class="ov-grid">
         <section class="panel mimic-panel">
           <div class="panel-head">
-            <h2>Мнемосхема · Котёл №1</h2>
+            <h2 id="mimic-title">Мнемосхема · Котёл №1</h2>
             <div class="legend">
               <span class="lg lg-normal"><i></i>норма</span>
               <span class="lg lg-warn"><i></i>предупреждение</span>
@@ -1677,6 +1778,11 @@ body.kiosk #btn-weather{display:none !important}
   <line class="conn" x1="738" y1="102" x2="738" y2="150"/>
   <line class="conn" x1="800" y1="172" x2="800" y2="150"/>
   <line class="conn" x1="738" y1="288" x2="738" y2="272"/>
+
+  <!-- electric power feed & energy / GTU block -->
+  <line id="mimic-powerline" class="power-line" x1="306" y1="112" x2="324" y2="112" data-mode="grid"/>
+  <polygon id="mimic-powerarrow" points="323,106 332,112 323,118" fill="#38bdf8"/>
+  <g id="mimic-energy" transform="translate(22,18)"></g>
 
   <!-- boiler body -->
   <rect x="330" y="96" width="250" height="196" rx="62" fill="url(#g-steel)"/>
@@ -1779,6 +1885,17 @@ body.kiosk #btn-weather{display:none !important}
           <div id="sensor-list" class="sensor-list"></div>
         </section>
       </div>
+
+      <section class="panel units-panel" id="units-panel">
+        <div class="panel-head">
+          <h2>Агрегаты котельной · энергопотребление</h2>
+          <div class="units-head-meta">
+            <span class="power-src" id="power-source-pill" data-mode="grid"><i></i><span id="power-source-text">Питание: сеть</span></span>
+            <span class="panel-meta">кВт — текущая мощность · кВт·ч — накоплено с начала смены</span>
+          </div>
+        </div>
+        <div class="units-grid" id="units-grid"></div>
+      </section>
 
       <section class="panel journal-panel">
         <div class="panel-head">
@@ -2013,6 +2130,7 @@ body.kiosk #btn-weather{display:none !important}
             <span><i class="warn"></i>внимание</span>
             <span><i class="alarm"></i>авария</span>
             <span><i style="background:#38bdf8;box-shadow:0 0 8px #38bdf8"></i>не принята</span>
+            <span><i style="background:#34d399;box-shadow:0 0 8px #34d399"></i>ГТУ / электропотребление</span>
           </div>
           <span class="panel-meta">наведите на маркер для подсказки · клик — открыть объект</span>
         </div>
@@ -2163,7 +2281,7 @@ body.kiosk #btn-weather{display:none !important}
           <span class="panel-meta">м³/Гкал · ниже — лучше · пунктир — среднее, точечная — цель 129,5</span>
         </div>
         <div class="energy-chart-wrap"><canvas id="energy-canvas"></canvas></div>
-        <div class="energy-note">Удельный расход рассчитан как отношение часового расхода газа к тепловой мощности. КПД оценивается по температуре уходящих газов и разрежению в топке. В пилоте значения будут браться из архивов OpenSCADA и коммерческого учёта газа.</div>
+        <div class="energy-note">Удельный расход рассчитан как отношение часового расхода газа к тепловой мощности. КПД оценивается по температуре уходящих газов и разрежению в топке. Электропотребление агрегатов и ГТУ — демо-оценка по тепловой нагрузке и собственным нуждам котельной. В пилоте значения будут браться из архивов OpenSCADA и коммерческого учёта газа и электроэнергии.</div>
       </section>
       <aside class="energy-side">
         <section class="panel">
@@ -2185,12 +2303,13 @@ body.kiosk #btn-weather{display:none !important}
         </div>
       </div>
       <div class="table-wrap" style="max-height:none"><table class="energy-table" id="energy-table"></table></div>
+      <div class="energy-note" id="energy-elec-note"></div>
     </section>
   </section>
 </main>
 
 <footer class="foot">
-  Прототип интерфейса для предварительной презентации · оперативные данные, СКУД (включая удалённое открытие двери), архив, квитирование, журнал действий, уведомления по правилам, энергоэффективность, погода (Open-Meteo, при отсутствии сети — офлайн-модель) и сменный отчёт генерируются в браузере · подключение к OpenSCADA и оборудованию не выполняется · E-mail и MAX, звуковая сигнализация и экспорт CSV имитируются
+  Прототип интерфейса для предварительной презентации · оперативные данные, СКУД (включая удалённое открытие двери), архив, квитирование, журнал действий, уведомления по правилам, энергоэффективность, электропотребление агрегатов и газотурбинные установки (демо), погода (Open-Meteo, при отсутствии сети — офлайн-модель) и сменный отчёт генерируются в браузере · подключение к OpenSCADA и оборудованию не выполняется · E-mail и MAX, звуковая сигнализация и экспорт CSV имитируются
 </footer>
 
 <div class="modal-backdrop" id="skud-modal" hidden>
@@ -2306,32 +2425,36 @@ const PARAMS = {
 };
 
 const HOUSE_DEFS = [
-  { id:'severnaya',   num:'01', name:'Котельная №1 «Северная»',   short:'Северная',   address:'промзона Северная, 12',
+  { id:'severnaya',   num:'01', name:'Котельная №1 «Северная»',   short:'Северная',   address:'промзона Северная, 12', unitCount:2, turbine:{ name:'ГТУ-200', power:200 },
     bases:{ gas_pressure:2.48, boiler_pressure:0.62, supply_temp:94.2, return_temp:60.8, flow:142, water_level:56, draft:-42, flue_temp:148 } },
-  { id:'centralnaya', num:'02', name:'Котельная №2 «Центральная»', short:'Центральная', address:'ул. Заводская, 3',
+  { id:'centralnaya', num:'02', name:'Котельная №2 «Центральная»', short:'Центральная', address:'ул. Заводская, 3', unitCount:3,
     bases:{ gas_pressure:2.55, boiler_pressure:0.66, supply_temp:98.5, return_temp:63.4, flow:168, water_level:61, draft:-38, flue_temp:156 } },
-  { id:'yuzhnaya',    num:'03', name:'Котельная №3 «Южная»',      short:'Южная',      address:'мкр. Южный, 27',
+  { id:'yuzhnaya',    num:'03', name:'Котельная №3 «Южная»',      short:'Южная',      address:'мкр. Южный, 27', unitCount:2,
     bases:{ gas_pressure:2.42, boiler_pressure:0.58, supply_temp:88.4, return_temp:57.2, flow:96,  water_level:52, draft:-45, flue_temp:141 } },
-  { id:'vostochnaya', num:'04', name:'Котельная №4 «Восточная»',  short:'Восточная',  address:'ул. Энергетиков, 8',
+  { id:'vostochnaya', num:'04', name:'Котельная №4 «Восточная»',  short:'Восточная',  address:'ул. Энергетиков, 8', unitCount:2,
     bases:{ gas_pressure:2.51, boiler_pressure:0.60, supply_temp:91.6, return_temp:59.1, flow:121, water_level:58, draft:-41, flue_temp:144 } },
-  { id:'shkolnaya',   num:'05', name:'Котельная №5 «Школьная»',   short:'Школьная',   address:'ул. Школьная, 14',
+  { id:'shkolnaya',   num:'05', name:'Котельная №5 «Школьная»',   short:'Школьная',   address:'ул. Школьная, 14', unitCount:2,
     bases:{ gas_pressure:2.38, boiler_pressure:0.55, supply_temp:86.5, return_temp:55.4, flow:104, water_level:47, draft:-49, flue_temp:134 } },
-  { id:'vokzalnaya',  num:'06', name:'Котельная №6 «Вокзальная»', short:'Вокзальная', address:'Привокзальная пл., 2',
+  { id:'vokzalnaya',  num:'06', name:'Котельная №6 «Вокзальная»', short:'Вокзальная', address:'Привокзальная пл., 2', unitCount:3, turbine:{ name:'ГТУ-800', power:800 },
     bases:{ gas_pressure:2.60, boiler_pressure:0.69, supply_temp:101.8, return_temp:66.2, flow:173, water_level:67, draft:-33, flue_temp:167 } },
-  { id:'bolnichnaya', num:'07', name:'Котельная №7 «Больничный городок»', short:'Больничная', address:'ул. Медиков, 5',
+  { id:'bolnichnaya', num:'07', name:'Котельная №7 «Больничный городок»', short:'Больничная', address:'ул. Медиков, 5', unitCount:3,
     bases:{ gas_pressure:2.44, boiler_pressure:0.64, supply_temp:96.3, return_temp:61.7, flow:151, water_level:59, draft:-40, flue_temp:152 } },
-  { id:'zarechnaya',  num:'08', name:'Котельная №8 «Заречная»',   short:'Заречная',   address:'ул. Заречная, 41',
+  { id:'zarechnaya',  num:'08', name:'Котельная №8 «Заречная»',   short:'Заречная',   address:'ул. Заречная, 41', unitCount:2,
     bases:{ gas_pressure:2.36, boiler_pressure:0.53, supply_temp:84.7, return_temp:54.1, flow:101, water_level:45, draft:-52, flue_temp:131 } },
-  { id:'stroiteley',  num:'09', name:'Котельная №9 «Строителей»', short:'Строителей', address:'пр-т Строителей, 19',
+  { id:'stroiteley',  num:'09', name:'Котельная №9 «Строителей»', short:'Строителей', address:'пр-т Строителей, 19', unitCount:2,
     bases:{ gas_pressure:2.52, boiler_pressure:0.61, supply_temp:92.8, return_temp:59.9, flow:129, water_level:57, draft:-43, flue_temp:146 } },
-  { id:'tekstil',     num:'10', name:'Котельная №10 «Текстильщиков»', short:'Текстильная', address:'ул. Фабричная, 7',
+  { id:'tekstil',     num:'10', name:'Котельная №10 «Текстильщиков»', short:'Текстильная', address:'ул. Фабричная, 7', unitCount:2,
     bases:{ gas_pressure:2.47, boiler_pressure:0.59, supply_temp:90.1, return_temp:58.3, flow:114, water_level:53, draft:-46, flue_temp:139 } },
-  { id:'solnechnaya', num:'11', name:'Котельная №11 «Солнечная»', short:'Солнечная',  address:'мкр. Солнечный, 3',
+  { id:'solnechnaya', num:'11', name:'Котельная №11 «Солнечная»', short:'Солнечная',  address:'мкр. Солнечный, 3', unitCount:3,
     bases:{ gas_pressure:2.57, boiler_pressure:0.67, supply_temp:99.4, return_temp:64.3, flow:162, water_level:64, draft:-36, flue_temp:161 } },
-  { id:'lugovaya',    num:'12', name:'Котельная №12 «Луговая»',   short:'Луговая',    address:'ул. Луговая, 22',
+  { id:'lugovaya',    num:'12', name:'Котельная №12 «Луговая»',   short:'Луговая',    address:'ул. Луговая, 22', unitCount:2,
     bases:{ gas_pressure:2.41, boiler_pressure:0.56, supply_temp:87.6, return_temp:56.5, flow:108, water_level:49, draft:-50, flue_temp:137 } }
 ];
-const HOUSES = HOUSE_DEFS.map(h => ({ ...h, params:{}, incident:null, scenarioIdx:0, status:'normal' }));
+const HOUSES = HOUSE_DEFS.map((h, idx) => ({
+  ...h, idx, params:{}, incident:null, scenarioIdx:0, status:'normal',
+  units:[], totalKwh:0, lastEnergyT:0,
+  turbine: h.turbine ? { ...h.turbine, state:'reserve', kwh:0 } : null
+}));
 
 const SCENARIOS = [
   { param:'boiler_pressure', title:'Рост давления в котле',   target:p => p.alarmHigh + 0.035 },
@@ -2412,6 +2535,106 @@ function seedHistory(base, p, now) {
   return { pts, last: v };
 }
 
+/* ---------- агрегаты, электропотребление и ГТУ ---------- */
+function fmtKwh(v) {
+  return (Math.round(v * 10) / 10).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+function housePower(h) {
+  const p = h.params;
+  const flow = p && p.flow ? p.flow.value : 0;
+  const dT = p && p.supply_temp ? Math.max(1, p.supply_temp.value - p.return_temp.value) : 0;
+  const q = flow * dT / 1000;
+  const n = h.units && h.units.length ? h.units.length : (h.unitCount || 2);
+  const base = 24 + (n - 2) * 9 + (h.idx || 0) * 1.2;
+  const k = 30.5 + (h.idx || 0) * 0.25;
+  const total = base + q * k;
+  const units = (h.units || []).map(u => ({ ...u, power: total * u.share }));
+  return { total, q, units };
+}
+function housePowerSupply(h) {
+  const pm = housePower(h);
+  const tu = h.turbine;
+  const on = !!(tu && tu.state === 'on');
+  const gen = on ? tu.power : 0;
+  const covered = Math.min(gen, pm.total);
+  const surplus = Math.max(0, gen - pm.total);
+  const deficit = Math.max(0, pm.total - gen);
+  const mode = !tu ? 'grid' : !on ? 'reserve' : deficit > 0 ? 'mixed' : 'turbine';
+  const coverage = on && pm.total > 0 ? Math.min(100, gen / pm.total * 100) : 0;
+  return { ...pm, gen, covered, surplus, deficit, mode, on, coverage };
+}
+function powerSourceText(h) {
+  const ps = housePowerSupply(h);
+  const tu = h.turbine;
+  if (!tu) return 'сеть';
+  if (ps.mode === 'reserve') return `сеть · ${tu.name} в резерве`;
+  if (ps.mode === 'turbine') return `от ${tu.name} (${tu.power} кВт${ps.surplus > 0 ? `, в сеть ${ps.surplus.toFixed(0)} кВт` : ''})`;
+  return `${tu.name} + сеть (дефицит ${ps.deficit.toFixed(0)} кВт)`;
+}
+function initUnits() {
+  const now = Date.now();
+  const s = shiftInfo(now);
+  const elapsedH = Math.max(0, (now - s.start) / 3600000);
+  for (const h of HOUSES) {
+    const n = h.unitCount || 2;
+    const shares = n === 3 ? [0.42, 0.33, 0.25] : [0.56, 0.44];
+    h.units = [];
+    for (let i = 0; i < n; i++) {
+      h.units.push({ id: h.id + '-u' + (i + 1), name: 'Котёл №' + (i + 1), share: shares[i] || 0, kwh: 0 });
+    }
+    const pm = housePower(h);
+    let total = 0;
+    h.units.forEach((u, i) => { u.kwh = pm.units[i].power * elapsedH; total += u.kwh; });
+    h.totalKwh = total;
+    if (h.turbine) { h.turbine.state = 'reserve'; h.turbine.kwh = 0; }
+    h.lastEnergyT = now;
+  }
+}
+function accrueEnergy(h, now) {
+  if (!h.units || !h.units.length) return;
+  const last = h.lastEnergyT || now;
+  const dtH = clamp(now - last, 0, 5000) / 3600000;
+  h.lastEnergyT = now;
+  if (dtH <= 0) return;
+  const pm = housePower(h);
+  let total = 0;
+  h.units.forEach((u, i) => { u.kwh += pm.units[i].power * dtH; total += u.kwh; });
+  h.totalKwh = total;
+  if (h.turbine && h.turbine.state === 'on') h.turbine.kwh += h.turbine.power * dtH;
+}
+function toggleTurbine(houseId) {
+  const h = houseById(houseId);
+  if (!h || !h.turbine) return;
+  if (!canDo('canControl', 'Управление ГТУ')) return;
+  const now = Date.now();
+  accrueEnergy(h, now);
+  const tu = h.turbine;
+  const turningOn = tu.state !== 'on';
+  tu.state = turningOn ? 'on' : 'reserve';
+  const ps = housePowerSupply(h);
+  const name = tu.name, power = tu.power;
+  let text;
+  if (turningOn) {
+    if (ps.mode === 'turbine') {
+      text = `ГТУ ${name} (${power} кВт) включена в работу: котельная переведена на электропитание от турбины (нагрузка ${ps.total.toFixed(1)} кВт, покрытие ${ps.coverage.toFixed(0)}%${ps.surplus > 0 ? `, выработка в сеть ${ps.surplus.toFixed(0)} кВт` : ''})`;
+    } else {
+      text = `ГТУ ${name} (${power} кВт) включена в работу: покрытие собственных нужд ${ps.coverage.toFixed(0)}% (нагрузка ${ps.total.toFixed(1)} кВт, дефицит ${ps.deficit.toFixed(0)} кВт из сети)`;
+    }
+  } else {
+    text = `ГТУ ${name} (${power} кВт) выведена в резерв: котельная переведена на электропитание от сети (нагрузка ${ps.total.toFixed(1)} кВт)`;
+  }
+  addEvent(h.id, null, turningOn ? 'ok' : 'info', text);
+  addAction('control', h.id,
+    turningOn
+      ? `Включена ГТУ ${name} (${power} кВт): питание объекта — ${ps.mode === 'turbine' ? 'от турбины' : 'от турбины и сети'}`
+      : `Выключена ГТУ ${name} (${power} кВт): питание объекта — от сети`,
+    { at: now });
+  showToast(turningOn ? (ps.mode === 'turbine' ? 'ok' : 'warn') : 'info',
+    turningOn ? 'ГТУ ВКЛЮЧЕНА' : 'ГТУ В РЕЗЕРВЕ', h.name, text,
+    { ttl: 7000, note: 'демо-переключение · без управления оборудованием' });
+  renderLive(now);
+}
+
 function initSim() {
   const now = Date.now();
   for (const h of HOUSES) {
@@ -2424,6 +2647,7 @@ function initSim() {
       h.params[k] = { key:k, base, value:v, state:classify(p, v), history:seeded.pts };
     }
   }
+  initUnits();
 }
 
 function trimHistories(cutoff) {
@@ -2438,6 +2662,7 @@ function trimHistories(cutoff) {
 function simTick() {
   const now = Date.now();
   if (state.paused) {
+    for (const h of HOUSES) h.lastEnergyT = now;
     notifyTick(now);
     const changed = skudTick(now, true);
     if (changed || skudAnyActive()) renderLive(now);
@@ -2465,6 +2690,7 @@ function simTick() {
         handleTransition(h, k, prev, ns, now);
       }
     }
+    accrueEnergy(h, now);
     h.status = worstState(h);
   }
   if (tickCount % 30 === 0) trimHistories(now - 6 * 3600 * 1000 - 60000);
@@ -2623,13 +2849,18 @@ function buildOverview() {
           `<span class="metric-num"><b class="metric-val" data-k="${k}">--</b><span class="metric-unit">${PARAMS[k].unit}</span></span></div>`
         ).join('') +
       `</div>` +
+      `<div class="hc-energy">` +
+        `<span class="hc-e-label">Электропотребление</span>` +
+        `<b data-elec>--</b><span class="hc-e-unit">кВт</span>` +
+        `<span class="hc-e-src" data-src data-mode="grid"></span>` +
+      `</div>` +
       `<div class="hc-foot">` +
         `<div class="hc-spark-note">Температура подачи · 15 мин<b><span data-spark-val>--</span> °C</b></div>` +
         `<div class="spark"><canvas></canvas></div>` +
         `<span class="hc-open">Открыть →</span>` +
       `</div>`;
 
-    const refs = { card, pill: $('.pill', card), vals: {}, sparkVal: $('[data-spark-val]', card), sparkCanvas: $('canvas', card) };
+    const refs = { card, pill: $('.pill', card), vals: {}, elec: $('[data-elec]', card), src: $('[data-src]', card), sparkVal: $('[data-spark-val]', card), sparkCanvas: $('canvas', card) };
     METRICS.forEach(([k]) => { refs.vals[k] = $(`.metric-val[data-k="${k}"]`, card); });
     cardRefs[h.id] = refs;
 
@@ -2841,7 +3072,10 @@ const CHIP_KEYS = ['gas_pressure', 'boiler_pressure', 'supply_temp', 'flow', 're
 let mimicRefs = null;
 
 function cacheMimic() {
-  mimicRefs = { chips:{}, vals:{}, water:$('#mimic-water'), waterline:$('#mimic-waterline'), level:$('#mimic-level') };
+  mimicRefs = {
+    chips:{}, vals:{}, water:$('#mimic-water'), waterline:$('#mimic-waterline'), level:$('#mimic-level'),
+    powerline:$('#mimic-powerline'), powerarrow:$('#mimic-powerarrow'), energy:null, energyHouse:null
+  };
   for (const k of CHIP_KEYS) {
     mimicRefs.chips[k] = $('#chip-' + k);
     mimicRefs.vals[k] = $('#mimic-' + k);
@@ -2894,8 +3128,106 @@ function updateSensors(h) {
   }
 }
 
+function renderMimicEnergy(h) {
+  const host = $('#mimic-energy');
+  if (!host || !h) return;
+  const tu = h.turbine;
+  const n = h.units.length;
+  if (!tu) {
+    host.innerHTML =
+      `<g class="energy-card" data-mode="grid">` +
+        `<rect class="ebg" width="284" height="176" rx="13"/>` +
+        `<g transform="translate(10,7) scale(.55)"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z" fill="#38bdf8"/></g>` +
+        `<text class="eb-label" x="27" y="16">ЭЛЕКТРОПОТРЕБЛЕНИЕ</text>` +
+        `<text class="eb-sub" x="272" y="16" text-anchor="end">агрегатов: ${n}</text>` +
+        `<text x="14" y="59"><tspan class="eb-big" id="mimic-power">--</tspan><tspan class="eb-unit" dx="5">кВт</tspan></text>` +
+        `<text class="eb-sub" x="14" y="76">текущая электрическая мощность котельной</text>` +
+        `<line class="eb-divider" x1="14" y1="88" x2="270" y2="88"/>` +
+        `<text class="eb-label" x="14" y="106">ПИТАНИЕ ОБЪЕКТА</text>` +
+        `<text class="eb-label" x="270" y="106" text-anchor="end">ЗА СМЕНУ</text>` +
+        `<text x="14" y="128"><tspan class="eb-src" id="mimic-source">сеть</tspan></text>` +
+        `<text x="270" y="128" text-anchor="end"><tspan class="eb-strong" id="mimic-kwh">--</tspan><tspan class="eb-unit" dx="4">кВт·ч</tspan></text>` +
+        `<text class="eb-sub" x="14" y="153">ГТУ не установлена — питание только от сети</text>` +
+      `</g>`;
+  } else {
+    host.innerHTML =
+      `<g class="energy-card" data-mode="reserve">` +
+        `<rect class="ebg" width="284" height="176" rx="13"/>` +
+        `<g transform="translate(10,7) scale(.55)"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z" fill="#34d399"/></g>` +
+        `<text class="eb-label" x="27" y="16">ГАЗОТУРБИННАЯ УСТАНОВКА</text>` +
+        `<g class="gtu-pill" transform="translate(196,6)"><rect width="76" height="19" rx="9.5"/><circle cx="12" cy="9.5" r="3"/><text id="mimic-gtu-status" x="20" y="12.6">РЕЗЕРВ</text></g>` +
+        `<line class="eb-divider" x1="14" y1="34" x2="270" y2="34"/>` +
+        `<text class="eb-label" x="14" y="51">ПОТРЕБЛЕНИЕ</text>` +
+        `<text x="14" y="78"><tspan class="eb-big" id="mimic-power">--</tspan><tspan class="eb-unit" dx="4">кВт</tspan></text>` +
+        `<line class="eb-divider" x1="148" y1="42" x2="148" y2="84"/>` +
+        `<text class="eb-label" x="158" y="51">ВЫРАБОТКА ГТУ</text>` +
+        `<text x="158" y="78"><tspan class="eb-big" id="mimic-gen">0</tspan><tspan class="eb-unit" dx="4">/ ${tu.power} кВт</tspan></text>` +
+        `<circle class="eb-src-dot" cx="18" cy="96.5" r="3.5"/>` +
+        `<text x="28" y="100" class="eb-sub">Питание объекта: <tspan class="eb-src" id="mimic-source">сеть</tspan></text>` +
+        `<text class="eb-sub" x="270" y="100" text-anchor="end" id="mimic-extra">0 из ${tu.power} кВт</text>` +
+        `<text class="eb-sub" x="14" y="117" id="mimic-gtu-note">Турбина в резерве — питание от сети</text>` +
+        `<g id="gtu-toggle" class="gtu-toggle" role="button" tabindex="0" aria-label="Включить ${tu.name}" aria-disabled="false">` +
+          `<rect class="gtu-btn-bg" x="14" y="131" width="256" height="31" rx="9"/>` +
+          `<rect class="gtu-track" x="24" y="139" width="36" height="15" rx="7.5"/>` +
+          `<circle class="gtu-knob" id="gtu-knob" cx="32" cy="146.5" r="5.5"/>` +
+          `<text class="gtu-btn-text" id="gtu-toggle-label" x="70" y="150.5">Включить ${tu.name}</text>` +
+          `<text class="eb-sub" x="260" y="150.5" text-anchor="end">${tu.name}</text>` +
+        `</g>` +
+      `</g>`;
+  }
+  mimicRefs.energyHouse = h.id;
+  mimicRefs.energy = {
+    card: $('.energy-card', host),
+    power: $('#mimic-power', host),
+    kwh: $('#mimic-kwh', host),
+    source: $('#mimic-source', host),
+    gen: $('#mimic-gen', host),
+    extra: $('#mimic-extra', host),
+    note: $('#mimic-gtu-note', host),
+    status: $('#mimic-gtu-status', host),
+    toggle: $('#gtu-toggle', host),
+    toggleLabel: $('#gtu-toggle-label', host),
+    knob: $('#gtu-knob', host)
+  };
+  updateMimicEnergy(h);
+}
+
+function updateMimicEnergy(h) {
+  const e = mimicRefs && mimicRefs.energy;
+  if (!e) return;
+  const ps = housePowerSupply(h);
+  const tu = h.turbine;
+  e.card.dataset.mode = ps.mode;
+  e.power.textContent = ps.total.toFixed(1);
+  if (mimicRefs.powerline) mimicRefs.powerline.dataset.mode = ps.mode;
+  if (mimicRefs.powerarrow) mimicRefs.powerarrow.setAttribute('fill', ps.mode === 'turbine' ? '#34d399' : ps.mode === 'mixed' ? '#fbbf24' : '#38bdf8');
+  if (e.kwh) e.kwh.textContent = fmtKwh(h.totalKwh);
+  if (!tu) {
+    if (e.source) e.source.textContent = 'сеть';
+    return;
+  }
+  const on = ps.mode === 'turbine' || ps.mode === 'mixed';
+  if (e.gen) e.gen.textContent = on ? String(tu.power) : '0';
+  if (e.source) e.source.textContent = ps.mode === 'reserve' ? 'сеть' : ps.mode === 'turbine' ? `от ${tu.name}` : `${tu.name} + сеть`;
+  if (e.extra) e.extra.textContent = ps.mode === 'reserve' ? `0 из ${tu.power} кВт` : ps.surplus > 0 ? `в сеть ${ps.surplus.toFixed(0)} кВт` : ps.deficit > 0 ? `дефицит ${ps.deficit.toFixed(0)} кВт` : 'покрытие 100%';
+  if (e.note) e.note.textContent = ps.mode === 'reserve'
+    ? 'Турбина в резерве — питание от сети'
+    : `Покрытие ${ps.coverage.toFixed(0)}% · за смену ${fmtKwh(tu.kwh)} кВт·ч`;
+  if (e.status) e.status.textContent = on ? 'РАБОТА' : 'РЕЗЕРВ';
+  if (e.toggle) {
+    const can = role().canControl;
+    e.toggle.classList.toggle('role-locked', !can);
+    e.toggle.setAttribute('aria-disabled', can ? 'false' : 'true');
+    e.toggle.setAttribute('aria-label', on ? `Выключить ${tu.name} и вернуть питание от сети` : `Включить ${tu.name} и перевести котельную на питание от турбины`);
+    if (e.toggleLabel) e.toggleLabel.textContent = can ? (on ? `Выключить ${tu.name}` : `Включить ${tu.name}`) : `Нет прав (${roleLabel()})`;
+    if (e.knob) e.knob.setAttribute('cx', on ? 52 : 32);
+  }
+}
+
 function updateMimic(h) {
   if (!mimicRefs) return;
+  if (mimicRefs.energyHouse !== h.id) renderMimicEnergy(h);
+  else updateMimicEnergy(h);
   for (const k of CHIP_KEYS) {
     const st = h.params[k];
     mimicRefs.chips[k].dataset.state = st.state;
@@ -2910,6 +3242,85 @@ function updateMimic(h) {
   mimicRefs.waterline.setAttribute('y2', y.toFixed(1));
   mimicRefs.level.textContent = Math.round(st.value) + '%';
   mimicRefs.level.style.fill = st.state === 'alarm' ? '#fecaca' : st.state === 'warn' ? '#fde68a' : '#eef7ff';
+}
+
+/* ======================= house: units & power ======================= */
+let unitRefs = null;
+
+function renderUnits(h) {
+  const box = $('#units-grid');
+  if (!box || !h) return;
+  const pm = housePowerSupply(h);
+  const hasTu = !!h.turbine;
+  let html = pm.units.map((u, i) =>
+    `<article class="unit-card" data-unit="${i}">` +
+      `<div class="unit-top"><span class="unit-name">${esc(u.name)}</span><span class="unit-badge">в работе</span></div>` +
+      `<div class="unit-val"><b data-u-power>--</b><small>кВт</small></div>` +
+      `<div class="unit-kwh">За смену: <span data-u-kwh>--</span> кВт·ч</div>` +
+      `<div class="unit-load"><span>Нагрузка <b>${Math.round(u.share * 100)}%</b></span><span class="unit-bar"><i style="width:${Math.round(u.share * 100)}%"></i></span></div>` +
+    `</article>`
+  ).join('');
+  html += `<article class="unit-card unit-total${hasTu ? ' unit-gtu' : ''}" data-total-card data-mode="${pm.mode}">` +
+      `<div class="unit-top"><span class="unit-name">Итого по котельной</span><span class="unit-badge blue">${h.units.length} агрегата</span></div>` +
+      `<div class="unit-val"><b data-total-power>--</b><small>кВт</small></div>` +
+      `<div class="unit-kwh">За смену: <span data-total-kwh>--</span> кВт·ч</div>` +
+      `<div class="unit-source" data-total-source data-mode="${pm.mode}"></div>` +
+      (hasTu ? `<button class="btn btn-sm unit-gtu-btn" type="button" data-gtu-toggle></button>` : '') +
+    `</article>`;
+  box.innerHTML = html;
+  unitRefs = {
+    houseId: h.id,
+    power: $$('[data-u-power]', box),
+    kwh: $$('[data-u-kwh]', box),
+    totalPower: $('[data-total-power]', box),
+    totalKwh: $('[data-total-kwh]', box),
+    totalSource: $('[data-total-source]', box),
+    totalCard: $('[data-total-card]', box),
+    gtuBtn: $('[data-gtu-toggle]', box)
+  };
+  updateUnits(h);
+}
+
+function updateUnits(h) {
+  if (!h) return;
+  if (!unitRefs || unitRefs.houseId !== h.id) { renderUnits(h); return; }
+  const ps = housePowerSupply(h);
+  ps.units.forEach((u, i) => {
+    if (unitRefs.power[i]) unitRefs.power[i].textContent = u.power.toFixed(1);
+    if (unitRefs.kwh[i]) unitRefs.kwh[i].textContent = fmtKwh(h.units[i].kwh);
+  });
+  if (unitRefs.totalPower) unitRefs.totalPower.textContent = ps.total.toFixed(1);
+  if (unitRefs.totalKwh) unitRefs.totalKwh.textContent = fmtKwh(h.totalKwh);
+  if (unitRefs.totalCard) unitRefs.totalCard.dataset.mode = ps.mode;
+  const pill = $('#power-source-pill'), ptext = $('#power-source-text');
+  if (pill) pill.dataset.mode = ps.mode;
+  if (ptext) {
+    ptext.textContent = ps.mode === 'grid' ? 'Питание: сеть'
+      : ps.mode === 'reserve' ? `Питание: сеть · ${h.turbine.name} в резерве`
+      : ps.mode === 'turbine' ? `Питание: от ${h.turbine.name} (${h.turbine.power} кВт)`
+      : `Питание: ${h.turbine.name} + сеть`;
+  }
+  if (unitRefs.totalSource) {
+    unitRefs.totalSource.dataset.mode = ps.mode;
+    unitRefs.totalSource.textContent = ps.mode === 'grid'
+      ? 'Питание объекта: сеть · ГТУ не установлена'
+      : ps.mode === 'reserve'
+        ? `Питание объекта: сеть · ${h.turbine.name} (${h.turbine.power} кВт) в резерве`
+        : ps.mode === 'turbine'
+          ? `Питание объекта: от ${h.turbine.name} · выработка ${h.turbine.power} кВт${ps.surplus > 0 ? ` · в сеть ${ps.surplus.toFixed(0)} кВт` : ''}`
+          : `Питание объекта: ${h.turbine.name} + сеть · дефицит ${ps.deficit.toFixed(0)} кВт`;
+  }
+  if (unitRefs.gtuBtn && h.turbine) {
+    const on = ps.mode === 'turbine' || ps.mode === 'mixed';
+    const can = role().canControl;
+    unitRefs.gtuBtn.textContent = on ? `Выключить ${h.turbine.name}` : `Включить ${h.turbine.name}`;
+    unitRefs.gtuBtn.classList.toggle('btn-accent', !on);
+    unitRefs.gtuBtn.dataset.on = on ? '1' : '0';
+    unitRefs.gtuBtn.disabled = !can;
+    unitRefs.gtuBtn.title = can
+      ? (on ? 'Вывести ГТУ в резерв и вернуть питание от сети' : 'Запустить ГТУ и перевести котельную на питание от турбины')
+      : `Недоступно для роли «${roleLabel()}»`;
+  }
 }
 
 /* ======================= house: charts tab ======================= */
@@ -3151,6 +3562,19 @@ function renderLive(now = Date.now()) {
         r.vals[k].className = 'metric-val' + (pr.state === 'normal' ? '' : ' val-' + pr.state);
       }
       r.sparkVal.textContent = fmtVal(PARAMS.supply_temp, h.params.supply_temp.value);
+      const ps = housePowerSupply(h);
+      const tu = h.turbine;
+      r.elec.textContent = ps.total.toFixed(1);
+      r.src.dataset.mode = ps.mode;
+      r.src.textContent = !tu ? 'сеть'
+        : ps.mode === 'reserve' ? `${tu.name} · резерв`
+        : ps.mode === 'turbine' ? `${tu.name} · ${tu.power} кВт`
+        : `${tu.name} + сеть`;
+      r.src.title = !tu
+        ? 'Питание котельной от электрической сети'
+        : ps.mode === 'reserve'
+          ? `${tu.name} (${tu.power} кВт) в резерве · питание от сети`
+          : powerSourceText(h);
       drawSpark(r.sparkCanvas, h);
     }
   }
@@ -3169,6 +3593,7 @@ function renderLive(now = Date.now()) {
       if (state.tab === 'overview') {
         updateSensors(h);
         updateMimic(h);
+        updateUnits(h);
       } else if (state.tab === 'charts') {
         renderChartLive(now);
       } else if (state.tab === 'cameras') {
@@ -3231,6 +3656,9 @@ function openHouseView(id, tab) {
   camAlarmSig = '';
   $('#house-title').textContent = h.name;
   $('#house-address').textContent = h.address;
+  const mt = $('#mimic-title');
+  if (mt) mt.textContent = 'Мнемосхема · Котёл №1' + (h.turbine ? ' · ' + h.turbine.name : '');
+  renderMimicEnergy(h);
   $$('#journal-filter button').forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
   renderSensors(h);
   buildChartUi(h);
@@ -5668,7 +6096,7 @@ function canDo(perm, what) {
   return false;
 }
 function roleDesc(id) {
-  if (id === 'observer') return 'Только просмотр: квитирование, открытие дверей, сценарии, заметки и настройка уведомлений недоступны.';
+  if (id === 'observer') return 'Только просмотр: квитирование, открытие дверей, сценарии, ГТУ, заметки и настройка уведомлений недоступны.';
   if (id === 'supervisor') return 'Полные права: квитирование, двери, сценарии, заметки и настройка правил уведомлений.';
   return 'Операционные права: квитирование, двери, сценарии и заметки. Настройка правил уведомлений — у начальника смены.';
 }
@@ -5716,6 +6144,10 @@ function applyRoleUi() {
   else if (state.view === 'notify') { buildNotifyRules(); renderNotifyLive(true); }
   else if (state.view === 'report') renderShiftReport();
   else if (state.view === 'house' && state.tab === 'cameras') { camAlarmSig = ''; const h = currentHouse(); if (h) renderCamAlarm(h); }
+  else if (state.view === 'house' && state.tab === 'overview') {
+    const h = currentHouse();
+    if (h) { updateMimic(h); updateUnits(h); }
+  }
 }
 function setRole(id, announce = true) {
   if (!ROLES[id] || APP.role === id) return;
@@ -6135,9 +6567,11 @@ function buildMap() {
     `<text x="1170" y="648" text-anchor="end" fill="rgba(160,195,225,.3)" font-family="'Segoe UI', system-ui, sans-serif" font-size="11">СХЕМА РАЗМЕЩЕНИЯ ИСТОЧНИКОВ ТЕПЛОСНАБЖЕНИЯ · ДЕМО</text>`;
   const pins = HOUSES.map(h => {
     const p = MAP_POS[h.id] || { x: 600, y: 330 };
-    return `<g class="map-pin" data-house="${h.id}" data-status="normal" data-unacked="0" tabindex="0" role="button" aria-label="Открыть ${esc(h.name)}">` +
+    const gx = p.x - 21, gy = p.y - 21;
+    return `<g class="map-pin" data-house="${h.id}" data-status="normal" data-unacked="0" data-mode="${h.turbine ? 'reserve' : ''}" tabindex="0" role="button" aria-label="Открыть ${esc(h.name)}">` +
       `<circle class="pin-halo" cx="${p.x}" cy="${p.y}" r="29"/>` +
       `<circle class="pin-unacked" cx="${p.x + 21}" cy="${p.y - 21}" r="6"/>` +
+      (h.turbine ? `<g class="pin-gtu"><circle cx="${gx}" cy="${gy}" r="8.5"/><path d="M2 -7 L-5 1 H-0.5 L-2 7 L5 -1 H0.5 Z" transform="translate(${gx},${gy}) scale(.62)"/></g>` : '') +
       `<circle class="pin-core" cx="${p.x}" cy="${p.y}" r="16"/>` +
       `<text class="pin-num" x="${p.x}" y="${p.y}">${h.num}</text>` +
       `<text class="pin-label" x="${p.x}" y="${p.y + 35}">котельная</text>` +
@@ -6156,7 +6590,8 @@ function mapTipHtml(h) {
     `<span>${esc(h.address)}</span>` +
     `<span>Статус: <b style="display:inline;color:${h.status === 'alarm' ? '#fca5a5' : h.status === 'warn' ? '#fcd34d' : '#6ee7b7'}">${PILL[h.status]}</b>${un ? ' · есть непринятые события' : ''}</span>` +
     `<span>Подача ${fmtVal(PARAMS.supply_temp, p.supply_temp.value)} °C · обратка ${fmtVal(PARAMS.return_temp, p.return_temp.value)} °C</span>` +
-    `<span>Давление ${fmtVal(PARAMS.boiler_pressure, p.boiler_pressure.value)} МПа · газ ${fmtVal(PARAMS.gas_pressure, p.gas_pressure.value)} кПа · расход ${fmtVal(PARAMS.flow, p.flow.value)} т/ч</span>`;
+    `<span>Давление ${fmtVal(PARAMS.boiler_pressure, p.boiler_pressure.value)} МПа · газ ${fmtVal(PARAMS.gas_pressure, p.gas_pressure.value)} кПа · расход ${fmtVal(PARAMS.flow, p.flow.value)} т/ч</span>` +
+    `<span>Электропотребление ${housePowerSupply(h).total.toFixed(1)} кВт · питание: ${esc(powerSourceText(h))}</span>`;
 }
 function positionMapTip(ev) {
   const wrap = $('#map-wrap'), tip = $('#map-tip');
@@ -6191,16 +6626,20 @@ function renderMapLive(now = Date.now()) {
     if (pin.dataset.status !== h.status) pin.dataset.status = h.status;
     const un = houseUnacked(h.id) ? '1' : '0';
     if (pin.dataset.unacked !== un) pin.dataset.unacked = un;
+    const mode = h.turbine ? (h.turbine.state === 'on' ? 'turbine' : 'reserve') : '';
+    if (pin.dataset.mode !== mode) pin.dataset.mode = mode;
   }
   const list = $('#map-list');
   if (list) {
     list.innerHTML = sortedHouses().map(h => {
       const un = houseUnacked(h.id);
       const st = PARAMS.supply_temp;
+      const ps = housePowerSupply(h);
+      const gtuTxt = h.turbine ? ` · ГТУ ${h.turbine.state === 'on' ? 'работа' : 'резерв'}` : '';
       return `<button class="map-row" type="button" data-house="${h.id}" data-status="${h.status}">` +
         `<span class="mr-dot"></span>` +
         `<span class="mr-main"><span class="mr-name">${esc(h.name)}</span>` +
-        `<span class="mr-meta">${esc(h.address)} · ${STATE_WORD[h.status]}${un ? ' · не принято' : ''}</span></span>` +
+        `<span class="mr-meta">${esc(h.address)} · ${STATE_WORD[h.status]}${un ? ' · не принято' : ''} · ${ps.total.toFixed(0)} кВт${gtuTxt}</span></span>` +
         `<span class="mr-val">${fmtVal(st, h.params.supply_temp.value)} °C</span>` +
       `</button>`;
     }).join('');
@@ -6435,6 +6874,8 @@ function renderShiftReport(now = Date.now()) {
   const sumPlan = met.reduce((x, y) => x + y.m.plan, 0);
   const sumFact = met.reduce((x, y) => x + y.m.fact, 0);
   const planPct = sumPlan > 0 ? sumFact / sumPlan * 100 : 0;
+  const sumElec = met.reduce((x, y) => x + y.m.elec, 0);
+  const sumKwh = met.reduce((x, y) => x + y.m.ks, 0);
   const skT = skudTotals();
   const wInfo = weatherCurrentInfo(now);
   const wCity = wInfo.city, wCur = wInfo.w, wImp = wInfo.imp;
@@ -6508,6 +6949,27 @@ function renderShiftReport(now = Date.now()) {
     `<td class="num">${avgSpec.toFixed(2)}</td><td class="num">—</td><td class="num">—</td>` +
     `<td class="num">${sumPlan}</td><td class="num">${sumFact}</td><td class="num">${planPct.toFixed(0)} %</td></tr>`;
 
+  const unitsRows = met.map(({ h, m }) => {
+    const unitTxt = h.units.map((u, i) => `${u.name} — ${m.ps.units[i].power.toFixed(1)} кВт`).join('; ');
+    return `<tr>` +
+      `<td class="rp-obj">${esc(h.short)}</td>` +
+      `<td>${esc(unitTxt)}</td>` +
+      `<td class="num">${m.elec.toFixed(1)}</td>` +
+      `<td class="num">${fmtKwh(m.ks)}</td>` +
+      `<td>${esc(powerSourceText(h))}</td>` +
+    `</tr>`;
+  }).join('') +
+    `<tr><td class="rp-obj">Итого</td><td>${HOUSES.reduce((a, h) => a + h.units.length, 0)} агрегатов</td>` +
+    `<td class="num">${sumElec.toFixed(1)}</td><td class="num">${fmtKwh(sumKwh)}</td><td>—</td></tr>`;
+
+  const gtuNote = HOUSES.filter(h => h.turbine).map(h => {
+    const ps = housePowerSupply(h);
+    const stateTxt = ps.mode === 'reserve' ? 'в резерве, питание от сети'
+      : ps.mode === 'turbine' ? `в работе, питание от турбины${ps.surplus > 0 ? `, в сеть ${ps.surplus.toFixed(0)} кВт` : ''}`
+      : `в работе, дефицит ${ps.deficit.toFixed(0)} кВт из сети`;
+    return `${esc(h.short)} — <b>${esc(h.turbine.name)} (${h.turbine.power} кВт)</b>: ${stateTxt}`;
+  }).join(' · ');
+
   doc.innerHTML =
     `<div class="report-head">` +
       `<div>` +
@@ -6541,6 +7003,9 @@ function renderShiftReport(now = Date.now()) {
     `</div>` +
     `<div class="report-section"><h3>5. Энергоэффективность <span>средний уд. расход ${avgSpec.toFixed(1)} м³/Гкал · цель 129,5 · план ${planPct.toFixed(0)}%</span></h3>` +
       `<table class="report-table"><thead><tr><th>Объект</th><th>Q, Гкал/ч</th><th>Газ, м³/ч</th><th>Уд. расход, м³/Гкал</th><th>КПД, %</th><th>Подпитка, %</th><th>План, Гкал</th><th>Факт, Гкал</th><th>Вып.</th></tr></thead><tbody>${energyRows}</tbody></table>` +
+      `<div class="report-subhead">Агрегаты и электропотребление</div>` +
+      `<table class="report-table"><thead><tr><th>Объект</th><th>Агрегаты (мощность, кВт)</th><th>Итого, кВт</th><th>За смену, кВт·ч</th><th>Электроснабжение / ГТУ</th></tr></thead><tbody>${unitsRows}</tbody></table>` +
+      `<div class="report-note-box" style="margin-top:10px">Электропотребление котельных: <b>${sumElec.toFixed(1)} кВт</b> · за смену <b>${fmtKwh(sumKwh)} кВт·ч</b>. Газотурбинные установки: ${gtuNote}. Переключение ГТУ — демонстрационное, на схеме котельной.</div>` +
     `</div>` +
     `<div class="report-section"><h3>6. Погодные условия <span>${esc(weatherPlaceLabel(wCity))} · ${esc(wInfo.sourceLabel)}${wInfo.stale ? ' · данные из кэша' : ''}</span></h3>` +
       `<div class="report-note-box" style="margin-top:0">На улице: <b>${wTempC(wCur.temp)}</b> (ощущается как ${wTempC(wCur.feels)}), ${esc((wCur.label || WEATHER_KIND_LABEL[wCur.kind] || '').toLowerCase())}, ветер <b>${wDec(wCur.wind, 1)} м/с</b>${wCur.dir ? ' (' + esc(wCur.dir) + ')' : ''}${wCur.gust ? ', порывы до ' + wDec(wCur.gust, 1) + ' м/с' : ''}, влажность ${wCur.hum}%, давление ${wCur.press || '—'} мм рт. ст.${wInfo.source === 'open-meteo' && wCur.obsTime ? ' · наблюдение на ' + esc(weatherHourHM(wCur.obsTime)) + ' (местное время города)' : ''} · Расчётная подача по графику 115/70: <b>${wDec(wImp.supply, 1)} °C</b> · Тепловая нагрузка: <b>${wImp.load}%</b> от расчётной.<br><b>Погодные риски:</b> ${esc(wImp.risks.map(r => r.text).join('; '))}.</div>` +
@@ -6599,6 +7064,21 @@ function reportCsvRows(now = Date.now()) {
     const m = energyMetrics(h);
     rows.push([h.name, m.q.toFixed(3), m.gas.toFixed(1), m.specific.toFixed(2), m.eff.toFixed(1), m.makeup.toFixed(2), m.plan, m.fact, m.pct.toFixed(0)]);
   }
+  rows.push([]);
+  rows.push(['Агрегаты и электропотребление']);
+  rows.push(['Объект', 'Агрегаты (кВт)', 'Итого, кВт', 'За смену, кВт·ч', 'Электроснабжение', 'ГТУ, кВт', 'Статус ГТУ', 'Выработка, кВт', 'В сеть, кВт']);
+  let sumElecR = 0, sumKwhR = 0;
+  for (const h of HOUSES) {
+    const m = energyMetrics(h);
+    const unitTxt = h.units.map((u, i) => `${u.name} — ${m.ps.units[i].power.toFixed(1)} кВт`).join(', ');
+    sumElecR += m.elec; sumKwhR += m.ks;
+    rows.push([h.name, unitTxt, m.elec.toFixed(1), m.ks.toFixed(1), powerSourceText(h),
+      h.turbine ? h.turbine.power : '',
+      h.turbine ? (h.turbine.state === 'on' ? 'работа' : 'резерв') : '',
+      h.turbine && h.turbine.state === 'on' ? h.turbine.power : 0,
+      h.turbine && h.turbine.state === 'on' ? m.ps.surplus.toFixed(1) : 0]);
+  }
+  rows.push(['Итого', '', sumElecR.toFixed(1), sumKwhR.toFixed(1), '', '', '', '', '']);
   rows.push([]);
   rows.push(['6. ПОГОДНЫЕ УСЛОВИЯ']);
   const wInfo = weatherCurrentInfo(now);
@@ -6792,7 +7272,17 @@ function energyMetrics(h) {
   const plan = Math.max(1, Math.round(baseQ * 24 * (0.94 + rnd() * 0.12)));
   const progress = clamp(0.96 + rnd() * 0.09 - (dayOfYear % 7 === 0 ? 0.08 : 0), 0.86, 1.08);
   const fact = Math.max(1, Math.round(plan * progress));
-  return { q, gas, specific, eff, makeup, dT, plan, fact, pct: plan > 0 ? fact / plan * 100 : 0 };
+  const ps = housePowerSupply(h);
+  return { q, gas, specific, eff, makeup, dT, plan, fact, pct: plan > 0 ? fact / plan * 100 : 0, elec: ps.total, ks: h.totalKwh, ps };
+}
+function powerTagHtml(h) {
+  const ps = housePowerSupply(h);
+  const tu = h.turbine;
+  const label = !tu ? 'сеть'
+    : ps.mode === 'reserve' ? `${tu.name} · резерв`
+    : ps.mode === 'turbine' ? `от ${tu.name}`
+    : `${tu.name} + сеть`;
+  return `<span class="power-tag" data-mode="${ps.mode}" title="${esc(powerSourceText(h))}">${esc(label)}</span>`;
 }
 function energyColor(specific) {
   if (specific < 126) return '#34d399';
@@ -6937,27 +7427,51 @@ function renderEnergy(now = Date.now()) {
         `<td>${m.plan}</td>` +
         `<td>${m.fact}</td>` +
         `<td>${m.pct.toFixed(0)}%</td>` +
+        `<td>${m.elec.toFixed(1)}</td>` +
+        `<td>${powerTagHtml(h)}</td>` +
       `</tr>`;
     }).join('');
-    const sig = met.map(({ m }) => [m.q.toFixed(2), m.gas.toFixed(0), m.specific.toFixed(1), m.eff.toFixed(1), m.makeup.toFixed(2), m.fact].join(':')).join('|');
+    const sig = met.map(({ h, m }) => [m.q.toFixed(2), m.gas.toFixed(0), m.specific.toFixed(1), m.eff.toFixed(1), m.makeup.toFixed(2), m.fact, m.elec.toFixed(1), h.turbine ? h.turbine.state : '-'].join(':')).join('|');
     if (sig !== energySig) {
       energySig = sig;
       tbl.innerHTML =
-        `<thead><tr><th>Объект</th><th>Q, Гкал/ч</th><th>Газ, м³/ч</th><th>Уд. расход, м³/Гкал</th><th>КПД, %</th><th>Подпитка, %</th><th>План, Гкал</th><th>Факт, Гкал</th><th>Вып.</th></tr></thead>` +
+        `<thead><tr><th>Объект</th><th>Q, Гкал/ч</th><th>Газ, м³/ч</th><th>Уд. расход, м³/Гкал</th><th>КПД, %</th><th>Подпитка, %</th><th>План, Гкал</th><th>Факт, Гкал</th><th>Вып.</th><th>Эл-потр., кВт</th><th>Питание</th></tr></thead>` +
         `<tbody>${rowHtml}</tbody>`;
     }
+  }
+  const an = $('#energy-elec-note');
+  if (an) {
+    const sumElec = met.reduce((a, x) => a + x.m.elec, 0);
+    const sumKwh = met.reduce((a, x) => a + x.m.ks, 0);
+    const tus = HOUSES.filter(h => h.turbine).map(h => {
+      const ps = housePowerSupply(h);
+      return `${h.turbine.name} «${h.short}» — ${ps.mode === 'reserve' ? 'резерв' : ps.mode === 'turbine' ? `работа, выработка ${h.turbine.power} кВт${ps.surplus > 0 ? `, в сеть ${ps.surplus.toFixed(0)} кВт` : ''}` : `работа, дефицит ${ps.deficit.toFixed(0)} кВт из сети`}`;
+    }).join('; ');
+    an.innerHTML = `Суммарное электропотребление котельных: <b>${sumElec.toFixed(1)} кВт</b> · за смену <b>${fmtKwh(sumKwh)} кВт·ч</b> · агрегатов: ${HOUSES.reduce((a, h) => a + h.units.length, 0)}. ГТУ: ${esc(tus)}.`;
   }
   drawEnergyChart(met);
 }
 function exportEnergyCsv() {
   const met = HOUSES.map(h => ({ h, m: energyMetrics(h) }));
-  const rows = [['Объект', 'Q, Гкал/ч', 'Газ, м³/ч', 'Уд. расход, м³/Гкал', 'КПД, %', 'Подпитка, %', 'План, Гкал', 'Факт, Гкал', 'Вып., %']];
+  const rows = [
+    ['Объект', 'Q, Гкал/ч', 'Газ, м³/ч', 'Уд. расход, м³/Гкал', 'КПД, %', 'Подпитка, %', 'План, Гкал', 'Факт, Гкал', 'Вып., %',
+      'Электропотребление, кВт', 'Электроэнергия за смену, кВт·ч', 'Питание', 'ГТУ, кВт', 'Статус ГТУ', 'Выработка ГТУ, кВт', 'Отпуск в сеть, кВт']
+  ];
   for (const { h, m } of met) {
-    rows.push([h.name, m.q.toFixed(3), m.gas.toFixed(1), m.specific.toFixed(2), m.eff.toFixed(1), m.makeup.toFixed(2), m.plan, m.fact, m.pct.toFixed(0)]);
+    rows.push([
+      h.name, m.q.toFixed(3), m.gas.toFixed(1), m.specific.toFixed(2), m.eff.toFixed(1), m.makeup.toFixed(2), m.plan, m.fact, m.pct.toFixed(0),
+      m.elec.toFixed(1), m.ks.toFixed(1), powerSourceText(h),
+      h.turbine ? h.turbine.power : '', h.turbine ? (h.turbine.state === 'on' ? 'работа' : 'резерв') : '',
+      h.turbine && h.turbine.state === 'on' ? h.turbine.power : 0,
+      h.turbine && h.turbine.state === 'on' ? m.ps.surplus.toFixed(1) : 0
+    ]);
+    rows.push(['  ' + h.units.map((u, i) => `${u.name} — ${m.ps.units[i].power.toFixed(1)} кВт`).join('; ')]);
   }
   const sumQ = met.reduce((a, x) => a + x.m.q, 0), sumGas = met.reduce((a, x) => a + x.m.gas, 0);
   const avg = met.reduce((a, x) => a + x.m.specific, 0) / met.length;
-  rows.push(['Среднее / итого', sumQ.toFixed(3), sumGas.toFixed(1), avg.toFixed(2), '', '', met.reduce((a, x) => a + x.m.plan, 0), met.reduce((a, x) => a + x.m.fact, 0), '']);
+  const sumElec = met.reduce((a, x) => a + x.m.elec, 0);
+  const sumKwh = met.reduce((a, x) => a + x.m.ks, 0);
+  rows.push(['Среднее / итого', sumQ.toFixed(3), sumGas.toFixed(1), avg.toFixed(2), '', '', met.reduce((a, x) => a + x.m.plan, 0), met.reduce((a, x) => a + x.m.fact, 0), '', sumElec.toFixed(1), sumKwh.toFixed(1), '', '', '', '', '']);
   downloadCsv(`energy-${archFileStamp()}.csv`, rows, 'Энергоэффективность объектов');
 }
 
@@ -7133,6 +7647,33 @@ function bindControls() {
     }
     renderLive();
   });
+
+  // GTU toggles: on the mimic scheme and in the units panel
+  const mimicEnergy = $('#mimic-energy');
+  if (mimicEnergy) {
+    const activate = () => {
+      const h = currentHouse();
+      if (h && h.turbine) toggleTurbine(h.id);
+    };
+    mimicEnergy.addEventListener('click', e => {
+      if (e.target.closest && e.target.closest('#gtu-toggle')) activate();
+    });
+    mimicEnergy.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (!e.target.closest || !e.target.closest('#gtu-toggle')) return;
+      e.preventDefault();
+      activate();
+    });
+  }
+  const unitsGrid = $('#units-grid');
+  if (unitsGrid) {
+    unitsGrid.addEventListener('click', e => {
+      const btn = e.target.closest && e.target.closest('[data-gtu-toggle]');
+      if (!btn || btn.disabled) return;
+      const h = currentHouse();
+      if (h && h.turbine) toggleTurbine(h.id);
+    });
+  }
 
   // tabs
   $$('.tab').forEach(b => b.addEventListener('click', () => {
