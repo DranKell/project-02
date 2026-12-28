@@ -22,7 +22,8 @@
   <section id="tab-users" class="tab active">
     <div class="head"><h2>Пользователи</h2><div class="tools"><input id="users-q" placeholder="Поиск по логину или ФИО"><button id="user-new" class="btn">Создать пользователя</button></div></div>
     <div class="err hidden" id="users-err"></div>
-    <div class="table-wrap"><table id="users-table"><thead><tr><th>Логин</th><th>ФИО</th><th>Роль</th><th>Статус</th><th>Котельные</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
+    <div class="table-wrap"><table id="users-table"><thead><tr><th>Логин</th><th>ФИО</th><th>Роль</th><th>Телефон</th><th>Обзвон</th><th>Статус</th><th>Котельные</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted" style="margin-top:8px">Специалисты оповещения (<b>SPECIALIST</b>) заводятся в списке пользователей только для обзвона при аварии: в мониторинге и панели они не участвуют, вход им не нужен, доступ к котельным не назначается. Обзвон выполняет MikoPBX по номерам специалистов с флагом «Обзвон» (нужны настройки MIKO_PBX_* на сервере).</p>
   </section>
   <!-- HOUSES -->
   <section id="tab-houses" class="tab">
@@ -53,7 +54,9 @@
       <label>Логин<input id="u-login" required maxlength="128"></label>
       <label>Пароль<input id="u-password" type="password" placeholder="Минимум 8 символов" autocomplete="new-password"></label>
       <label>ФИО<input id="u-fullname" required maxlength="255"></label>
-      <label>Роль<select id="u-role"><option value="SUPERVISOR">Начальник смены (SUPERVISOR)</option><option value="DISPATCHER">Диспетчер (DISPATCHER)</option><option value="OBSERVER">Наблюдатель (OBSERVER)</option><option value="ADMIN">Администратор (ADMIN)</option></select></label>
+      <label>Роль<select id="u-role"><option value="SUPERVISOR">Начальник смены (SUPERVISOR)</option><option value="DISPATCHER">Диспетчер (DISPATCHER)</option><option value="OBSERVER">Наблюдатель (OBSERVER)</option><option value="SPECIALIST">Специалист оповещения (SPECIALIST)</option><option value="ADMIN">Администратор (ADMIN)</option></select></label>
+      <label>Телефон для обзвона<input id="u-phone" maxlength="32" placeholder="+7 900 000-00-00 (для специалиста обязательно)"></label>
+      <label class="inline" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="u-call"> Обзвон при аварии</label>
     </div>
     <fieldset id="u-access-box"><legend>Доступные котельные</legend><div id="u-houses" class="checks"></div></fieldset>
     <div class="err hidden" id="user-err"></div>

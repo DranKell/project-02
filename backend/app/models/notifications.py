@@ -37,6 +37,8 @@ class NotificationDelivery(UUIDPrimaryKeyMixin, Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")  # pending | sent | failed | retrying
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_error: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # Adapter response summary (for calls: e.g. "Originate queued, answer not confirmed"), never contains secrets.
+    last_message: Mapped[str | None] = mapped_column(String(512), nullable=True)
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

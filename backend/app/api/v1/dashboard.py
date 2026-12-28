@@ -20,7 +20,7 @@ from app.services.context import Principal, client_info, normalize_dt, utcnow
 from app.services.energy import energy_summary
 from app.services.houses import assert_house_access
 from app.services.houses_view import house_detail, house_list_items
-from app.services.notifications import update_rule
+from app.services.notifications import list_deliveries, miko_pbx_public_status, update_rule
 from app.services.outbox import enqueue_event
 from app.services.skud import skud_summary
 
@@ -130,6 +130,11 @@ async def list_rules(principal: Principal = Depends(get_user), db: AsyncSession 
     return [_rule_out(r) for r in rows]
 
 
+@router.get("/notification-deliveries", summary="Журнал доставки уведомлений (включая обзвон MikoPBX)")
+async def notification_deliveries(limit: int = Query(100, ge=1, le=300), channel: str | None = None, principal: Principal = Depends(get_user), house_ids: list[uuid.UUID] = Depends(user_house_scope), db: AsyncSession = Depends(get_db)):
+    return {"items": await list_deliveries(db, house_ids=house_ids, limit=limit, channel=channel), "call_status": miko_pbx_public_status()}
+
+
 @router.patch("/notification-rules/{rule_id}", summary="Изменить правило уведомлений (только начальник смены)")
 async def patch_rule(rule_id: uuid.UUID, payload: dict, request: Request, principal: Principal = Depends(require_permission(Permission.MANAGE_NOTIFICATION_RULES)), db: AsyncSession = Depends(get_db)):
     rule = await db.get(NotificationRule, rule_id)
@@ -141,8 +146,8 @@ async def patch_rule(rule_id: uuid.UUID, payload: dict, request: Request, princi
         raise ValidationError("Недопустимые поля", [{"fields": sorted(unknown)}])
     data = {k: v for k, v in payload.items() if k in allowed}
     if "channels" in data:
-        if not isinstance(data["channels"], list) or any(c not in ("email", "max") for c in data["channels"]):
-            raise ValidationError("Каналы: email и/или max")
+        if not isinstance(data["channels"], list) or any(c not in ("email", "max", "miko_pbx") for c in data["channels"]):
+            raise ValidationError("Каналы: email, max и/или miko_pbx (обзвон через MikoPBX)")
     if "enabled" in data and not isinstance(data["enabled"], bool):
         raise ValidationError("enabled должен быть true или false")
     if "throttle_seconds" in data:

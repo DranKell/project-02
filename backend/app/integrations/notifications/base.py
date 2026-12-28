@@ -7,6 +7,9 @@ from dataclasses import dataclass
 class SendResult:
     ok: bool
     message: str = ""
+    # Optional delivery status hint. For calls: "queued" means the PBX accepted Originate,
+    # but the subscriber answer is NOT confirmed. Empty -> "sent" for ok results.
+    status: str = ""
 
 
 class NotificationChannel(ABC):

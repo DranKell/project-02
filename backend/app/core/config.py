@@ -97,6 +97,26 @@ class Settings(BaseSettings):
     NOTIFY_MAX_ATTEMPTS: int = 4
     NOTIFY_RETRY_BASE_SECONDS: int = 30
 
+    # MikoPBX alarm calling (Asterisk AMI/AJAM Originate). Real calls are disabled by default.
+    MIKO_PBX_ENABLED: bool = False
+    MIKO_PBX_TRANSPORT: str = "ajam"  # ajam | ami
+    MIKO_PBX_SCHEME: str = "http"  # ajam only: http | https
+    MIKO_PBX_HOST: str = ""
+    MIKO_PBX_PORT: int = 0  # 0 -> default (ajam: 8088/8089, ami: 5038)
+    MIKO_PBX_VERIFY_TLS: bool = True
+    MIKO_PBX_USERNAME: str = ""
+    MIKO_PBX_PASSWORD: str = ""
+    # Comma-separated list of PBX numbers the backend may use as the calling side / CallerID (one is chosen per call).
+    MIKO_PBX_FROM_NUMBERS: str = ""
+    MIKO_PBX_ORIGINATE_MODE: str = "external"  # external | internal
+    # external mode: Local/<dial_prefix><to>@<context>/n. The context must pass the call to [outgoing].
+    MIKO_PBX_ORIGINATE_CONTEXT: str = "callback-originate"
+    MIKO_PBX_DIAL_PREFIX: str = ""
+    MIKO_PBX_ANSWER_CONTEXT: str = "internal"
+    MIKO_PBX_ANSWER_EXTEN: str = "hangup"
+    MIKO_PBX_TIMEOUT_SECONDS: float = 8.0
+    MIKO_PBX_RING_TIMEOUT_SECONDS: int = 30
+
     # OpenSCADA (read-only adapter; disabled without official documentation)
     OPENSCADA_ADAPTER_ENABLED: bool = False
     OPENSCADA_BASE_URL: str = ""
@@ -127,6 +147,10 @@ class Settings(BaseSettings):
     @property
     def simulator_house_list(self) -> list[str]:
         return [x.strip() for x in self.SIMULATOR_HOUSE_CODES.split(",") if x.strip()]
+
+    @property
+    def mikopbx_from_number_list(self) -> list[str]:
+        return [x.strip() for x in self.MIKO_PBX_FROM_NUMBERS.split(",") if x.strip()]
 
     @property
     def is_relational_test(self) -> bool:

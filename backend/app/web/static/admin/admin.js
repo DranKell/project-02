@@ -91,7 +91,8 @@
       for (var i = 0; i < usersCache.length; i++) {
         var u = usersCache[i];
         var tr = document.createElement('tr');
-        tr.innerHTML = '<td><b>' + esc(u.login) + '</b></td><td>' + esc(u.full_name) + '</td><td><span class="chip">' + esc(u.role) + '</span></td><td>' + (u.is_active ? '<span class="chip ok">активен</span>' : '<span class="chip bad">отключён</span>') + '</td><td>' + (u.role === 'ADMIN' ? '<span class="muted">все объекты</span>' : (u.house_ids.length ? u.house_ids.length + ' шт.' : '<span class="muted">не назначены</span>')) + '</td><td><div class="rowbtns"><button class="btn sm" data-act="edit">Изменить</button><button class="btn sm ghost" data-act="reset">Сбросить пароль</button>' + (u.is_active ? '<button class="btn sm danger" data-act="deactivate">Отключить</button>' : '') + '</div></td>';
+        var noAccess = u.role === 'ADMIN' || u.role === 'SPECIALIST';
+        tr.innerHTML = '<td><b>' + esc(u.login) + '</b></td><td>' + esc(u.full_name) + '</td><td><span class="chip">' + esc(u.role) + '</span></td><td>' + (u.phone ? esc(u.phone) : '<span class="muted">—</span>') + '</td><td>' + (u.alarm_call_enabled ? '<span class="chip warn">обзвон</span>' : '<span class="muted">—</span>') + '</td><td>' + (u.is_active ? '<span class="chip ok">активен</span>' : '<span class="chip bad">отключён</span>') + '</td><td>' + (u.role === 'ADMIN' ? '<span class="muted">все объекты</span>' : (u.role === 'SPECIALIST' ? '<span class="muted">не участвует</span>' : (u.house_ids.length ? u.house_ids.length + ' шт.' : '<span class="muted">не назначены</span>'))) + '</td><td><div class="rowbtns"><button class="btn sm" data-act="edit">Изменить</button><button class="btn sm ghost" data-act="reset">Сбросить пароль</button>' + (u.is_active ? '<button class="btn sm danger" data-act="deactivate">Отключить</button>' : '') + '</div></td>';
         tr.querySelector('[data-act="edit"]').addEventListener('click', function (u) { return function () { openUserModal(u); }; }(u));
         tr.querySelector('[data-act="reset"]').addEventListener('click', function (u) { return async function () {
           var p = prompt('Новый пароль для ' + u.login + ' (минимум 8 символов)'); if (!p) return;
@@ -103,7 +104,7 @@
         }); }; }(u));
         tb.appendChild(tr);
       }
-      if (!usersCache.length) tb.innerHTML = '<tr><td colspan="6" class="muted">Пользователи не найдены</td></tr>';
+      if (!usersCache.length) tb.innerHTML = '<tr><td colspan="8" class="muted">Пользователи не найдены</td></tr>';
     } catch (e) { showErr($('#users-err'), e); }
   }
   $('#users-q').addEventListener('input', function () { clearTimeout(window.__uq); window.__uq = setTimeout(loadUsers, 250); });
@@ -126,30 +127,55 @@
     hideErr($('#user-err'));
     $('#u-id').value = u ? u.id : '';
     $('#u-login').value = u ? u.login : ''; $('#u-login').disabled = !!u;
-    $('#u-password').value = ''; $('#u-password').parentElement.style.display = u ? 'none' : '';
+    var roleSel = $('#u-role');
+    var currentRole = u ? u.role : 'SUPERVISOR';
+    $('#u-password').value = '';
+    var pwLabel = $('#u-password').parentElement;
+    pwLabel.style.display = u ? 'none' : '';
+    var pwInput = $('#u-password');
+    if (!u) { pwInput.required = currentRole !== 'SPECIALIST'; pwInput.placeholder = currentRole === 'SPECIALIST' ? 'Необязателен для специалиста' : 'Минимум 8 символов'; }
     $('#u-fullname').value = u ? u.full_name : '';
-    $('#u-role').value = u ? u.role : 'SUPERVISOR';
+    roleSel.value = currentRole;
+    $('#u-phone').value = u && u.phone ? u.phone : '';
+    $('#u-call').checked = !!(u && u.alarm_call_enabled);
     $('#user-modal-title').textContent = u ? 'Пользователь: ' + u.login : 'Новый пользователь';
-    $('#u-access-box').style.display = (u && u.role === 'ADMIN') ? 'none' : '';
+    $('#u-access-box').style.display = (currentRole === 'ADMIN' || currentRole === 'SPECIALIST') ? 'none' : '';
     loadHouseChecks(u ? u.house_ids : []);
     $('#user-modal').classList.remove('hidden');
   }
-  $('#u-role').addEventListener('change', function () { $('#u-access-box').style.display = this.value === 'ADMIN' ? 'none' : ''; });
+  $('#u-role').addEventListener('change', function () {
+    var r = this.value;
+    $('#u-access-box').style.display = (r === 'ADMIN' || r === 'SPECIALIST') ? 'none' : '';
+    var pw = $('#u-password');
+    if (!$('#u-id').value) { pw.required = r !== 'SPECIALIST'; pw.placeholder = r === 'SPECIALIST' ? 'Необязателен для специалиста' : 'Минимум 8 символов'; }
+    if (r === 'SPECIALIST' && !$('#u-call').checked) { $('#u-call').checked = true; }
+  });
   $('#user-form').addEventListener('submit', async function (ev) {
     ev.preventDefault(); hideErr($('#user-err'));
     var id = $('#u-id').value;
     var role = $('#u-role').value;
     var houses = $$('#u-houses input:checked').map(function (c) { return c.value; });
+    var phoneVal = $('#u-phone').value.trim();
+    var phone = phoneVal ? phoneVal : null;
+    var callFlag = $('#u-call').checked;
+    if (callFlag && !phone) throw { message: 'Для обзвона укажите номер телефона специалиста' };
     try {
       var saved;
       if (!id) {
-        var body = { login: $('#u-login').value.trim(), password: $('#u-password').value, full_name: $('#u-fullname').value.trim(), role: role, is_active: true };
-        if (body.password.length < 8) throw { message: 'Пароль должен содержать не менее 8 символов' };
+        var body = { login: $('#u-login').value.trim(), full_name: $('#u-fullname').value.trim(), role: role, is_active: true, phone: phone, alarm_call_enabled: callFlag };
+        var pw = $('#u-password').value;
+        if (role !== 'SPECIALIST') {
+          if (pw.length < 8) throw { message: 'Пароль должен содержать не менее 8 символов' };
+          body.password = pw;
+        } else if (pw.length > 0) {
+          if (pw.length < 8) throw { message: 'Пароль должен содержать не менее 8 символов' };
+          body.password = pw;
+        }
         saved = await api('POST', '/admin/users', body);
       } else {
-        saved = await api('PATCH', '/admin/users/' + id, { full_name: $('#u-fullname').value.trim(), role: role });
+        saved = await api('PATCH', '/admin/users/' + id, { full_name: $('#u-fullname').value.trim(), role: role, phone: phone, alarm_call_enabled: callFlag });
       }
-      if (role !== 'ADMIN') await api('PUT', '/admin/users/' + saved.id + '/house-access', { house_ids: houses });
+      if (role !== 'ADMIN' && role !== 'SPECIALIST') await api('PUT', '/admin/users/' + saved.id + '/house-access', { house_ids: houses });
       $('#user-modal').classList.add('hidden');
       toast('Пользователь сохранён', 'ok'); loadUsers();
     } catch (e) { showErr($('#user-err'), e); }

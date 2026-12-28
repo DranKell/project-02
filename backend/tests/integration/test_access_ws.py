@@ -409,7 +409,8 @@ async def test_notification_rules_permissions(client, db):
     from app.services.notifications import ensure_default_rules
     await ensure_default_rules(db)
     r = await client.get("/api/v1/notification-rules", headers=disp["headers"])
-    assert r.status_code == 200 and len(r.json()) == 4
+    assert r.status_code == 200 and len(r.json()) == 5
+    assert {x["code"] for x in r.json()} == {"alarm", "call", "warn", "skud", "energy"}
     rule = r.json()[0]
     payload = {"enabled": False, "recipients": "new@example.local"}
     # Dispatcher and observer cannot change rules; supervisor can

@@ -25,18 +25,33 @@ def _check_order(obj):
 
 
 # ---------------- Users ----------------
+USER_ROLES = ("ADMIN", "SUPERVISOR", "DISPATCHER", "OBSERVER", "SPECIALIST")
+
+
 class UserCreateRequest(StrictModel):
     login: str = Field(min_length=2, max_length=128, pattern=r"^[A-Za-z0-9_.@\-]+$")
-    password: str = Field(min_length=8, max_length=256)
+    # Password is required for interactive roles; a SPECIALIST (alarm calls only) may be created without it.
+    password: str | None = Field(default=None, min_length=8, max_length=256)
     full_name: str = Field(min_length=1, max_length=255)
-    role: Literal["ADMIN", "SUPERVISOR", "DISPATCHER", "OBSERVER"]
+    role: Literal["ADMIN", "SUPERVISOR", "DISPATCHER", "OBSERVER", "SPECIALIST"]
     is_active: bool = True
+    # Alarm calling: phone number and opt-in flag (used for SPECIALIST users, optional for others).
+    phone: str | None = Field(default=None, max_length=32)
+    alarm_call_enabled: bool = False
+
+    @model_validator(mode="after")
+    def _password_required(self):
+        if self.role != "SPECIALIST" and not self.password:
+            raise ValueError("Для этой роли пароль обязателен (минимум 8 символов)")
+        return self
 
 
 class UserUpdateRequest(StrictModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=255)
-    role: Literal["ADMIN", "SUPERVISOR", "DISPATCHER", "OBSERVER"] | None = None
+    role: Literal["ADMIN", "SUPERVISOR", "DISPATCHER", "OBSERVER", "SPECIALIST"] | None = None
     is_active: bool | None = None
+    phone: str | None = Field(default=None, max_length=32)
+    alarm_call_enabled: bool | None = None
 
 
 class PasswordResetRequest(StrictModel):
@@ -53,6 +68,8 @@ class UserOut(ORMModel):
     full_name: str
     role: str
     is_active: bool
+    phone: str | None = None
+    alarm_call_enabled: bool = False
     last_login_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

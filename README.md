@@ -7,6 +7,8 @@
 
 Демо-роль в серверном режиме не подменяет авторизацию: выбор роли, кнопки демо-имитации, пауза и переключение ГТУ отключены, а действия идут через API с проверкой прав и доступных пользователю котельных.
 
+Для запуска всего проекта на Windows одним файлом добавлены `start.bat` (локальный запуск с PostgreSQL или `start.bat --docker` через Docker Compose) и `stop.bat` — см. раздел 3.4. Обзвон специалистов при аварии через АТС MikoPBX (Asterisk AMI/AJAM `Originate`, по умолчанию выключен) описан в разделе 16.
+
 ## 1. Архитектура
 
 ```text
@@ -18,14 +20,14 @@
 
 FastAPI (backend/app)
   ├─ /api/v1/auth/admin/*, /api/v1/auth/user/*  → раздельные входы, refresh-cookie, access JWT в памяти
-  ├─ /api/v1/houses, /alarms, /skud, /energy, /reports, /telemetry, /cameras, /notification-rules
-  ├─ /api/v1/admin/*   → пользователи, котельные, подключения, люди/карты, аудит
+  ├─ /api/v1/houses, /alarms, /skud, /energy, /reports, /telemetry, /cameras, /notification-rules, /notification-deliveries
+  ├─ /api/v1/admin/*   → пользователи (включая SPECIALIST — специалистов оповещения), котельные, подключения, люди/карты, аудит
   ├─ /api/v1/integrations/{source_code}/* → приём телеметрии и событий СКУД по ключу источника
   ├─ /api/v1/ws?ticket=…                 → WebSocket по одноразовому тикету
   └─ /api/v1/…         → единый конверт ошибок {error:{code,message,details,request_id}}
 
 PostgreSQL 16+ (в Docker Compose) / 19 (локальная проверка)
-  ├─ SQLAlchemy 2 async + asyncpg, Alembic (0001_initial)
+  ├─ SQLAlchemy 2 async + asyncpg, Alembic (0001_initial, 0002_specialists_call)
   ├─ transactional outbox → WebSocket-события и уведомления
   └─ журнал аудита append-only (триггер в PostgreSQL)
 
@@ -40,18 +42,22 @@ Redis 7
 Интеграции
   ├─ симулятор телеметрии/СКУД (scripts.simulate, помечается simulated)
   ├─ HTTP ingestion API для реальных источников (телеметрия, события и состояния СКУД, камеры)
-  └─ адаптеры OpenSCADA, PERCo, MediaMTX/go2rtc, SMTP, MAX (по умолчанию выключены/ограничены)
+  ├─ адаптеры OpenSCADA, PERCo, MediaMTX/go2rtc, SMTP, MAX (по умолчанию выключены/ограничены)
+  └─ обзвон специалистов при аварии через MikoPBX (AMI/AJAM Originate, MIKO_PBX_*, по умолчанию выключен)
 ```
 
 Основные каталоги:
 
 ```text
 index.html                         автономное демо + серверный режим /dashboard
+start.bat, stop.bat                запуск/остановка всего проекта на Windows (локально или --docker)
 docker-compose.yml                 postgres, redis, api, worker, beat, simulator
 backend/
   .env.example                     шаблон переменных окружения
   Dockerfile, pyproject.toml       образ Python 3.12 и зависимости
   alembic/versions/0001_initial.py начальная схема БД
+  alembic/versions/0002_specialists_and_call_rule.py  телефон/флаг обзвона специалистов, last_message доставки, правило call
+  scripts/bootstrap_local.py       помощник start.bat: .env, проверка/создание БД
   app/main.py                      сборка FastAPI, middleware, health
   app/api/v1/                      REST API, auth, интеграции, WebSocket
   app/api/v1/admin/                админ-API: пользователи, котельные, прочее
@@ -187,6 +193,13 @@ python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"
 | `MAX_ADAPTER` | `disabled` | `disabled` / `api`; API MAX не выдумывается |
 | `MAX_API_BASE_URL`, `MAX_API_TOKEN` | пусто | параметры MAX (при наличии официального API) |
 | `NOTIFY_MAX_ATTEMPTS`, `NOTIFY_RETRY_BASE_SECONDS` | `4`, `30` | повторы доставки уведомлений |
+| `MIKO_PBX_ENABLED` | `false` | включение реального обзвона специалистов при аварии через MikoPBX (AMI/AJAM `Originate`); по умолчанию выключен |
+| `MIKO_PBX_TRANSPORT` | `ajam` | транспорт: `ajam` (HTTP/HTTPS `rawman`) или `ami` (TCP) |
+| `MIKO_PBX_SCHEME`, `MIKO_PBX_HOST`, `MIKO_PBX_PORT`, `MIKO_PBX_VERIFY_TLS` | `http`, пусто, `0`, `true` | адрес AMI/AJAM MikoPBX; `0` — порт по умолчанию (AJAM 8088/8089, AMI 5038) |
+| `MIKO_PBX_USERNAME`, `MIKO_PBX_PASSWORD` | пусто | логин/пароль пользователя AMI MikoPBX («Система → Доступ к AMI», права `write=originate`, сетевой фильтр на IP backend) |
+| `MIKO_PBX_FROM_NUMBERS` | `201` | один из указанных номеров АТС, от имени которого звонит backend (через запятую; выбирается детерминированно по получателю) |
+| `MIKO_PBX_ORIGINATE_MODE`, `MIKO_PBX_ORIGINATE_CONTEXT`, `MIKO_PBX_DIAL_PREFIX`, `MIKO_PBX_ANSWER_CONTEXT`, `MIKO_PBX_ANSWER_EXTEN` | `external`, `callback-originate`, пусто, `internal`, `hangup` | схема `Originate`: `external` — прямой вызов `Local/<dial_prefix><номер>@<context>/n` с переходом в `[outgoing]` (см. раздел 16); `internal` — документированная схема MikoPBX `Local/<номер АТС>@internal-originate` → `all_peers` |
+| `MIKO_PBX_TIMEOUT_SECONDS`, `MIKO_PBX_RING_TIMEOUT_SECONDS` | `8.0`, `30` | таймаут ответа AMI/AJAM и время дозвона (передаётся как `Timeout` в мс) |
 | `OPENSCADA_ADAPTER_ENABLED` | `false` | включение read-only адаптера OpenSCADA |
 | `OPENSCADA_BASE_URL`, `OPENSCADA_USERNAME`, `OPENSCADA_PASSWORD` | пусто | параметры OpenSCADA |
 
@@ -277,9 +290,38 @@ python -X utf8 -m scripts.simulate --ticks 1 --no-skud
 
 Симулятор генерирует телеметрию, события СКУД и помечает их как `simulated`. Сценарий `KT-001:gas_pressure=warn_high` позволяет проверить жизненный цикл предупреждения/аварии; после проверки верните значения/пороги или пересоздайте демо-БД.
 
+### 3.4. Запуск всего проекта одним файлом на Windows (`start.bat`)
+
+В корне репозитория лежат `start.bat` и `stop.bat`. Скрипт запускает **весь проект** (PostgreSQL-проверку, миграции, администратора, демо-данные, API и фоновые задачи) и открывает браузер:
+
+```bat
+start.bat                  :: локальный запуск: Python 3.12+, PostgreSQL, миграции, seed, API на http://127.0.0.1:8000
+start.bat --demo           :: то же + DEMO_MODE=true и демо-данные (12 котельных, demo.dispatcher и др.)
+start.bat --no-open        :: не открывать браузер
+start.bat --migrate-only   :: только подготовить .env, применить миграции и создать администратора, без запуска сервера
+start.bat --docker         :: весь стек через Docker Compose (postgres, redis, api, worker, beat, simulator)
+start.bat --docker --demo  :: Docker Compose + демо-данные
+stop.bat                   :: остановить локальный uvicorn на порту 8000
+stop.bat --docker          :: остановить контейнеры Docker Compose
+```
+
+Что делает локальный `start.bat`:
+
+1. Находит Python 3.12+ (`py -3.12`, `python` или переменная `PYTHON_EXE`) и при необходимости ставит зависимости `pip install -e ".[dev]"`.
+2. Готовит `backend\.env` из `backend\.env.example`: генерирует `JWT_SECRET`, `CONNECTION_ENCRYPTION_KEY`, `ADMIN_PASSWORD`, выставляет `COOKIE_SECURE=false` для локального `http://127.0.0.1:8000`, `postgres`-пользователя в `DATABASE_URL` по умолчанию и `JOB_RUNNER=inprocess`. Для существующего `.env` уже заполненные секреты не перезаписываются.
+3. Проверяет PostgreSQL из `DATABASE_URL`. Если сервер не отвечает, пытается запустить службу Windows `postgresql-x64-16…19`; если БД из `DATABASE_URL` ещё нет — создаёт её через служебную БД `postgres` (`scripts/bootstrap_local.py ensure-db`). Для нестандартного порта/пользователя/пароля укажите свой `DATABASE_URL` в `backend\.env`.
+4. Применяет `alembic upgrade head` (включая `0002_specialists_call`), создаёт администратора (`scripts.seed_admin`) и при `DEMO_MODE=true` — демо-данные (`scripts.seed_demo`).
+5. Запускает `uvicorn app.main:app` на `127.0.0.1:8000` с `JOB_RUNNER=inprocess`: планировщик outbox/уведомлений/обзвона и симулятор (при `SIMULATOR_ENABLED=true`) работают внутри процесса API. Выводит адреса и логин/пароль администратора в консоль (пароль хранится в `backend\.env`, в Git не попадает) и открывает `/admin/login` (и `/dashboard` в демо-режиме).
+
+`start.bat --docker` проверяет `docker compose`, готовит `backend\.env`, поднимает `docker compose up -d --build`, ждёт `/health/live`, выполняет `alembic upgrade head`, `scripts.seed_admin` и (при `DEMO_MODE=true`) `scripts.seed_demo` в контейнере `api`.
+
+> В среде разработки `start.bat --migrate-only` и полный локальный запуск `start.bat --demo --no-open` проверены на Windows с PostgreSQL 19 (порт 55432, `DATABASE_URL` из `backend\.env`): API ответил на `/health/live`, `/openapi.json` содержит 106 операций, браузерный smoke — см. раздел 12. Ветка `--docker` проверена только статически: Docker Compose в среде разработки не установлен.
+
 ## 4. Миграции базы данных
 
-Начальная миграция — `backend/alembic/versions/0001_initial.py` (`revision = "0001_initial"`): аккаунты, сессии, доступ к котельным, аудит (append-only триггер), котельные и оборудование, телеметрия с партиционированием, аварии, камеры, СКУД, энергетика, outbox, уведомления, интеграционные ключи и идемпотентность.
+Миграции:
+- `backend/alembic/versions/0001_initial.py` (`revision = "0001_initial"`): аккаунты, сессии, доступ к котельным, аудит (append-only триггер), котельные и оборудование, телеметрия с партиционированием, аварии, камеры, СКУД, энергетика, outbox, уведомления, интеграционные ключи и идемпотентность.
+- `backend/alembic/versions/0002_specialists_and_call_rule.py` (`revision = "0002_specialists_call"`): поля `users.phone`, `users.alarm_call_enabled`, `notification_deliveries.last_message` и правило уведомлений `call` («Обзвон специалистов при аварии», канал `miko_pbx`, шаблон по умолчанию).
 
 ```bash
 # Docker Compose
@@ -450,6 +492,9 @@ curl -s -b user.cookies -c user.cookies -X POST \
 | `DISPATCHER` | да | да | да | да | только просмотр | нет |
 | `SUPERVISOR` | да | да | да | да | да | нет |
 | `ADMIN` | только админ-API | — | — | — | через админ-API | да |
+| `SPECIALIST` | нет | нет | нет | нет | нет | нет |
+
+`SPECIALIST` — специалист оповещения (слесарь, электрик, главный инженер и т.п.): заводится в списке пользователей (`POST /api/v1/admin/users`), может не входить в панель и не участвовать в мониторинге. Вход в realm `user`/`admin` для него невозможен (роль не входит ни в один realm), доступ к котельным не назначается (`PUT .../house-access` возвращает `422`), пароль необязателен. У специалиста есть телефон `phone` и флаг `alarm_call_enabled`; при аварии backend обзванивает только активных `SPECIALIST` с `alarm_call_enabled=true` и заполненным телефоном (раздел 16). Остальные роли при желании тоже могут иметь телефон и флаг, но в обзвоне не участвуют.
 
 Любое действие с котельной проверяет, что объект назначен пользователю в `user_house_access`; чужая котельная даёт `403`, неавторизованный запрос — `401`.
 
@@ -474,7 +519,27 @@ curl -s -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: applica
   http://localhost:8000/api/v1/admin/users/<USER_ID>/house-access
 ```
 
-Дополнительно: `GET/PATCH /api/v1/admin/users/{id}`, `POST /api/v1/admin/users/{id}/deactivate`, `POST /api/v1/admin/users/{id}/reset-password`, `GET /api/v1/admin/users/{id}/house-access`. Роли при создании: `ADMIN`, `SUPERVISOR`, `DISPATCHER`, `OBSERVER`.
+Дополнительно: `GET/PATCH /api/v1/admin/users/{id}`, `POST /api/v1/admin/users/{id}/deactivate`, `POST /api/v1/admin/users/{id}/reset-password`, `GET /api/v1/admin/users/{id}/house-access`. Роли при создании: `ADMIN`, `SUPERVISOR`, `DISPATCHER`, `OBSERVER`, `SPECIALIST`.
+
+Поля специалиста оповещения (`SPECIALIST`) в `POST/PATCH /api/v1/admin/users` и `UserOut`:
+
+- `phone` — телефон для обзвона (нормализуется: пробелы, дефисы и скобки убираются, ведущий `+` сохраняется; проверяется, что это цифры/`+`, 3–20 цифр);
+- `alarm_call_enabled` — участвовать в обзвоне при аварии (по умолчанию `false`; включать без `phone` нельзя — `422`);
+- `password` для `SPECIALIST` необязателен (без него вход невозможен в принципе, так как роль не входит ни в один realm; в БД хранится случайный неснижаемый хеш).
+
+```bash
+# Создать специалиста оповещения (не входит в панель, доступ к котельным не нужен)
+curl -s -X POST -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"login":"spec.ivanov","full_name":"Иванов Иван (слесарь)","role":"SPECIALIST","phone":"+7 900 111-22-33","alarm_call_enabled":true}' \
+  http://localhost:8000/api/v1/admin/users
+
+# Изменить телефон/флаг обзвона или отключить участие
+curl -s -X PATCH -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"phone":"+7 900 111-22-44","alarm_call_enabled":true}' \
+  http://localhost:8000/api/v1/admin/users/<USER_ID>
+```
+
+В админ-панели `/admin` таблица пользователей содержит столбцы «Телефон» и «Обзвон», а в модалке создания/редактирования появились роль «Специалист оповещения (SPECIALIST)», поле телефона и флажок «Обзвон при аварии»; блок доступных котельных для `SPECIALIST` скрыт. Полный телефон в аудит не пишется: общий санитайзер аудита маскирует длинные последовательности цифр (в аудите остаётся `+***` / `***NNNN`).
 
 ### 9.2. Полное создание котельной одним запросом `/full`
 
@@ -784,8 +849,10 @@ curl -i -X POST \
 Тесты находятся в `backend/tests`:
 
 - `unit/test_core.py` — базовые unit-проверки;
+- `unit/test_mikopbx.py` — обзвон MikoPBX: валидация `MIKO_PBX_*`, выбор номера АТС, параметры `Originate` (`external`/`internal`), классификация ответа AMI/AJAM (только явный `Originate successfully queued` — успех, с пометкой «ответ не подтверждён»), AJAM через mock HTTP, сырой AMI через локальный TCP-сервер, отключённое состояние;
 - `security/test_security.py` — безопасность (пароли, JWT, секреты, права);
 - `integration/test_auth.py`, `test_houses_admin.py`, `test_telemetry_alarms.py`, `test_skud.py`, `test_reports_energy.py`, `test_access_ws.py` — интеграционные тесты на PostgreSQL;
+- `integration/test_mikopbx_calls.py` — специалисты `SPECIALIST` (создание без пароля, без входа, без доступа к котельным), fan-out обзвона только на активных специалистов с флагом, статус `queued`, журнал доставки `/notification-deliveries` с ограничением по котельным, аудит `notification.call` без секретов/телефонов, сквозной фоновый проход `run_background_once` с AJAM mock и отключённым по умолчанию состоянием;
 - `integration/test_acceptance_live.py` — приёмочный тест через реальный процесс uvicorn (порт 18091): админ-вход, `/full`, пользователи и роли, симулятор, WebSocket, сохранность после перезапуска.
 
 Интеграционные тесты используют PostgreSQL, а не SQLite-замену. `TEST_DATABASE_URL` должен указывать на отдельную тестовую БД: `conftest.py` пересоздаёт схему `public` и накатывает Alembic. Не направляйте тесты на production-БД.
@@ -811,7 +878,7 @@ pytest
 pytest tests/integration/test_acceptance_live.py
 ```
 
-В среде разработки последний полный прогон на PostgreSQL дал **77 passed** (включая live-тест). Для проверки миграций отдельно: `alembic upgrade head` и `alembic current`.
+В среде разработки последний полный прогон на PostgreSQL 19 дал **93 passed** (включая live-тест и новые тесты MikoPBX/специалистов; до этой доработки было 77 passed). Для проверки миграций отдельно: `alembic upgrade head` и `alembic current` (миграции `0001_initial` → `0002_specialists_call` проверены на PostgreSQL 19).
 
 > В `docker-compose.yml` порт PostgreSQL не опубликован на хост. Для тестов с PostgreSQL из Compose опубликуйте порт `5432` в локальной конфигурации или запускайте тесты против отдельного локального PostgreSQL, как в примере выше.
 
@@ -851,14 +918,17 @@ docker compose start api worker beat simulator
 - **Камеры (MediaMTX / go2rtc)** — `CAMERA_ADAPTER=media_mtx` или `go2rtc`, `CAMERA_GATEWAY_URL` (базовый URL шлюза). Адаптер проверяет `/v3/paths/list` (MediaMTX) или `/api/streams` (go2rtc), выдаёт краткоживущие ссылки воспроизведения WebRTC (без возврата `rtsp://` и секретов). Реальные RTSP-потоки в браузерном демо не проверялись. Снимки: `SNAPSHOT_STORAGE=local` с `SNAPSHOT_LOCAL_DIR` или S3-совместимое хранилище (`S3_*`).
 - **E-mail** — `EMAIL_ADAPTER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_USE_TLS`. При пустом `SMTP_HOST` доставка не выполняется и получает явный статус ошибки; реальный SMTP не проверялся.
 - **MAX** — `MAX_ADAPTER=disabled` по умолчанию. При `api` с `MAX_API_BASE_URL` и `MAX_API_TOKEN` адаптер всё равно не содержит выдуманных конечных точек и возвращает ошибку до появления официальной документации API; реальная отправка не проверялась.
+- **Обзвон MikoPBX** — `MIKO_PBX_ENABLED=false` по умолчанию. При включении: `MIKO_PBX_TRANSPORT=ajam|ami`, `MIKO_PBX_HOST`, `MIKO_PBX_USERNAME`, `MIKO_PBX_PASSWORD` (пользователь AMI MikoPBX с правом `originate`), `MIKO_PBX_FROM_NUMBERS` (один из указанных номеров АТС выбирается по получателю), `MIKO_PBX_ORIGINATE_MODE=external|internal`. Подробная настройка АТС, ограничения и что именно проверено — в разделе 16.
 - **Симуляторы** — `SIMULATOR_ENABLED=true`, `SIMULATOR_INTERVAL_SECONDS`, `scripts.simulate`, `SKUD_ADAPTER=simulator` (по умолчанию). Симулированные данные и команды помечаются `simulated=true`/`X-Simulated: true`.
 
 ### 14.2. Проверено и не проверено
 
 **Проверено в ходе разработки:**
 
-- PostgreSQL: миграция `0001_initial`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (77 passed) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
+- PostgreSQL 19: миграции `0001_initial` → `0002_specialists_call`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (**93 passed**) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
 - REST API и входы admin/user, раздельные cookie, роли и ограничения доступа к объектам, идемпотентность телеметрии/СКУД/команд дверей, аудит без секретов.
+- Обзвон MikoPBX: адаптер AJAM/AMI проверен unit-тестами с mock HTTP и локальным TCP-сервером (реальная АТС не использовалась), фоновый проход `run_background_once` с мок-AJAM, запись `queued` («вызов инициирован, ответ не подтверждён»), отключённое по умолчанию состояние (`MIKO_PBX_ENABLED=false`) даёт честную ошибку/ожидание, а не успех; специалисты `SPECIALIST` и журнал доставки проверены интеграционными тестами и CDP smoke (админка: столбцы «Телефон»/«Обзвон», роль `SPECIALIST` в модалке; `/dashboard`: 5 правил, чекбокс «Обзвон (MikoPBX)», журнал доставки с сервера).
+- `start.bat --migrate-only` и локальный запуск `start.bat --demo --no-open` на Windows (PostgreSQL 19, порт 55432): API `/health/live` 200, `/openapi.json` — 106 операций; автономный `file://` по-прежнему показывает 12 карточек и 4 правила с новым чекбоксом обзвона.
 - Серверный режим `index.html` в headless Chrome (CDP): загрузка `/dashboard`, вход `demo.dispatcher`/`demo.observer`, карточки/разделы/вкладки, СКУД-модалка, заметки, аварии и квитирование, снимок, автозакрытие двери, скрытие демо-элементов, отсутствие токенов в `localStorage`/`sessionStorage`; автономный `file://` режим — 12 карточек без ошибок консоли.
 - Интеграционный API с реальными HTTP-запросами (в автотестах), JWT/refresh-ротация, WS-тикеты и закрытие `4401`.
 
@@ -868,6 +938,8 @@ docker compose start api worker beat simulator
 - Реальный PERCo (контроллер, API, команды дверей), реальный OpenSCADA (источник телеметрии), реальный MAX, реальный SMTP-сервер.
 - Реальный видеошлюз MediaMTX/go2rtc, RTSP-камеры и S3-хранилище снимков; воспроизведение WebRTC в браузере.
 - HTTPS-прокси, `COOKIE_SECURE=true` на реальном домене, production-нагрузка и реальные интеграционные ключи заказчика.
+- Реальная АТС MikoPBX (AJAM/AMI, `Originate` на внешний номер, дозвон и ответ абонента, CDR, сценарий с `internal-originate`): проверялись только протокол на mock-транспорте и логика backend; реальный звонок не выполнялся.
+- Ветка `start.bat --docker` в реальном Docker Compose (в среде разработки Docker Compose не установлен).
 
 ## 15. Подключение текущего фронтенда
 
@@ -896,7 +968,8 @@ docker compose start api worker beat simulator
 - `GET /api/v1/houses/{id}` для выбранных/всех доступных объектов — котлы, параметры, камеры, точки доступа, СКУД, ГТУ, энергопотребление;
 - `GET /api/v1/events?limit=300`, `GET /api/v1/alarms?page_size=300`, `GET /api/v1/activity?limit=300`, `GET /api/v1/shift-notes?limit=200`;
 - `GET /api/v1/skud/access-points`, `GET /api/v1/skud/events?limit=200`, `GET /api/v1/skud/presence`, `GET /api/v1/skud/summary`, `GET /api/v1/skud/commands?limit=100`;
-- `GET /api/v1/notification-rules`.
+- `GET /api/v1/notification-rules`;
+- `GET /api/v1/notification-deliveries?limit=100` — журнал доставки уведомлений (E-mail, MAX, обзвон MikoPBX) с флагом `call_status` (`enabled`, `configured`, `transport` без секретов и адреса АТС).
 
 При переподключении WS и событиях `subscribe`/`refresh` сервер присылает `snapshot` для сверки состава объектов и активных аварий; при изменении состава котельных фронтенд перезагружает снимок.
 
@@ -924,7 +997,7 @@ curl -s -X POST -H "Authorization: Bearer $USER_TOKEN" \
 | Добавить заметку смены | `POST /api/v1/shift-notes` с `{"house_id":"...","text":"..."}` |
 | Открыть дверь | `POST /api/v1/skud/access-points/{id}/remote-open` с `Idempotency-Key`, `confirm`, `reason`, `password`, `open_seconds` |
 | Закрыть дверь досрочно | `POST /api/v1/skud/access-points/{id}/remote-close` с тем же форматом |
-| Сохранить правила уведомлений | `PATCH /api/v1/notification-rules/{rule_id}` (только `SUPERVISOR`; для `DISPATCHER`/`OBSERVER` кнопка сохранения заблокирована) |
+| Сохранить правила уведомлений (включая канал `miko_pbx` — «Обзвон (MikoPBX)») | `PATCH /api/v1/notification-rules/{rule_id}` (только `SUPERVISOR`; для `DISPATCHER`/`OBSERVER` кнопка сохранения заблокирована) |
 | Выйти | `POST /api/v1/auth/user/logout` |
 
 ### 15.6. Карта «ответ API → карточки и таблицы»
@@ -935,7 +1008,8 @@ curl -s -X POST -H "Authorization: Bearer $USER_TOKEN" \
 | `GET /events` + `GET /alarms` | Верхний баннер аварий/предупреждений, тосты, счётчики непринятых, вкладка «Журнал» (`#/log`): жизненный цикл «поднято → принято → восстановлено», кнопки квитирования, снимок при аварии |
 | `GET /activity` + `GET /shift-notes` | Журнал действий диспетчера и заметки смены в `#/log`; заметки дедуплицируются при слиянии с WS-событиями |
 | `GET /skud/access-points`, `/skud/events`, `/skud/presence`, `/skud/summary`, `/skud/commands` | Раздел `#/skud`, вкладка «СКУД» карточки объекта: счётчики проходов/внутри/замков, лента проходов, кто внутри, журнал команд, модалка удалённого открытия/досрочного закрытия |
-| `GET /notification-rules` | Раздел `#/notify`: 4 правила (аварии, предупреждения, СКУД, энергоэффективность), каналы, получатели, шаблоны; тестовая кнопка в серверном режиме показывает информационный тост |
+| `GET /notification-rules` | Раздел `#/notify`: 5 правил (аварии, обзвон специалистов при аварии, предупреждения, СКУД, энергоэффективность), каналы (E-mail, MAX, «Обзвон (MikoPBX)»), получатели, шаблоны; тестовая кнопка в серверном режиме показывает информационный тост |
+| `GET /notification-deliveries` | Журнал доставки внизу раздела `#/notify` в серверном режиме: реальные записи доставок из PostgreSQL (E-mail/MAX/обзвон MikoPBX), статусы (`отправлено`, `вызов инициирован (ответ не подтверждён)`, `в очереди`, `повтор…`, `ошибка`), попытки и сообщение адаптера; в мета-строке — статус обзвона MikoPBX (`включён`/`отключён`) |
 | WS-события (`telemetry.updated`, `alarm.*`, `skud.*`, `presence.changed`, `activity.created`, `camera.status_changed`, `house.status_changed`) | Живое обновление значений параметров, статусов и бейджей, баннеров/аварий, замков и ленты СКУД, присутствия, камер и журналов без перезагрузки страницы |
 | `GET /auth/user/me`, `POST /auth/user/refresh`, `POST /auth/user/ws-ticket` | Бейдж пользователя и роли, статус «СЕРВЕР · ОНЛАЙН», WS-подключение, проверка сессии при загрузке и переподключении |
 
@@ -946,4 +1020,80 @@ curl -s -X POST -H "Authorization: Bearer $USER_TOKEN" \
 - CSV-экспорт и сменный отчёт формируются в браузере; серверные `GET /api/v1/reports/shift`, `/reports/shift/export`, `/energy/export`, `/events/export`, `/skud/export`, `/houses/{id}/telemetry/export` существуют в API. `GET /api/v1/reports/shift/pdf` возвращает информационный ответ (PDF — печатью браузера).
 - Вкладка камер получает список и состояния камер из `/houses/{id}`; видеопотоки в демо-стенде имитируются в браузере. Серверный API воспроизведения (`/api/v1/cameras`, `POST /api/v1/cameras/{id}/playback-token`) и интеграционный приём состояний камер реализованы, но реальный видеошлюз не проверялся.
 - ГТУ: сервер отдаёт состояние, в серверном UI управление заблокировано (в API нет команды управления ГТУ).
-- Уведомления email/MAX зависят от внешних адаптеров (раздел 14); тестовая кнопка в серверном UI не отправляет реальное сообщение.
+- Уведомления email/MAX и обзвон MikoPBX зависят от внешних адаптеров (разделы 14 и 16); тестовая кнопка в серверном UI не отправляет реальное сообщение и не инициирует звонок. В автономном демо (`file://`) канал «Обзвон (MikoPBX)» — локальная имитация (запись в журнал браузера), реальные звонки выполняет только backend.
+
+## 16. Обзвон специалистов при аварии через MikoPBX
+
+### 16.1. Что подтверждено документацией MikoPBX
+
+Изучены официальная документация MikoPBX (<https://www.mikopbx.ru/>, <https://docs.mikopbx.com/>) и исходный код `mikopbx/Core` (Asterisk-конфиги `ManagerConf`, `HttpConf`, `ExtensionsConf`, `InternalContexts`, `OutgoingContext`, `Util::amiOriginate`, `AsteriskManager::Originate`):
+
+- **REST API v3** (`/pbxcore/api/v3/...`, Bearer API-ключ или JWT; раздел «Система → API ключи») предназначен для управления АТС: сотрудники, добавочные, очереди, CDR, статус. **Эндпоинта исходящего вызова (`originate`/`call`) в нём нет** — для звонка он не используется.
+- **AMI** (Asterisk Manager Interface, TCP-порт 5038, всегда включён в `manager.conf`) и **AJAM** (тот же AMI поверх HTTP/HTTPS: порт 8088/8089, префикс `/asterisk/`, `rawman`; `AJAMEnabled=1` по умолчанию) — документированный способ выполнить `Action: Originate`.
+- Внешний доступ к AMI/AJAM требует пользователя AMI: «Система → Доступ к AMI» (`AsteriskManagerUsers`) с логином/паролем, правом `write=originate` (класс `Originate`: только запись) и сетевым фильтром, разрешающим IP backend. Встроенный пользователь `phpagi/phpagi` ограничен `127.0.0.1`.
+- Документированный пример `Originate` в MikoPBX: `Channel: Local/<внутренний номер>@internal-originate`, `Context: all_peers`, `Exten: <номер назначения>`, `Priority: 1`, `CallerID`, `Variable: pt1c_cid=<...>`, `Async: true`.
+- **Важное ограничение:** в этой документированной схеме `Local/<номер>@internal-originate` сначала вызывается внутренний номер (или очередь), и только потом набирается `Exten`. Прямой вызов внешнего/мобильного номера без внутреннего участника в документации MikoPBX не описан. В официальном FAQ MikoPBX «Callback: перезваниваем клиенту и заводим в IVR» показан другой рабочий шаблон: собственный контекст `[callback-originate]` с `Goto(outgoing,${EXTEN},1)` и `Originate` с `Channel: Local/<внешний номер>@callback-originate/n`, `Context: internal`, `Exten: hangup`, `Async: true` — этот шаблон и выбран режимом по умолчанию (`external`).
+- Модуль `ModuleAutoDialer` (отдельный модуль MikoPBX со своим REST API `/pbxcore/api/module-dialer/v1` и cookie-сессией `/admin-cabinet/session/start`) в стандартную поставку не входит и в backend не используется.
+
+### 16.2. Как это реализовано в backend
+
+- **Специалисты — в списке пользователей.** Роль `SPECIALIST` (разделы 8.3 и 9.1): создаётся в `/admin` или `POST /api/v1/admin/users`; в мониторинге и панели не участвует, вход невозможен, доступ к котельным не назначается, пароль необязателен. Поля: `phone` (нормализуется) и `alarm_call_enabled` (флаг участия в обзвоне). Изменения пишутся в аудит `user.create`/`user.update` без полного телефона.
+- **Правило уведомлений `call`** («Обзвон специалистов при аварии», `event_type=alarm`, канал `miko_pbx`, `throttle_seconds=120`) создаётся миграцией `0002_specialists_call` и `ensure_default_rules`. Канал `miko_pbx` разрешён в `PATCH /api/v1/notification-rules/{id}` наряду с `email`/`max`; в UI `/dashboard` у каждого правила есть чекбокс «Обзвон (MikoPBX)».
+- **Fan-out при аварии.** Когда `_apply_transition` в `services/telemetry.py` фиксирует переход в `alarm`, в outbox пишется `notification.requested` (`event_type=alarm`). Outbox-publisher вызывает `process_notification_request`: для правила с каналом `miko_pbx` и `event_type=alarm` получателями становятся телефоны всех **активных** пользователей `SPECIALIST` с `alarm_call_enabled=true` и заполненным `phone` (плюс явные номера из поля `recipients`, если заданы). Пользователи мониторинга в обзвон не попадают, даже если у них заполнен телефон. На каждого специалиста создаётся запись `NotificationDelivery` (`channel='miko_pbx'`, `status='pending'`).
+- **Адаптер `integrations/notifications/mikopbx.py`** (`MikoPbxCallChannel`, канал `miko_pbx`):
+  - проверяет конфигурацию `MIKO_PBX_*` (при `MIKO_PBX_ENABLED=false` возвращает ошибку «Обзвон MikoPBX отключён…», а не успех);
+  - выбирает один из номеров `MIKO_PBX_FROM_NUMBERS` детерминированно по номеру получателя (разные специалисты могут обзваниваться с разных номеров АТС, состав номеров ограничен настройкой);
+  - строит `Originate`:
+    - `external` (по умолчанию): `Channel=Local/<MIKO_PBX_DIAL_PREFIX><номер>@<MIKO_PBX_ORIGINATE_CONTEXT>/n`, `Context=<MIKO_PBX_ANSWER_CONTEXT>` (по умолчанию `internal`), `Exten=<MIKO_PBX_ANSWER_EXTEN>` (`hangup`), `CallerID=<номер АТС>`, `Timeout`, `Async=true`, `Priority=1` — как в официальном callback-примере MikoPBX; ведущий `+` в номере убирается, номер передаётся цифрами;
+    - `internal`: документированная схема `Channel=Local/<номер АТС>@internal-originate`, `Context=all_peers`, `Exten=<номер специалиста>`, `Variable=pt1c_cid=<номер>` (для АТС, где настроен такой сценарий);
+  - выполняет `Originate` по AJAM (`GET /asterisk/rawman?action=login&username=…&secret=…` с cookie, затем `action=originate`) или по AMI (TCP: `Action: Login`, `Action: Originate`), таймауты `MIKO_PBX_TIMEOUT_SECONDS`, дозвон `MIKO_PBX_RING_TIMEOUT_SECONDS` → `Timeout` в миллисекундах;
+  - **никогда не выдаёт инициированный вызов за подтверждённый дозвон/ответ:** успехом считается только явный ответ `Response: Success` с сообщением `Originate successfully queued`; такой доставке ставится статус `queued` («вызов инициирован (ответ не подтверждён)»), а не `sent`. Ошибки входа, `Response: Error`, сетевые ошибки, таймауты и неожиданные ответы дают `ok=False` и честное сообщение;
+  - секреты (пароль AMI) и логин не попадают в сообщения, логи, аудит и API; длинные последовательности цифр (телефоны) в сообщениях и аудите маскируются (`***1234`).
+- **Доставка и повторы.** `attempt_delivery` сохраняет `last_message` (ответ адаптера) и при неуспехе использует общую экспоненциальную задержку (`NOTIFY_MAX_ATTEMPTS=4`, `NOTIFY_RETRY_BASE_SECONDS=30`); успешный `queued` не ретраится (повторный звонок тому же специалисту по тому же правилу ограничен `throttle_seconds=120`). `attempt_immediately` не трогает `miko_pbx`, пока `MIKO_PBX_ENABLED=false`; `process_due_deliveries` выбирает строки с `FOR UPDATE SKIP LOCKED` (PostgreSQL), чтобы фоновые проходы не дублировали звонки.
+- **Аудит.** На каждую попытку звонка пишется `notification.call` (`entity_type=notification_delivery`): канал, замаскированный получатель, `rule_id`, статус, номер попытки, сообщение адаптера (без тела аварии и секретов). Смотреть: `GET /api/v1/admin/audit-log?action=notification.call`.
+- **Наблюдение в UI/API.** `GET /api/v1/notification-deliveries?limit=100` (доступен ролям панели, фильтруется по доступным котельным) возвращает последние доставки и `call_status` (`enabled`, `configured`, `transport`). В серверном `/dashboard` раздел `#/notify` показывает журнал доставки с сервера и статус обзвона в подзаголовке; в автономном демо канал «Обзвон (MikoPBX)» — локальная имитация.
+
+### 16.3. Настройка MikoPBX и backend
+
+1. В MikoPBX создайте пользователя AMI: **«Система» → «Доступ к AMI»**. Укажите имя и пароль, включите право `Originate` (запись; в `manager.conf` это `write=originate`), сетевой фильтр должен разрешать IP, с которого работает backend (раздел «Сеть и Firewall» → «Сетевой экран»). Не используйте встроенного `phpagi` для удалённых подключений.
+2. Убедитесь, что в MikoPBX настроен исходящий маршрут (`[outgoing]`, провайдер/транк) для номеров специалистов и что номер(а) из `MIKO_PBX_FROM_NUMBERS` — это номера АТС, от имени которых разрешено звонить (внутренние номера/номер очереди; для внешнего CallerID учитывайте правила провайдера).
+3. Для режима `external` добавьте в **«Система» → «Кастомизация системных файлов» → `extensions.conf`** контекст из официального FAQ MikoPBX (или свой, который передаёт вызов в `[outgoing]`):
+
+```ini
+[callback-originate]
+exten => _[+0-9].,1,Wait(1)
+ same => n,Goto(outgoing,${EXTEN},1)
+```
+
+   `Wait(1)` короче, чем 4 с в примере FAQ: он нужен, чтобы Local-канал успел инициализироваться; при необходимости увеличьте. Если в вашем MikoPBX уже есть подходящий контекст (например, из другого модуля), укажите его в `MIKO_PBX_ORIGINATE_CONTEXT`, а если требуется префикс выхода на город (например, `9`), задайте `MIKO_PBX_DIAL_PREFIX=9`.
+4. В `backend/.env` задайте:
+
+```dotenv
+MIKO_PBX_ENABLED=true
+MIKO_PBX_TRANSPORT=ajam            # или ami (TCP 5038)
+MIKO_PBX_SCHEME=http               # для AJAM; https + MIKO_PBX_VERIFY_TLS=true в production
+MIKO_PBX_HOST=192.168.10.20
+MIKO_PBX_PORT=0                    # 0 -> 8088/8089 (AJAM) или 5038 (AMI)
+MIKO_PBX_USERNAME=alarm-bot
+MIKO_PBX_PASSWORD=ЗаменитеНаДлинныйПароль
+MIKO_PBX_FROM_NUMBERS=201,202      # один из указанных номеров АТС; выбирается по получателю
+MIKO_PBX_ORIGINATE_MODE=external   # или internal — документированная схема internal-originate -> all_peers
+MIKO_PBX_ORIGINATE_CONTEXT=callback-originate
+MIKO_PBX_DIAL_PREFIX=
+MIKO_PBX_ANSWER_CONTEXT=internal
+MIKO_PBX_ANSWER_EXTEN=hangup
+MIKO_PBX_TIMEOUT_SECONDS=8.0
+MIKO_PBX_RING_TIMEOUT_SECONDS=30
+```
+
+5. Перезапустите backend (`start.bat` / `start.bat --docker` / `uvicorn`/`celery`). В `/admin` заведите специалистов с ролью `SPECIALIST`, телефоном и флагом «Обзвон при аварии». В `/dashboard` (`#/notify`) проверьте, что правило «Обзвон специалистов при аварии» включено и содержит канал «Обзвон (MikoPBX)».
+6. Проверка: создайте аварию (например, через `scripts.simulate --house KT-001 --scenario KT-001:gas_pressure=alarm_high` или интеграционный пакет телеметрии с аварийным значением). Через `MIKO_PBX_RING_TIMEOUT_SECONDS + 1` в `GET /api/v1/notification-deliveries?channel=miko_pbx` появятся записи: `status=queued` и `last_message` с пометкой «ответ абонента не подтверждён» — это значит, что АТС приняла `Originate`; фактический дозвон/ответ проверяйте по CDR/журналу MikoPBX, backend его не подтверждает. Если АТС вернула ошибку/недоступна, запись перейдёт в `retrying`/`failed` с текстом причины.
+
+### 16.4. Ограничения и что не проверено
+
+- Реальная АТС MikoPBX в среде разработки отсутствовала: проверены только AJAM/AMI-протокол на mock-транспорте (HTTP mock и локальный TCP-сервер в unit-тестах), классификация ответов, фоновый проход с мок-AJAM, хранение статусов и UI/API. **Реальный звонок на телефон специалиста через MikoPBX не выполнялся.**
+- Прямой набор внешнего/мобильного номера зависит от исходящих маршрутов MikoPBX и выбранного шаблона `Originate`: в режиме `external` нужен кастомный контекст `[callback-originate]` (шаг 3), в режиме `internal` документированная схема сначала звонит на номер АТС из `MIKO_PBX_FROM_NUMBERS`, а затем набирает номер специалиста; поведение конкретной АТС нужно проверить на тестовом номере.
+- Голосовое сообщение с текстом аварии в звонке не проигрывается: backend только инициирует вызов (специалист видит входящий с номера АТС и перезванивает/реагирует). Для голосового оповещения потребуется настроить IVR/аудио на стороне АТС (в документации MikoPBX готового сценария «Originate → проиграть текст» нет).
+- Подтверждение ответа абонента (CDR/AMI-события `OriginateResponse`/`Hangup`) не реализовано: статус `queued` означает только принятие команды АТС.
+- `ModuleAutoDialer` и REST API v3 для обзвона не используются (REST v3 не содержит вызова; модуль не входит в стандартную поставку).
+- В Docker Compose переменные `MIKO_PBX_*` передаются в контейнеры `api`/`worker` через `env_file: backend/.env`; при `MIKO_PBX_TRANSPORT=ami` контейнеру нужен сетевой доступ к порту 5038 АТС.

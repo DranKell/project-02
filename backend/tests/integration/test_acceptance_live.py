@@ -38,6 +38,7 @@ def _env(extra: dict | None = None) -> dict:
         "LOGIN_RATE_LIMIT": "1000", "REFRESH_RATE_LIMIT": "1000",
         # Product defaults for a fresh process; the conftest suite overrides some of them in-process.
         "SKUD_REAL_COMMANDS_ENABLED": "false", "OPENSCADA_ADAPTER_ENABLED": "false", "SMTP_HOST": "", "MAX_ADAPTER": "disabled", "CAMERA_GATEWAY_URL": "",
+        "MIKO_PBX_ENABLED": "false", "MIKO_PBX_HOST": "", "MIKO_PBX_USERNAME": "", "MIKO_PBX_PASSWORD": "",
     })
     # The test module itself runs with the test event loop; the server must use its own environment only.
     for k in ("PYTEST_CURRENT_TEST", "PYTEST_VERSION"):
@@ -156,7 +157,8 @@ async def test_acceptance_flow_live(live):
         rseed0 = subprocess.run([sys.executable, "-m", "scripts.seed_demo"], cwd=str(ROOT), env=_env({"DEMO_MODE": "true", "DEMO_USER_PASSWORD": "DemoLive-Pass-1"}), capture_output=True, text=True)
         assert rseed0.returncode == 0, rseed0.stdout + rseed0.stderr
         rules = (await c.get("/api/v1/notification-rules", headers=tokens["live.disp"])).json()
-        assert len(rules) == 4
+        assert len(rules) == 5
+        assert any(x["code"] == "call" for x in rules)
         assert (await c.patch(f"/api/v1/notification-rules/{rules[0]['id']}", headers=tokens["live.disp"], json={"enabled": False})).status_code == 403
         assert (await c.patch(f"/api/v1/notification-rules/{rules[0]['id']}", headers=tokens["live.sup"], json={"recipients": "sup@example.local"})).status_code == 200
         # 11. The simulator starts (SIMULATOR_ENABLED=true in the live process) and current data updates

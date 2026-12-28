@@ -6646,7 +6646,8 @@ function notifyTestSend() {
   const chans = [];
   if (rule && rule.email) chans.push('E-mail');
   if (rule && rule.max) chans.push('MAX');
-  if (!chans.length) { showToast('info', 'НЕТ КАНАЛОВ', 'Правила уведомлений', 'Включите хотя бы один канал (E-mail или MAX) в правиле.', { channels: false }); return; }
+  if (rule && rule.call) chans.push('Обзвон (MikoPBX)');
+  if (!chans.length) { showToast('info', 'НЕТ КАНАЛОВ', 'Правила уведомлений', 'Включите хотя бы один канал (E-mail, MAX или обзвон) в правиле.', { channels: false }); return; }
   const msg = `ТЕСТ · Диспетчерская котельных: проверка канала связи (${fmtTime(new Date(now))})`;
   for (const ch of chans) pushNotifyDelivery(rule, ch, null, 'Демо-стенд', msg, now, { ruleTitle: 'Тестовое уведомление', message: msg });
   addAction('notify', null, `Тестовое уведомление: ${chans.join(', ')} — отправлено (демо)`, { at: now });
@@ -6666,6 +6667,7 @@ function initNotify() {
           if (typeof s.enabled === 'boolean') r.enabled = s.enabled;
           if (typeof s.email === 'boolean') r.email = s.email;
           if (typeof s.max === 'boolean') r.max = s.max;
+          if (typeof s.call === 'boolean') r.call = s.call;
           if (typeof s.recipients === 'string') r.recipients = s.recipients.slice(0, 200);
           if (typeof s.template === 'string') r.template = s.template.slice(0, 300);
         }
@@ -7275,6 +7277,7 @@ function buildNotifyRules() {
       `<div class="nr-row"><label>Каналы</label><div class="nr-channels">` +
         `<label class="ch-check"><input type="checkbox" data-f="email" ${d.email ? 'checked' : ''} ${dis}> E-mail</label>` +
         `<label class="ch-check"><input type="checkbox" data-f="max" ${d.max ? 'checked' : ''} ${dis}> MAX</label>` +
+        `<label class="ch-check" title="Автоматический обзвон специалистов через АТС MikoPBX (AMI/AJAM Originate)"><input type="checkbox" data-f="call" ${d.call ? 'checked' : ''} ${dis}> Обзвон (MikoPBX)</label>` +
       `</div></div>` +
       `<div class="nr-row"><label>Получатели</label><input class="nr-input" type="text" data-f="recipients" maxlength="200" value="${esc(d.recipients)}" ${dis} aria-label="Получатели правила"></div>` +
       `<div class="nr-row"><label>Шаблон</label><textarea class="nr-textarea" data-f="template" maxlength="300" ${dis} aria-label="Шаблон сообщения">${esc(d.template)}</textarea></div>` +
@@ -7303,14 +7306,14 @@ function saveNotifyRules() {
     for (const r of NOTIFY.rules) {
       const d = NOTIFY_DRAFT.find(x => x.id === r.id);
       if (!d) continue;
-      r.enabled = !!d.enabled; r.email = !!d.email; r.max = !!d.max;
+      r.enabled = !!d.enabled; r.email = !!d.email; r.max = !!d.max; r.call = !!d.call;
       r.recipients = String(d.recipients || '').slice(0, 200);
       r.template = String(d.template || '').slice(0, 300);
     }
   }
   try {
     localStorage.setItem('kotelNotifyRules', JSON.stringify(NOTIFY.rules.map(r => ({
-      id: r.id, enabled: r.enabled, email: r.email, max: r.max, recipients: r.recipients, template: r.template
+      id: r.id, enabled: r.enabled, email: r.email, max: r.max, call: r.call, recipients: r.recipients, template: r.template
     }))));
   } catch (err) { /* localStorage недоступен — настройки живут до перезагрузки */ }
   addAction('notify', null, `Правила уведомлений сохранены: включено ${NOTIFY.rules.filter(r => r.enabled).length} из ${NOTIFY.rules.length}`);
@@ -7333,18 +7336,20 @@ function renderNotifyLive(force) {
   const enabled = NOTIFY.rules.filter(r => r.enabled).length;
   const emailRules = NOTIFY.rules.filter(r => r.enabled && r.email).length;
   const maxRules = NOTIFY.rules.filter(r => r.enabled && r.max).length;
+  const callRules = NOTIFY.rules.filter(r => r.enabled && r.call).length;
   const okN = NOTIFY.log.filter(e => e.status === 'ok').length;
   const retryN = NOTIFY.log.filter(e => e.status === 'retry').length;
   const errN = NOTIFY.log.filter(e => e.status === 'err').length;
+  const callN = NOTIFY.log.filter(e => e.channel === 'miko_pbx').length;
   const last = NOTIFY.log[0];
-  const sumSig = [enabled, emailRules, maxRules, okN, retryN, errN, last ? last.id + ':' + last.status : ''].join('|');
+  const sumSig = [enabled, emailRules, maxRules, callRules, okN, retryN, errN, callN, last ? last.id + ':' + last.status : ''].join('|');
   if (force || sumSig !== notifySummarySig) {
     notifySummarySig = sumSig;
     const sum = $('#notify-summary');
     if (sum) sum.innerHTML =
       `<div class="stat ss-card"><div><div class="stat-label">Активные правила</div><div class="stat-num">${enabled} <small>/ ${NOTIFY.rules.length}</small></div><div class="stat-sub">отключено: ${NOTIFY.rules.length - enabled}</div></div></div>` +
-      `<div class="stat ss-card"><div><div class="stat-label">Каналы доставки</div><div class="stat-num">E-mail · MAX</div><div class="stat-sub">правил с E-mail: ${emailRules} · с MAX: ${maxRules}</div></div></div>` +
-      `<div class="stat ss-card"><div><div class="stat-label">Доставлено сообщений</div><div class="stat-num">${okN} <small>из ${NOTIFY.log.length}</small></div><div class="stat-sub">повтор: ${retryN} · ошибок: ${errN}</div></div></div>` +
+      `<div class="stat ss-card"><div><div class="stat-label">Каналы доставки</div><div class="stat-num">E-mail · MAX · Обзвон</div><div class="stat-sub">E-mail: ${emailRules} · MAX: ${maxRules} · обзвон: ${callRules}</div></div></div>` +
+      `<div class="stat ss-card"><div><div class="stat-label">Доставлено сообщений</div><div class="stat-num">${okN} <small>из ${NOTIFY.log.length}</small></div><div class="stat-sub">повтор: ${retryN} · ошибок: ${errN} · звонков: ${callN}</div></div></div>` +
       `<div class="stat ss-card"><div><div class="stat-label">Последняя отправка</div><div class="stat-num" style="font-size:20px">${last ? fmtTime(new Date(last.t)) : '—'}</div><div class="stat-sub">${last ? esc(last.ruleTitle + ' · ' + last.channel) : 'уведомлений ещё не было'}</div></div></div>`;
   }
   // статистика в карточках правил
@@ -7360,7 +7365,7 @@ function renderNotifyLive(force) {
     const el = $('[data-stat]', card);
     if (!rule || !el) return;
     const st = stats[rule.id] || { n: 0, last: 0 };
-    const channels = [rule.email ? 'E-mail' : '', rule.max ? 'MAX' : ''].filter(Boolean).join(' + ') || 'каналы не выбраны';
+    const channels = [rule.email ? 'E-mail' : '', rule.max ? 'MAX' : '', rule.call ? 'Обзвон (MikoPBX)' : ''].filter(Boolean).join(' + ') || 'каналы не выбраны';
     el.textContent = `${rule.enabled ? 'включено' : 'выключено'} · ${channels} · доставок: ${st.n}${st.last ? ' · последняя ' + fmtTime(new Date(st.last)) : ''}`;
   });
   const logTbl = $('#notify-log');
@@ -7376,8 +7381,14 @@ function renderNotifyLive(force) {
         body = NOTIFY.log.slice(0, 80).map(e => {
           const statusChip = e.status === 'ok'
             ? `<span class="status-chip ok">доставлено</span>`
+            : e.status === 'sent' ? `<span class="status-chip ok">отправлено</span>`
+            : e.status === 'queued' ? `<span class="status-chip retry">вызов инициирован (ответ не подтверждён)</span>`
+            : e.status === 'pending' ? `<span class="status-chip retry">в очереди</span>`
             : e.status === 'retry' ? `<span class="status-chip retry">повтор…</span>`
+            : e.status === 'retrying' ? `<span class="status-chip retry">повтор…</span>`
+            : e.status === 'failed' ? `<span class="status-chip err">ошибка</span>`
             : `<span class="status-chip err">ошибка</span>`;
+          const stText = e.statusLabel || '';
           const h = e.houseId ? houseById(e.houseId) : null;
           return `<tr>` +
             `<td class="mono" title="${fmtDateTime(e.t)}">${fmtTime(new Date(e.t))}</td>` +
@@ -7385,8 +7396,8 @@ function renderNotifyLive(force) {
             `<td><span class="ch">${esc(e.channel)}</span></td>` +
             `<td>${esc(e.recipients)}</td>` +
             `<td class="nl-msg">${esc(e.message)}</td>` +
-            `<td>${statusChip}</td>` +
-            `<td class="mono" title="${esc(e.note || '')}">${e.attempts}${e.status === 'retry' ? ' · ждёт' : ''}</td>` +
+            `<td>${stText ? `<span class="status-chip ${e.status === 'ok' ? 'ok' : (e.status === 'err' ? 'err' : 'retry')}">${esc(stText)}</span>` : statusChip}</td>` +
+            `<td class="mono" title="${esc(e.note || '')}">${e.attempts}${(e.status === 'retry' || e.status === 'retrying') ? ' · ждёт' : ''}</td>` +
           `</tr>`;
         }).join('');
       }
@@ -7394,7 +7405,7 @@ function renderNotifyLive(force) {
     }
   }
   const meta = $('#notify-log-meta');
-  if (meta) meta.textContent = `записей: ${NOTIFY.log.length} · демо · повторы при ошибке (MAX)`;
+  if (meta) meta.textContent = APP.notifyMeta || `записей: ${NOTIFY.log.length} · демо · повторы при ошибке (MAX)`;
   notifyDirtyUi = false;
 }
 function exportNotifyCsv() {
@@ -9852,17 +9863,51 @@ function srvMapRule(r) {
   const def = NOTIFY_RULES_DEF.find(x => x.id === id) || {};
   const ch = Array.isArray(r.channels) ? r.channels : [];
   return {
-    id, srvId: r.id, code: r.code, title: r.name || def.title || r.code, desc: def.desc || '',
-    enabled: !!r.enabled, email: ch.includes('email'), max: ch.includes('max'),
+    id, srvId: r.id, code: r.code, title: r.name || def.title || r.code,
+    desc: r.code === 'call' ? 'Автоматический обзвон специалистов при аварии через АТС MikoPBX (AMI/AJAM Originate) · специалисты из списка пользователей с ролью SPECIALIST и включённым обзвоном' : (def.desc || ''),
+    enabled: !!r.enabled, email: ch.includes('email'), max: ch.includes('max'), call: ch.includes('miko_pbx'),
     recipients: r.recipients || '', template: r.template || '', throttle_seconds: r.throttle_seconds || 0, updated_at: r.updated_at || null
   };
 }
 function srvSetRules(list) {
   if (!Array.isArray(list)) return;
   NOTIFY.rules.length = 0;
-  const order = ['alarm', 'warn', 'skud', 'energy'];
+  const order = ['alarm', 'call', 'warn', 'skud', 'energy'];
   const sorted = list.slice().sort((a, b) => (order.indexOf(a.code) < 0 ? 99 : order.indexOf(a.code)) - (order.indexOf(b.code) < 0 ? 99 : order.indexOf(b.code)));
   for (const r of sorted) NOTIFY.rules.push(srvMapRule(r));
+  notifyDirty = true; notifyDirtyUi = true;
+}
+/* Серверный журнал доставки уведомлений (включая обзвон MikoPBX); данные приходят из GET /notification-deliveries. */
+function srvMapDelivery(d) {
+  const t = srvToMs(d.created_at) || Date.now();
+  const rule = NOTIFY.rules.find(r => r.srvId === d.rule_id) || null;
+  const chLabel = d.channel === 'miko_pbx' ? 'Обзвон MikoPBX' : (d.channel === 'email' ? 'E-mail' : (d.channel === 'max' ? 'MAX' : d.channel));
+  let status = 'err';
+  if (d.status === 'sent') status = 'ok';
+  else if (d.status === 'queued') status = 'queued';
+  else if (d.status === 'pending' || d.status === 'retrying') status = 'retry';
+  else status = 'err';
+  const statusLabel = status === 'ok' ? 'отправлено' : status === 'queued' ? 'вызов инициирован (ответ не подтверждён)' : status === 'retry' ? (d.status === 'pending' ? 'в очереди' : 'повтор…') : 'ошибка';
+  return {
+    id: 'srv-' + d.id, t, ruleId: rule ? rule.id : 'server', ruleTitle: rule ? rule.title : 'Уведомление',
+    houseId: d.house_id || null, houseName: (d.house_id && houseById(d.house_id)) ? (houseById(d.house_id).short || houseById(d.house_id).name) : 'Объект', channel: chLabel, recipients: d.recipient || '—',
+    message: d.body || d.subject || '', status, statusLabel, srvStatus: d.status, attempts: d.attempts || 0,
+    note: d.last_error || d.last_message || '', srv: true
+  };
+}
+async function srvLoadNotifyDeliveries() {
+  const res = await srvHttp('GET', '/notification-deliveries?limit=100');
+  const items = (res && Array.isArray(res.items)) ? res.items : [];
+  const cs = res && res.call_status ? res.call_status : null;
+  NOTIFY.log.length = 0;
+  NOTIFY.log.push(...items.map(srvMapDelivery));
+  if (cs) {
+    APP.notifyMeta = cs.enabled
+      ? (cs.configured ? 'сервер · обзвон MikoPBX включён' : 'сервер · обзвон MikoPBX включён, но настройки неполные') + ` · записей: ${NOTIFY.log.length}`
+      : `сервер · обзвон MikoPBX отключён (MIKO_PBX_ENABLED=false) · записей: ${NOTIFY.log.length}`;
+    const sub = document.querySelector('#view-notify .page-head .sub');
+    if (sub && APP.srvUiApplied) sub.textContent = cs.enabled ? 'доставка E-mail/MAX и обзвон специалистов через MikoPBX · журнал доставки с сервера' : 'доставка через SMTP/MAX-адаптеры сервера · обзвон MikoPBX отключён (MIKO_PBX_ENABLED=false)';
+  }
   notifyDirty = true; notifyDirtyUi = true;
 }
 
@@ -10276,6 +10321,7 @@ async function srvLoadSnapshot(opts = {}) {
     const rules = await srvHttp('GET', '/notification-rules');
     if (Array.isArray(rules) && rules.length) srvSetRules(rules);
   } catch (e) { /* правила уведомлений не критичны для первичной загрузки */ }
+  try { await srvLoadNotifyDeliveries(); } catch (e) { if (e.status === 401 || e.session) throw e; }
   // В сводке /skud/summary points_total может быть 0, если точки не загрузились; это штатно.
   srvRecomputeAll();
   return true;
@@ -10347,6 +10393,8 @@ async function srvSyncNow(silent) {
     srvMergeActions((actRes || []).map(a => ({ id: a.id, house_id: a.house_id, type: a.type, actor_name: a.actor_name, text: a.text, created_at: a.created_at })).concat(await srvNotesAsActivity()));
     // Правила уведомлений
     try { const rules = await srvHttp('GET', '/notification-rules'); if (Array.isArray(rules) && rules.length) { srvSetRules(rules); if (state.view === 'notify') { buildNotifyRules(); } } } catch (e) {}
+    // Журнал доставки уведомлений, включая обзвон MikoPBX
+    if (state.view === 'notify' || state.view === 'overview') { try { await srvLoadNotifyDeliveries(); } catch (e) { if (e.status === 401 || e.session) throw e; } }
     journalDirty = true; logDirty = true; notifyDirty = true; notifyDirtyUi = true;
     srvHideSyncingBadge();
     renderLive();
@@ -10940,7 +10988,7 @@ async function srvSaveNotifyRules() {
   for (const r of NOTIFY.rules) {
     const d = NOTIFY_DRAFT.find(x => x.id === r.id);
     if (!d) continue;
-    r.enabled = !!d.enabled; r.email = !!d.email; r.max = !!d.max;
+    r.enabled = !!d.enabled; r.email = !!d.email; r.max = !!d.max; r.call = !!d.call;
     r.recipients = String(d.recipients || '').slice(0, 200);
     r.template = String(d.template || '').slice(0, 300);
   }
@@ -10952,8 +11000,9 @@ async function srvSaveNotifyRules() {
       const channels = [];
       if (r.email) channels.push('email');
       if (r.max) channels.push('max');
+      if (r.call) channels.push('miko_pbx');
       const updated = await srvHttp('PATCH', '/notification-rules/' + encodeURIComponent(r.srvId), { body: { enabled: !!r.enabled, channels, recipients: r.recipients, template: r.template } });
-      r.enabled = !!updated.enabled; r.email = (updated.channels || []).includes('email'); r.max = (updated.channels || []).includes('max');
+      r.enabled = !!updated.enabled; r.email = (updated.channels || []).includes('email'); r.max = (updated.channels || []).includes('max'); r.call = (updated.channels || []).includes('miko_pbx');
       r.recipients = updated.recipients || ''; r.template = updated.template || ''; r.updated_at = updated.updated_at || r.updated_at;
     }
     notifyDirty = true; notifyDirtyUi = true;
@@ -11121,7 +11170,8 @@ function srvOverrideFunctions() {
   replaceText('.panel-meta', 'демо · повторы при ошибке (MAX)', 'правила и журнал доставки сервера');
   replaceText('.panel-meta', 'Демо-схема', 'Схема');
   replaceText('.page-head .sub', 'демо-счётчики', 'счётчики');
-  replaceText('#view-notify .page-head .sub', 'демо-имитация', 'доставка через SMTP/MAX-адаптеры сервера');
+  replaceText('#view-notify .page-head .sub', 'демо-имитация', 'доставка через SMTP/MAX-адаптеры сервера · обзвон MikoPBX — см. статус в журнале доставки');
+  APP.srvUiApplied = true;
   replaceText('#view-energy .page-head .sub', 'расчёт по демо-телеметрии', 'расчёт по телеметрии сервера');
   replaceText('#view-log .page-head .sub', '', '');
   replaceText('#view-skud .skud-legend .panel-meta', '«Открыть удалённо» — команда диспетчера: замок разблокируется на 5 с и закроется автоматически (демо) · «Проход сотрудника» и «Незакрытая дверь» — имитация событий', '«Открыть удалённо» — серверная команда с подтверждением пароля и причины: при подтверждении контроллера замок разблокируется на заданное время и закроется автоматически');

@@ -9,6 +9,7 @@ from app.api.deps import get_admin
 from app.core import security as sec
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.db.session import get_db
+from app.integrations.notifications.mikopbx import normalize_phone
 from app.models.accounts import User, UserHouseAccess
 from app.models.assets import BoilerHouse
 from app.schemas.admin import HouseAccessPut, PasswordResetRequest, UserCreateRequest, UserOut, UserUpdateRequest
@@ -20,9 +21,26 @@ from app.services.context import Principal, client_info
 router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
 
+def _clean_phone(value: str | None) -> str | None:
+    """Normalize an optional phone; reject non-empty garbage instead of silently dropping it."""
+    if value is None:
+        return None
+    raw = str(value).strip()
+    if raw == "":
+        return None
+    norm = normalize_phone(raw)
+    if norm is None:
+        raise ValidationError("Некорректный номер телефона (допустимы цифры, пробелы, дефисы, скобки и ведущий +)")
+    return norm
+
+
 async def _user_out(db: AsyncSession, user: User) -> dict:
     house_ids = list((await db.execute(select(UserHouseAccess.house_id).where(UserHouseAccess.user_id == user.id))).scalars().all())
-    return {"id": user.id, "login": user.login, "full_name": user.full_name, "role": user.role, "is_active": user.is_active, "last_login_at": user.last_login_at, "created_at": user.created_at, "updated_at": user.updated_at, "house_ids": house_ids}
+    return {
+        "id": user.id, "login": user.login, "full_name": user.full_name, "role": user.role, "is_active": user.is_active,
+        "phone": user.phone, "alarm_call_enabled": bool(user.alarm_call_enabled),
+        "last_login_at": user.last_login_at, "created_at": user.created_at, "updated_at": user.updated_at, "house_ids": house_ids,
+    }
 
 
 @router.get("", response_model=Page[UserOut], summary="Список пользователей")
@@ -45,10 +63,18 @@ async def create_user(payload: UserCreateRequest, request: Request, admin: Princ
     existing = (await db.execute(select(User).where(User.login == payload.login))).scalar_one_or_none()
     if existing is not None:
         raise ConflictError("Пользователь с таким логином уже существует")
-    user = User(login=payload.login, password_hash=sec.hash_password(payload.password), full_name=payload.full_name, role=payload.role, is_active=payload.is_active)
+    phone = _clean_phone(payload.phone)
+    if payload.alarm_call_enabled and not phone:
+        raise ValidationError("Для обзвона укажите номер телефона специалиста")
+    # A SPECIALIST never signs in, so without a password store an unguessable random hash (not shown anywhere).
+    raw_password = payload.password or sec.new_refresh_token()
+    user = User(
+        login=payload.login, password_hash=sec.hash_password(raw_password), full_name=payload.full_name, role=payload.role,
+        is_active=payload.is_active, phone=phone, alarm_call_enabled=bool(payload.alarm_call_enabled),
+    )
     db.add(user)
     await db.flush()
-    await write_audit(db, action="user.create", entity_type="user", entity_id=user.id, after={"login": user.login, "full_name": user.full_name, "role": user.role, "is_active": user.is_active}, actor=admin, info=client_info(request))
+    await write_audit(db, action="user.create", entity_type="user", entity_id=user.id, after={"login": user.login, "full_name": user.full_name, "role": user.role, "is_active": user.is_active, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled}, actor=admin, info=client_info(request))
     await db.commit()
     return await _user_out(db, user)
 
@@ -67,15 +93,24 @@ async def update_user(user_id: uuid.UUID, payload: UserUpdateRequest, request: R
     if user is None:
         raise NotFoundError("Пользователь не найден")
     info = client_info(request)
-    before = {"full_name": user.full_name, "role": user.role, "is_active": user.is_active}
+    before = {"full_name": user.full_name, "role": user.role, "is_active": user.is_active, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled}
     role_changed = payload.role is not None and payload.role != user.role
     if role_changed:
         if user.id == admin.id:
             raise ValidationError("Нельзя изменить собственную роль")
         user.role = payload.role
         await auth_svc.revoke_user_sessions(db, user.id, "role_changed")
+        if payload.role in ("ADMIN", "SPECIALIST"):
+            # Neither administrators nor notification-only specialists use boiler-house access.
+            await db.execute(delete(UserHouseAccess).where(UserHouseAccess.user_id == user.id))
     if payload.full_name is not None:
         user.full_name = payload.full_name
+    if payload.phone is not None:
+        user.phone = _clean_phone(payload.phone)
+    if payload.alarm_call_enabled is not None:
+        user.alarm_call_enabled = bool(payload.alarm_call_enabled)
+    if user.alarm_call_enabled and not user.phone:
+        raise ValidationError("Для обзвона укажите номер телефона специалиста")
     if payload.is_active is not None and payload.is_active != user.is_active:
         if user.id == admin.id and not payload.is_active:
             raise ValidationError("Нельзя отключить собственную учётную запись")
@@ -83,7 +118,7 @@ async def update_user(user_id: uuid.UUID, payload: UserUpdateRequest, request: R
         if not payload.is_active:
             await auth_svc.revoke_user_sessions(db, user.id, "deactivated")
     await db.flush()
-    after = {"full_name": user.full_name, "role": user.role, "is_active": user.is_active}
+    after = {"full_name": user.full_name, "role": user.role, "is_active": user.is_active, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled}
     await write_audit(db, action="user.update", entity_type="user", entity_id=user.id, before=before, after=after, actor=admin, info=info)
     if role_changed:
         await write_audit(db, action="user.role_change", entity_type="user", entity_id=user.id, before={"role": before["role"]}, after={"role": user.role}, actor=admin, info=info)
@@ -137,6 +172,8 @@ async def put_house_access(user_id: uuid.UUID, payload: HouseAccessPut, request:
         raise NotFoundError("Пользователь не найден")
     if user.role == "ADMIN":
         raise ValidationError("Администратору назначение котельных не требуется")
+    if user.role == "SPECIALIST":
+        raise ValidationError("Специалист оповещения не участвует в мониторинге: доступ к котельным не назначается")
     wanted = list(dict.fromkeys(payload.house_ids))
     if wanted:
         found = set((await db.execute(select(BoilerHouse.id).where(BoilerHouse.id.in_(wanted), BoilerHouse.is_deleted.is_(False)))).scalars().all())

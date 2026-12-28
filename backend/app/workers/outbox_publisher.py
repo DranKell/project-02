@@ -48,6 +48,8 @@ async def attempt_immediately(db: AsyncSession, delivery) -> None:
         return
     if delivery.channel == "max":
         return
+    if delivery.channel == "miko_pbx" and not s.MIKO_PBX_ENABLED:
+        return
     from app.services.notifications import attempt_delivery
     await attempt_delivery(db, delivery, channel_override=ch)
 

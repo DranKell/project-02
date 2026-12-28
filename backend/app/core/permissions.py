@@ -7,6 +7,8 @@ class Role(StrEnum):
     SUPERVISOR = "SUPERVISOR"
     DISPATCHER = "DISPATCHER"
     OBSERVER = "OBSERVER"
+    # Notification-only specialist: listed among users for alarm calling, no panel/monitoring access.
+    SPECIALIST = "SPECIALIST"
 
 
 class Permission(StrEnum):
@@ -47,6 +49,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.OBSERVER: frozenset({
         Permission.VIEW_SITES,
     }),
+    Role.SPECIALIST: frozenset(),
 }
 
 

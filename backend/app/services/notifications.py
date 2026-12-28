@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.integrations.notifications.dispatch import get_channel
+from app.integrations.notifications.mikopbx import normalize_phone
+from app.models.accounts import User
 from app.models.notifications import NotificationDelivery, NotificationRule
 from app.services.audit import write_audit
 from app.services.context import ClientInfo, Principal, normalize_dt, utcnow
@@ -14,6 +16,7 @@ from app.services.outbox import enqueue_event
 
 DEFAULT_RULES = [
     {"code": "alarm", "name": "Аварии", "event_type": "alarm", "channels": ["email"], "recipients": "dispatcher@example.local; supervisor@example.local", "template": "{title}: {message} · {house}", "throttle_seconds": 0},
+    {"code": "call", "name": "Обзвон специалистов при аварии", "event_type": "alarm", "channels": ["miko_pbx"], "recipients": "", "template": "{title}: {message} · {house}", "throttle_seconds": 120},
     {"code": "warn", "name": "Предупреждения", "event_type": "warn", "channels": ["email"], "recipients": "dispatcher@example.local", "template": "{title}: {message} · {house}", "throttle_seconds": 60},
     {"code": "skud", "name": "СКУД", "event_type": "skud", "channels": ["email"], "recipients": "security@example.local", "template": "{title}: {message}", "throttle_seconds": 30},
     {"code": "energy", "name": "Энергоэффективность", "event_type": "energy", "channels": ["email"], "recipients": "energy@example.local", "template": "{title}: {message}", "throttle_seconds": 300},
@@ -41,15 +44,16 @@ async def attempt_delivery(db: AsyncSession, delivery: NotificationDelivery, *, 
     delivery.attempts += 1
     delivery.updated_at = now
     if channel is None:
-        res_ok, message = False, f"Канал {delivery.channel} не настроен"
+        res_ok, message, res_status = False, f"Канал {delivery.channel} не настроен", ""
     else:
         try:
             r = await channel.send(recipient=delivery.recipient, subject=delivery.subject, body=delivery.body)
-            res_ok, message = r.ok, r.message
+            res_ok, message, res_status = r.ok, r.message, getattr(r, "status", "")
         except Exception as exc:
-            res_ok, message = False, f"Ошибка канала: {type(exc).__name__}"
+            res_ok, message, res_status = False, f"Ошибка канала: {type(exc).__name__}", ""
+    delivery.last_message = (message or "")[:500] or None
     if res_ok:
-        delivery.status = "sent"
+        delivery.status = res_status or "sent"
         delivery.sent_at = now
         delivery.last_error = None
         delivery.next_attempt_at = None
@@ -62,6 +66,37 @@ async def attempt_delivery(db: AsyncSession, delivery: NotificationDelivery, *, 
             delivery.status = "retrying"
             delay = s.NOTIFY_RETRY_BASE_SECONDS * (2 ** (delivery.attempts - 1))
             delivery.next_attempt_at = now + timedelta(seconds=delay)
+    # Audit alarm calls without secrets, plain phone numbers or the full alert body:
+    # masked recipient, status, attempt and the adapter response (all long digit runs masked).
+    if delivery.channel == "miko_pbx":
+        import re as _re
+
+        def _mask_digits(v: str) -> str:
+            return _re.sub(r"\d{7,}", lambda m: "***" + m.group(0)[-4:], str(v or ""))
+
+        def _mask_phone(v: str) -> str:
+            digits = _re.sub(r"\D", "", str(v or ""))
+            return ("***" + digits[-4:]) if len(digits) >= 4 else "***"
+
+        audit_msg = _mask_digits(_mask_phone(delivery.recipient or "") + " " + (message or delivery.last_error or ""))
+        await write_audit(
+            db,
+            action="notification.call",
+            entity_type="notification_delivery",
+            entity_id=delivery.id,
+            house_id=delivery.house_id,
+            actor_login="system",
+            actor_role="SYSTEM",
+            after={
+                "channel": "miko_pbx",
+                "recipient": _mask_phone(delivery.recipient or ""),
+                "rule_id": str(delivery.rule_id) if delivery.rule_id else None,
+                "status": delivery.status,
+                "attempt": delivery.attempts,
+                "message": audit_msg[:250],
+            },
+            created_at=now,
+        )
     return delivery
 
 
@@ -71,6 +106,23 @@ def render_template(rule: NotificationRule, *, title: str, message: str, house: 
     return f"[{rule.name}] {title}", body
 
 
+async def alarm_call_phones(db: AsyncSession) -> list[str]:
+    """Phone numbers of active SPECIALIST users enabled for alarm calling (unique, normalized, in stable order)."""
+    rows = list((await db.execute(
+        select(User.phone)
+        .where(User.role == "SPECIALIST", User.is_active.is_(True), User.alarm_call_enabled.is_(True), User.phone.is_not(None))
+        .order_by(User.full_name, User.login)
+    )).scalars().all())
+    seen: set[str] = set()
+    phones: list[str] = []
+    for raw in rows:
+        norm = normalize_phone(raw)
+        if norm and norm not in seen:
+            seen.add(norm)
+            phones.append(norm)
+    return phones
+
+
 async def process_notification_request(db: AsyncSession, payload: dict, *, now: datetime | None = None) -> list[NotificationDelivery]:
     """Fan-out a notification request to enabled rules of the matching event type. Return created deliveries."""
     event_type = payload.get("event_type")
@@ -78,6 +130,7 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
     rules = list((await db.execute(select(NotificationRule).where(NotificationRule.event_type == event_type, NotificationRule.enabled.is_(True)))).scalars().all())
     created: list[NotificationDelivery] = []
     house_full = payload.get("house_full", "")
+    specialist_phones: list[str] | None = None
     for rule in rules:
         now_dt = normalize_dt(now or utcnow())
         if rule.throttle_seconds:
@@ -87,7 +140,36 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
         subject, body = render_template(rule, title=payload.get("title", ""), message=payload.get("message", ""), house=house_full)
         recipients = [x.strip() for x in rule.recipients.replace(",", ";").split(";") if x.strip()]
         for ch in rule.channels or ["email"]:
-            for rcpt in recipients or [""]:
+            targets: list[str] = []
+            seen_keys: set[str] = set()
+            for rcpt in recipients:
+                if ch == "miko_pbx":
+                    norm = normalize_phone(rcpt)
+                    if not norm or norm in seen_keys:
+                        continue
+                    seen_keys.add(norm)
+                    targets.append(norm)
+                else:
+                    if rcpt in seen_keys:
+                        continue
+                    seen_keys.add(rcpt)
+                    targets.append(rcpt)
+            if ch == "miko_pbx":
+                # Alarm calling reaches specialists from the users list (role SPECIALIST, alarm_call_enabled=true, phone set).
+                if event_type == "alarm":
+                    if specialist_phones is None:
+                        specialist_phones = await alarm_call_phones(db)
+                    for phone in specialist_phones:
+                        if phone not in seen_keys:
+                            seen_keys.add(phone)
+                            targets.append(phone)
+                if not targets:
+                    # No specialist phones and no explicit numbers: do not create an empty call "recipient".
+                    continue
+            else:
+                if not targets:
+                    targets = [""]
+            for rcpt in targets:
                 d = await create_delivery(db, rule=rule, house_id=house_id, channel=ch, recipient=rcpt, subject=subject, body=body)
                 await db.flush()
                 created.append(d)
@@ -97,12 +179,50 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
 async def process_due_deliveries(db: AsyncSession, *, now: datetime | None = None) -> int:
     s = get_settings()
     now = normalize_dt(now or utcnow())
-    rows = list((await db.execute(select(NotificationDelivery).where(NotificationDelivery.status.in_(["pending", "retrying"]), (NotificationDelivery.next_attempt_at.is_(None)) | (NotificationDelivery.next_attempt_at <= now)).limit(100))).scalars().all())
+    stmt = (
+        select(NotificationDelivery)
+        .where(NotificationDelivery.status.in_(["pending", "retrying"]), (NotificationDelivery.next_attempt_at.is_(None)) | (NotificationDelivery.next_attempt_at <= now))
+        .order_by(NotificationDelivery.created_at)
+        .limit(100)
+    )
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update(skip_locked=True)
+    rows = list((await db.execute(stmt)).scalars().all())
     for d in rows:
         await attempt_delivery(db, d, now=now)
     if rows:
         await db.commit()
     return len(rows)
+
+
+def _delivery_out(d: NotificationDelivery) -> dict:
+    return {
+        "id": d.id, "rule_id": d.rule_id, "house_id": d.house_id, "channel": d.channel, "recipient": d.recipient,
+        "subject": d.subject, "body": d.body, "status": d.status, "attempts": d.attempts,
+        "last_error": d.last_error, "last_message": d.last_message,
+        "next_attempt_at": d.next_attempt_at, "created_at": d.created_at, "sent_at": d.sent_at, "updated_at": d.updated_at,
+    }
+
+
+async def list_deliveries(db: AsyncSession, *, house_ids: list[uuid.UUID], limit: int = 100, channel: str | None = None) -> list[dict]:
+    """Recent notification deliveries for the delivery log UI, scoped to accessible houses."""
+    stmt = select(NotificationDelivery).order_by(NotificationDelivery.created_at.desc()).limit(max(1, min(int(limit), 300)))
+    if house_ids:
+        stmt = stmt.where((NotificationDelivery.house_id.is_(None)) | (NotificationDelivery.house_id.in_(house_ids)))
+    else:
+        stmt = stmt.where(NotificationDelivery.house_id.is_(None))
+    if channel:
+        stmt = stmt.where(NotificationDelivery.channel == channel)
+    rows = list((await db.execute(stmt)).scalars().all())
+    return [_delivery_out(d) for d in rows]
+
+
+def miko_pbx_public_status() -> dict:
+    """Safe public flags for the UI: whether real alarm calling is switched on (no credentials, no host)."""
+    s = get_settings()
+    from app.integrations.notifications.mikopbx import validate_config
+    problem = validate_config(s)
+    return {"enabled": bool(s.MIKO_PBX_ENABLED), "configured": problem is None, "transport": (s.MIKO_PBX_TRANSPORT or "").lower() if s.MIKO_PBX_ENABLED else ""}
 
 
 async def update_rule(db: AsyncSession, rule: NotificationRule, data: dict, *, actor: Principal, info: ClientInfo) -> dict:
