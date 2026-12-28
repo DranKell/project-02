@@ -1,46 +1,949 @@
-# Диспетчерская котельных — интерактивное демо
+# Диспетчерская котельных — backend и подключение панели
 
-Одностраничный офлайн-прототип рабочего места диспетчера котельных: оперативная сводка по 12 объектам, телеметрия, электропотребление агрегатов и газотурбинные установки, квитирование аварий, единый журнал действий, СКУД с удалённым открытием двери, карта объектов, архив, энергоэффективность, погода, правила уведомлений и сменный отчёт.
+Проект состоит из двух совместимых частей:
 
-**Демо на GitHub Pages:** https://drankell.github.io/project-02/
+- **Автономное демо `index.html`** — один самодостаточный HTML-файл без CDN и сборки. Открывается по `file://`, публикуется на GitHub Pages: <https://drankell.github.io/project-02/>. Вне адреса `/dashboard` по `http://`/`https://` (в том числе на GitHub Pages) работает прежний демонстрационный режим с демо-переключателем роли.
+- **Серверный режим** — FastAPI-backend (`backend/`) с PostgreSQL, Alembic, админ-панелью, REST API `/api/v1`, WebSocket, фоновыми задачами и интеграциями. Когда тот же `index.html` открыт с сервера по адресу `/dashboard`, он автоматически подключается к API, использует настоящую авторизацию и показывает данные из PostgreSQL. Внешний вид и структура экранов при этом сохранены.
 
-## Запуск
+Демо-роль в серверном режиме не подменяет авторизацию: выбор роли, кнопки демо-имитации, пауза и переключение ГТУ отключены, а действия идут через API с проверкой прав и доступных пользователю котельных.
 
-Открыть `index.html` в браузере (Chrome / Edge / Firefox) — сборка не нужна. Один файл, без внешних библиотек, шрифтов и CDN. Основной интерфейс полностью офлайн; для погоды используется открытый API Open-Meteo (нужен интернет), без сети автоматически включается локальная офлайн-модель.
+## 1. Архитектура
 
-## Разделы
+```text
+Браузер
+  ├─ /login            → вход пользователя панели (realm user)
+  ├─ /dashboard        → index.html в серверном режиме (REST + WebSocket)
+  ├─ /admin/login      → вход администратора (realm admin)
+  └─ /admin            → админ-панель (Jinja2 + vanilla JS)
 
-- `#/` — оперативная сводка: 12 котельных, аварии и предупреждения поднимаются вверх списка, блок СКУД, лента событий, звуковая и визуальная сигнализация. В карточке каждой котельной показано текущее электропотребление (кВт) и источник питания / статус ГТУ. Кнопка **«Стоп звук»** (в баннере аварии и в верхней панели) останавливает сирену, не убирая баннер и сигнализацию на странице; после квитирования или восстановления звук возвращается сам.
-- `#/map` — карта объектов: схема размещения 12 котельных с цветом статуса, меткой непринятых событий, подсказкой по параметрам и списком объектов; клик по маркеру открывает котельную.
-- `#/skud` — СКУД и доступ: счётчики проходов, кто последним зашёл и вышел, положение замков по 4 постам на объект, лента проходов, кто сейчас внутри. Клик по закрытому замку в таблице открывает окно подтверждения удалённого открытия двери.
-- `#/energy` — энергоэффективность: удельный расход газа по объектам, тепловая мощность, оценка КПД и подпитки, план/факт за сутки, рейтинг КПД, электропотребление котельных и статус ГТУ (колонки таблицы, итоговая строка, экспорт CSV).
-- **Погода** — кнопка в верхней панели с текущей температурой открывает выдвижную боковую панель. Данные берутся из открытого API **Open-Meteo** (без API-ключа, CORS, открытые данные CC BY 4.0): текущие условия, ветер и порывы, влажность, давление, видимость, почасовой прогноз на 24 часа и на 3 дня. **Поиск места — по всему миру**: введите город или населённый пункт (например, Чусовой, Дакка, Берлин), результаты приходят из Open-Meteo Geocoding; есть кнопка определения местоположения (геолокация браузера + обратное геокодирование OpenStreetMap Nominatim) и быстрые чипы (Чусовой, Пермь, Москва, Санкт-Петербург, Екатеринбург, Новосибирск, Сочи, Дакка). Выбранное место сохраняется в браузере (`kotelWeatherPlace`), ответы кэшируются на 10 минут (`kotelWeatherCache`). При недоступности сети показывается локальная детерминированная офлайн-модель по координатам выбранного места с явной пометкой источника. Влияние на котельные: расчётная подача по графику 115/70 (для известных городов — справочная расчётная температура, для остальных — оценка по широте и высоте), тепловая нагрузка, поправка на ветер, погодные риски (мороз, жара, ветер, снег, гроза, дождь, туман, гололёд). Погодный блок с источником и рисками включается в сменный отчёт и CSV. Панель закрывается по `Esc`, клику по фону или крестику.
-- `#/log` — журнал и квитирование: жизненный цикл аварий и предупреждений (поднято → принято → восстановлено), квитирование по одному или всех сразу, фильтры журнала действий (тип, объект, поиск), заметки смены, экспорт CSV.
-- `#/report` — сменный отчёт: документ за текущую смену (08:00–20:00 / 20:00–08:00) — состояние объектов, аварии и квитирование, действия, СКУД, энергоэффективность (включая агрегаты, электропотребление и ГТУ), погода, заметки, подписи; печать/PDF и экспорт CSV.
-- `#/notify` — правила уведомлений: 4 правила (аварии, предупреждения, СКУД, энергоэффективность), каналы E-mail / MAX, получатели, шаблоны, журнал доставки со статусами и повторами, тестовая отправка. Редактировать правила может только начальник смены.
-- `#/archive` — архив и отчёты: 90 дней демо-истории с шагом 10 минут, разрез по объектам, график динамики, журнал событий, экспорт CSV.
-- `#/house/<id>/overview` — карточка котельной: панель параметров, SVG-мнемосхема с блоком электропитания / ГТУ, панель «Агрегаты котельной · энергопотребление» (мощность и кВт·ч за смену по каждому котлу и итого по котельной), журнал событий, демо-имитация аварии.
-- **Газотурбинные установки (демо):** на котельной №1 «Северная» установлена ГТУ-200 (200 кВт), на котельной №6 «Вокзальная» — ГТУ-800 (800 кВт). По умолчанию обе в резерве, питание объектов — от сети. На мнемосхеме (тумблер в карточке ГТУ) и в панели агрегатов турбину можно включить и выключить: при включении котельная переходит на питание от турбины, показываются выработка, покрытие собственных нужд и отпуск излишка в сеть; при выключении питание возвращается на сеть. Состояние ГТУ не сохраняется (после перезагрузки — снова резерв), переключение пишется в журнал событий и журнал действий; для роли «Наблюдатель» оно недоступно.
-- `#/house/<id>/charts` — графики параметров за 15 минут / час / 3 часа / смена.
-- `#/house/<id>/cameras` — имитация IP-камер (сетка, 2×2, одна камера); при аварии показывается снимок камеры, сделанный в момент события.
-- `#/house/<id>/skud` — СКУД объекта: посты доступа и положение замков (закрыт / разблокирован / открыт), удалённое открытие двери диспетчером (подтверждение → разблокировка на 5 с → автозакрытие, досрочное закрытие, журнал команд), сотрудники внутри, лента проходов, демо-действия «Проход сотрудника» и «Незакрытая дверь».
+FastAPI (backend/app)
+  ├─ /api/v1/auth/admin/*, /api/v1/auth/user/*  → раздельные входы, refresh-cookie, access JWT в памяти
+  ├─ /api/v1/houses, /alarms, /skud, /energy, /reports, /telemetry, /cameras, /notification-rules
+  ├─ /api/v1/admin/*   → пользователи, котельные, подключения, люди/карты, аудит
+  ├─ /api/v1/integrations/{source_code}/* → приём телеметрии и событий СКУД по ключу источника
+  ├─ /api/v1/ws?ticket=…                 → WebSocket по одноразовому тикету
+  └─ /api/v1/…         → единый конверт ошибок {error:{code,message,details,request_id}}
 
-## Роли и видеостена
+PostgreSQL 16+ (в Docker Compose) / 19 (локальная проверка)
+  ├─ SQLAlchemy 2 async + asyncpg, Alembic (0001_initial)
+  ├─ transactional outbox → WebSocket-события и уведомления
+  └─ журнал аудита append-only (триггер в PostgreSQL)
 
-- **Диспетчер** — квитирование, удалённое открытие дверей, сценарии, заметки, демо-переключение ГТУ.
-- **Начальник смены** — то же плюс настройка правил уведомлений.
-- **Наблюдатель** — только просмотр: кнопки действий заблокированы.
+Redis 7
+  ├─ Celery broker/result backend и pub/sub WebSocket для нескольких API-процессов
+  └─ одноразовые WS-тикеты при JOB_RUNNER=celery
 
-Роль переключается в верхней панели и запоминается в браузере (демо-переключатель, без реальной аутентификации).
+Фоновые задачи
+  ├─ JOB_RUNNER=celery: worker + beat (outbox, автозакрытие замков, агрегаты, retention)
+  └─ JOB_RUNNER=inprocess: планировщик внутри процесса API (разработка/тесты)
 
-Кнопка **«Киоск»** включает режим видеостены: полноэкранный режим, скрытие элементов управления, автопереход по слайдам (обзорная сводка → карта → энергия → СКУД → 12 котельных) и индикатор внизу экрана. Выход — `Esc` или кнопка «Выйти».
+Интеграции
+  ├─ симулятор телеметрии/СКУД (scripts.simulate, помечается simulated)
+  ├─ HTTP ingestion API для реальных источников (телеметрия, события и состояния СКУД, камеры)
+  └─ адаптеры OpenSCADA, PERCo, MediaMTX/go2rtc, SMTP, MAX (по умолчанию выключены/ограничены)
+```
 
-## Важно
+Основные каталоги:
 
-- Все данные (телеметрия, СКУД, архив, события, камеры, уведомления, энергорасчёт, погода и её влияние на нагрузку) в демо являются демонстрационными.
-- Погода при наличии интернета запрашивается в браузере у открытого API [Open-Meteo](https://open-meteo.com/) (бесплатный тариф без ключа; погодные данные — CC BY 4.0, поиск мест — Open-Meteo Geocoding). Это внешний сервис, а не OpenSCADA; при отсутствии сети используется локальная детерминированная офлайн-модель. Для произвольных точек мира расчётная температура для графика 115/70 оценивается по широте и высоте (в панели помечается «оценка»), а влияние на тепловую нагрузку — демонстрационная модель, не официальный прогноз и не замена проектной документации.
-- Подключение к OpenSCADA и реальным системам не выполняется.
-- Телеметрия и архив работают только на просмотр: управления котлами и технологическим оборудованием нет. Кнопки «Смоделировать аварию», «Проход сотрудника», «Незакрытая дверь» и т. п. — только имитация событий для показа интерфейса. Электропотребление агрегатов и выработка ГТУ — демо-оценка по тепловой нагрузке и собственным нуждам котельной; переключение ГТУ на мнемосхеме — демонстрационное, реальное оборудование не затрагивается.
-- Удалённое открытие двери в демо — имитация команды диспетчера: замок разблокируется на 5 секунд в браузере, затем закрывается автоматически; команда фиксируется в журнале удалённых открытий. Реальное оборудование не затрагивается.
-- Для пилота удалённое открытие — управляющая функция (выходит за рамки изначального read-only): потребуются отдельное согласование с заказчиком, интеграция с контроллером СКУД, разграничение прав и журнал аудита.
-- Уведомления E-mail/MAX, звуковая сигнализация, снимки камер и экспорт CSV — демонстрационная имитация; реальная отправка сообщений и запись видео не выполняются.
+```text
+index.html                         автономное демо + серверный режим /dashboard
+docker-compose.yml                 postgres, redis, api, worker, beat, simulator
+backend/
+  .env.example                     шаблон переменных окружения
+  Dockerfile, pyproject.toml       образ Python 3.12 и зависимости
+  alembic/versions/0001_initial.py начальная схема БД
+  app/main.py                      сборка FastAPI, middleware, health
+  app/api/v1/                      REST API, auth, интеграции, WebSocket
+  app/api/v1/admin/                админ-API: пользователи, котельные, прочее
+  app/core/                        конфигурация, безопасность, права, ошибки
+  app/models/                      SQLAlchemy-модели
+  app/schemas/                     Pydantic-схемы запросов/ответов
+  app/services/                    бизнес-логика: телеметрия, аварии, СКУД, отчёты
+  app/integrations/                адаптеры и симуляторы
+  app/workers/                     Celery-задачи, in-process планировщик, outbox
+  app/websocket/hub.py             WS-подключения, тикеты, публикация событий
+  app/web/                         страницы входа, админка, статика
+  scripts/                         seed_admin.py, seed_demo.py, simulate.py
+  tests/                           unit, security, integration (PostgreSQL), live acceptance
+  tests/conftest.py                настройка тестовой БД и окружения
+```
+
+## 2. Требования и переменные окружения
+
+### 2.1. Требования
+
+- Python 3.12+ (для локального запуска и тестов).
+- PostgreSQL 16+; в `docker-compose.yml` используется `postgres:16-alpine`. В ходе разработки миграции и тесты проверены на локальном PostgreSQL 19.
+- Redis 7+ — для Celery, публикации WS-событий между процессами и проверки `/health/ready`. Для одиночного локального процесса с `JOB_RUNNER=inprocess` API работает и без Redis, но `/health/ready` вернёт `503 degraded`.
+- Docker Engine и Docker Compose v2 — для запуска через `docker-compose.yml` (в среде разработки Docker Compose не был установлен; см. раздел 14).
+- Современный браузер (Chrome/Edge/Firefox) для панели и автономного демо.
+
+### 2.2. Файл окружения
+
+```bash
+cp backend/.env.example backend/.env
+```
+
+Заполните все значения `CHANGE_ME`. Секреты не коммитятся: `backend/.env` исключён в `.gitignore`.
+
+```bash
+# JWT_SECRET (не короче 32 символов)
+python -c "import secrets; print(secrets.token_hex(48))"
+# CONNECTION_ENCRYPTION_KEY (base64 от 32 случайных байт)
+python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"
+```
+
+### 2.3. Переменные окружения
+
+Полный шаблон с комментариями — `backend/.env.example`. Основные переменные:
+
+**Общие и HTTP**
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `APP_NAME` | `Диспетчерская котельных — backend` | название приложения в OpenAPI |
+| `ENV` | `development` | окружение (`development`/`production`) |
+| `DEMO_MODE` | `false` | разрешает `scripts.seed_demo`; в production `false` |
+| `API_PREFIX` | `/api/v1` | префикс REST API |
+| `DASHBOARD_INDEX_HTML` | пусто | путь к `index.html` для `/dashboard`; если пусто, ищется `../index.html` от `backend/` и `/app/frontend/index.html` |
+| `PUBLIC_BASE_URL` | `http://localhost:8000` | публичный адрес для проверки Origin |
+| `CORS_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` | разрешённые Origin через запятую |
+| `TRUSTED_HOSTS` | `localhost,127.0.0.1,api,testserver` | доверенные Host-заголовки |
+| `MAX_BODY_BYTES` | `2097152` | максимальный размер тела запроса |
+| `MAX_TELEMETRY_BATCH` | `5000` | максимум отсчётов в пакете телеметрии |
+| `MAX_SKUD_BATCH` | `1000` | максимум событий/состояний СКУД в пакете |
+| `MAX_EXPORT_ROWS` | `200000` | максимум строк в CSV-экспорте |
+
+**PostgreSQL, Redis, очередь**
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `DATABASE_URL` | `postgresql+asyncpg://postgres:postgres@localhost:5432/boiler` | строка подключения SQLAlchemy asyncpg |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis для pub/sub, тикетов, health |
+| `POSTGRES_PASSWORD` | — | пароль пользователя `boiler` в `docker-compose.yml` (только локальная разработка) |
+| `CELERY_BROKER_URL` | пусто → `REDIS_URL` | брокер Celery |
+| `CELERY_RESULT_BACKEND` | пусто → `REDIS_URL` | backend результатов Celery |
+| `TEST_DATABASE_URL` | пусто | отдельная тестовая БД PostgreSQL; в `conftest.py` переопределяет `DATABASE_URL` |
+
+**Безопасность и сессии**
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `JWT_SECRET` | пусто | обязательный секрет подписи access/refresh JWT |
+| `JWT_ALGORITHM` | `HS256` | алгоритм JWT |
+| `ACCESS_TOKEN_TTL_SECONDS` | `600` | время жизни access-токена |
+| `REFRESH_TOKEN_TTL_SECONDS` | `43200` | время жизни refresh-сессии (12 ч) |
+| `WS_TICKET_TTL_SECONDS` | `30` | TTL одноразового WS-тикета |
+| `COOKIE_SECURE` | `true` (в `.env.example` `false`) | `Secure` у refresh-cookie; для HTTPS — `true`, для локального http — `false` |
+| `REFRESH_COOKIE_ADMIN` / `REFRESH_COOKIE_USER` | `bh_admin_refresh` / `bh_user_refresh` | имена HttpOnly refresh-cookie |
+| `REFRESH_PATH_ADMIN` / `REFRESH_PATH_USER` | `/api/v1/auth/admin` / `/api/v1/auth/user` | пути действия cookie |
+| `LOGIN_RATE_LIMIT`, `LOGIN_RATE_WINDOW_SECONDS` | `10`, `60` | лимит попыток входа с IP |
+| `REFRESH_RATE_LIMIT`, `REFRESH_RATE_WINDOW_SECONDS` | `60`, `60` | лимит обновлений токена |
+| `ARGON2_TIME_COST`, `ARGON2_MEMORY_COST`, `ARGON2_PARALLELISM` | `2`, `65536`, `2` | параметры Argon2id |
+| `CONNECTION_ENCRYPTION_KEY` | пусто | обязательный base64-ключ AES-GCM для секретов подключений (камеры, СКУД) |
+
+**Телеметрия, аварии, симулятор**
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `TELEMETRY_CONNECTION_TIMEOUT_SECONDS` | `120` | через сколько секунд без данных объект считается offline |
+| `TELEMETRY_ARCHIVE_DAYS` | `90` | глубина хранения сырой телеметрии |
+| `AGGREGATE_INTERVAL_MINUTES` | `10` | шаг агрегатов телеметрии |
+| `AGGREGATE_RETENTION_DAYS` | `180` | хранение агрегатов |
+| `ALARM_SNAPSHOT_ENABLED` | `true` | снимок камеры при аварии |
+| `SIMULATOR_ENABLED` | `false` | встроенный цикл симулятора в API (`inprocess`) / сервис `simulator` в Compose |
+| `SIMULATOR_INTERVAL_SECONDS` | `2.0` | интервал тиков симулятора |
+| `SIMULATOR_HOUSE_CODES` | пусто | ограничить симулятор кодами объектов через запятую |
+
+**Камеры**
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `CAMERA_ADAPTER` | `media_mtx` | `media_mtx` / `go2rtc` / `none` |
+| `CAMERA_GATEWAY_URL` | пусто | адрес видеошлюза; без него реальные камеры не опрашиваются |
+| `CAMERA_CONNECTION_TIMEOUT_SECONDS` | `3.0` | таймаут видеошлюза |
+| `CAMERA_PLAYBACK_TOKEN_TTL_SECONDS` | `60` | TTL токена воспроизведения |
+| `CAMERA_HEALTHCHECK_INTERVAL_SECONDS` | `30` | интервал healthcheck камер |
+| `SNAPSHOT_STORAGE` | `local` | `local` или S3-совместимое хранилище |
+| `SNAPSHOT_LOCAL_DIR` | `./var/snapshots` | локальный каталог снимков (в Compose — volume) |
+| `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` | пусто / `us-east-1` | параметры S3-хранилища снимков |
+
+**СКУД**
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `SKUD_ADAPTER` | `simulator` | `simulator` / `perco` / `none` |
+| `SKUD_REAL_COMMANDS_ENABLED` | `false` | разрешение реальных команд дверей; по умолчанию выключено |
+| `SKUD_COMMAND_TIMEOUT_SECONDS` | `8.0` | ожидание подтверждения контроллера |
+| `SKUD_PERCO_BASE_URL` | пусто | базовый URL адаптера PERCo (при наличии документированного API) |
+| `SKUD_WEBHOOK_SECRET` | пусто | секрет webhook-контроллера |
+
+**Уведомления и OpenSCADA**
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `EMAIL_ADAPTER` | `smtp` | e-mail-канал |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_USE_TLS` | пусто / `587` / `noreply@example.local` / `true` | параметры SMTP; при пустом `SMTP_HOST` отправка недоступна |
+| `MAX_ADAPTER` | `disabled` | `disabled` / `api`; API MAX не выдумывается |
+| `MAX_API_BASE_URL`, `MAX_API_TOKEN` | пусто | параметры MAX (при наличии официального API) |
+| `NOTIFY_MAX_ATTEMPTS`, `NOTIFY_RETRY_BASE_SECONDS` | `4`, `30` | повторы доставки уведомлений |
+| `OPENSCADA_ADAPTER_ENABLED` | `false` | включение read-only адаптера OpenSCADA |
+| `OPENSCADA_BASE_URL`, `OPENSCADA_USERNAME`, `OPENSCADA_PASSWORD` | пусто | параметры OpenSCADA |
+
+**Фоновые задачи и seed**
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `JOB_RUNNER` | `inprocess` (в `.env.example` — `inprocess`; в `docker-compose.yml` для API/worker/beat переопределён на `celery`) | `celery` или `inprocess` |
+| `OUTBOX_POLL_SECONDS` | `1.0` | период публикации outbox |
+| `SHIFT_TIMEZONE` | `Asia/Yekaterinburg` | часовой пояс смены по умолчанию |
+| `ADMIN_LOGIN`, `ADMIN_PASSWORD`, `ADMIN_FULL_NAME` | пусто / `Администратор` | первый администратор для `scripts.seed_admin` (пароль ≥ 12 символов) |
+| `DEMO_USER_PASSWORD` | пусто | пароль демо-пользователей; если пусто, `seed_demo` генерирует и печатает один раз |
+
+## 3. Запуск
+
+### 3.1. Docker Compose (PostgreSQL, Redis, API, worker, beat, симулятор)
+
+```bash
+cp backend/.env.example backend/.env
+# отредактируйте backend/.env: JWT_SECRET, CONNECTION_ENCRYPTION_KEY, DEMO_MODE и др.
+
+docker compose up -d --build
+docker compose exec api alembic upgrade head
+
+# Bootstrap первого администратора (пароль передаётся в окружении, не в файле)
+docker compose exec -e ADMIN_LOGIN=admin -e ADMIN_PASSWORD='ЗаменитеНаДлинныйПароль-123' api \
+  python -m scripts.seed_admin
+
+# Демо-данные (нужен DEMO_MODE=true; можно передать переменные в exec)
+docker compose exec -e DEMO_MODE=true -e DEMO_USER_PASSWORD='DemoPass-12345' api \
+  python -m scripts.seed_demo
+```
+
+Сервисы `docker-compose.yml`:
+
+- `postgres` — `postgres:16-alpine`, БД `boiler`, пользователь `boiler`, volume `pgdata`; порт 5432 не опубликован наружу (доступен только внутри сети Compose).
+- `redis` — `redis:7-alpine` с `appendonly yes`, volume `redisdata`.
+- `api` — `uvicorn app.main:app --host 0.0.0.0 --port 8000`, публикует порт `8000`; healthcheck `/health/live`; volume `snapshots` и `./index.html:/app/frontend/index.html:ro`; `JOB_RUNNER=celery`.
+- `worker` — `celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --concurrency=2`.
+- `beat` — `celery -A app.workers.celery_app:celery_app beat --loglevel=INFO`; расписание: публикация outbox (`OUTBOX_POLL_SECONDS`), автозакрытие замков каждые 2 с, агрегаты каждые 60 с, retention каждый час.
+- `simulator` — запускает `python -X utf8 -m scripts.simulate` только если `SIMULATOR_ENABLED=true` в окружении контейнера; иначе спит. После изменения `.env` пересоздайте контейнеры: `docker compose up -d`.
+
+Проверка готовности:
+
+```bash
+curl http://localhost:8000/health/live     # {"status":"ok"}
+curl http://localhost:8000/health/ready    # проверяет PostgreSQL и Redis; 503 и status=degraded при сбое
+```
+
+> Значения `postgres`/`boiler_dev_only` в `docker-compose.yml` предназначены только для локального запуска. Для production измените пароли, включите `COOKIE_SECURE=true`, настройте HTTPS-прокси и не публикуйте инфраструктурные порты.
+
+### 3.2. Локальный запуск без Docker
+
+```bash
+cd backend
+python -m venv .venv
+# Linux/macOS:
+source .venv/bin/activate
+# Windows PowerShell:
+# .venv\Scripts\Activate.ps1
+
+pip install -e .
+cp .env.example .env
+# укажите DATABASE_URL, REDIS_URL, JWT_SECRET, CONNECTION_ENCRYPTION_KEY;
+# для локального http установите COOKIE_SECURE=false
+
+alembic upgrade head
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Для локального запуска должны быть доступны PostgreSQL и (для полного режима) Redis. При `JOB_RUNNER=inprocess` планировщик outbox/автозакрытия/агрегатов работает внутри процесса API; для одного процесса API допустимо отсутствие Redis, но `/health/ready` будет `degraded`. Для многопроцессного API и production используйте `JOB_RUNNER=celery` и запустите отдельно worker и beat:
+
+```bash
+celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --concurrency=2
+celery -A app.workers.celery_app:celery_app beat --loglevel=INFO
+```
+
+### 3.3. Симулятор
+
+При `SIMULATOR_ENABLED=true` и `JOB_RUNNER=inprocess` цикл симулятора стартует вместе с API. В Compose для этого предназначен сервис `simulator` (флаг `SIMULATOR_ENABLED=true`). Также симулятор можно запускать вручную:
+
+```bash
+cd backend
+python -X utf8 -m scripts.simulate --ticks 3 --interval 2
+python -X utf8 -m scripts.simulate --house KT-001 --scenario KT-001:gas_pressure=warn_high
+python -X utf8 -m scripts.simulate --ticks 1 --no-skud
+```
+
+Симулятор генерирует телеметрию, события СКУД и помечает их как `simulated`. Сценарий `KT-001:gas_pressure=warn_high` позволяет проверить жизненный цикл предупреждения/аварии; после проверки верните значения/пороги или пересоздайте демо-БД.
+
+## 4. Миграции базы данных
+
+Начальная миграция — `backend/alembic/versions/0001_initial.py` (`revision = "0001_initial"`): аккаунты, сессии, доступ к котельным, аудит (append-only триггер), котельные и оборудование, телеметрия с партиционированием, аварии, камеры, СКУД, энергетика, outbox, уведомления, интеграционные ключи и идемпотентность.
+
+```bash
+# Docker Compose
+docker compose exec api alembic upgrade head
+docker compose exec api alembic current
+
+# Локально из backend/ с настроенным DATABASE_URL
+alembic upgrade head
+```
+
+Тесты автоматически пересоздают схему в тестовой БД и применяют миграции Alembic.
+
+## 5. Первый администратор
+
+```bash
+# Docker Compose
+docker compose exec -e ADMIN_LOGIN=admin -e ADMIN_PASSWORD='ЗаменитеНаДлинныйПароль-123' api \
+  python -m scripts.seed_admin
+
+# Локально из backend/
+ADMIN_LOGIN=admin ADMIN_PASSWORD='ЗаменитеНаДлинныйПароль-123' ADMIN_FULL_NAME='Администратор' \
+  python -X utf8 -m scripts.seed_admin
+```
+
+- Обязательные переменные: `ADMIN_LOGIN`, `ADMIN_PASSWORD`; пароль — не менее 12 символов. Встроенного пароля нет.
+- `ADMIN_FULL_NAME` необязателен, по умолчанию «Администратор».
+- Скрипт идемпотентен: если администратор уже создан, пароль не меняется; отключённый администратор снова активируется. Если логин занят пользователем с другой ролью — ошибка.
+- Вход администратора: `http://localhost:8000/admin/login` (realm `admin`, только роль `ADMIN`).
+
+## 6. Демо-режим и ограничения
+
+`seed_demo` выполняется только при `DEMO_MODE=true` и создаёт:
+
+- 12 котельных `KT-001`…`KT-012` (у каждой 2–3 котла, 4 камеры, контроллер СКУД `ACS-01`, 4 точки доступа `KP1`, `KP2`, `BOILER`, `WAREHOUSE`, 8 параметров);
+- ГТУ `GTU-200` на `KT-001` и `GTU-800` на `KT-006`;
+- демо-пользователей и их доступ к объектам:
+
+| Логин | Роль | Доступные котельные |
+|---|---|---|
+| `demo.supervisor` | `SUPERVISOR` | `KT-001`…`KT-006` |
+| `demo.dispatcher` | `DISPATCHER` | `KT-001`…`KT-006` |
+| `demo.observer` | `OBSERVER` | `KT-001`, `KT-006` |
+| `demo.dispatcher.south` | `DISPATCHER` | `KT-007`…`KT-012` |
+
+Пароль задаётся `DEMO_USER_PASSWORD`; если переменная пуста, генерируется случайный `Demo-…` и печатается один раз при создании пользователей. Скрипт идемпотентен: существующие объекты и пользователи пропускаются; при повторном запуске пароль уже существующих пользователей не меняется и не печатается. Также создаются 4 правила уведомлений по умолчанию.
+
+Ограничения демо-режима и серверного стенда:
+
+- `DEMO_MODE=true` разрешает только `seed_demo`; демо-роль в интерфейсе `/dashboard` не заменяет вход — пользователь обязан войти через `/login`, а права и доступные объекты определяются сервером.
+- Симулятор телеметрии и СКУД, демо-камеры и снимки помечаются `simulated`; это не данные реального оборудования.
+- Реальные адаптеры PERCo, OpenSCADA, MAX, MediaMTX/go2rtc, S3 и SMTP по умолчанию не подключены и не проверялись на реальном оборудовании (подробно в разделе 14).
+- Управления котлами и технологическим оборудованием нет; ГТУ в серверном интерфейсе доступна только для просмотра.
+- В серверном UI архивы `#/archive` — демонстрационная ретроспектива в браузере (не из API), погода запрашивается браузером у Open-Meteo, CSV/сменный отчёт формируются в браузере; серверные эндпоинты телеметрии/отчётов/экспорта при этом доступны в API (см. раздел 15).
+- `POST /api/v1/reports/shift/pdf` возвращает информационный JSON: PDF формируется печатью браузера.
+
+## 7. Адреса OpenAPI, health и веб-страниц
+
+| Адрес | Назначение |
+|---|---|
+| `GET /docs` | Swagger UI |
+| `GET /redoc` | ReDoc |
+| `GET /openapi.json` | схема OpenAPI (105 операций в текущей сборке) |
+| `GET /health/live` | liveness: `200 {"status":"ok"}` |
+| `GET /health/ready` | готовность PostgreSQL и Redis; `200` или `503 {"status":"degraded",...}` |
+| `GET /` | редирект на `/login` |
+| `GET /login` | страница входа пользователя панели (SUPERVISOR/DISPATCHER/OBSERVER) |
+| `GET /admin/login` | страница входа администратора (только ADMIN) |
+| `GET /admin` | админ-панель (Jinja2 + vanilla JS) |
+| `GET /dashboard` | отдаёт `index.html` (`Cache-Control: no-store`); файл ищется по `DASHBOARD_INDEX_HTML`, затем `../index.html`, затем `/app/frontend/index.html` |
+| `/static/...` | статика админки (`admin.css`, `admin.js`) |
+| `/api/v1/...` | REST API; неизвестный путь API возвращает `404` в едином конверте ошибок |
+
+Формат ошибок:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Ошибка валидации запроса",
+    "details": [],
+    "request_id": "..."
+  }
+}
+```
+
+Даты и время в API — UTC в ISO 8601; ответы содержат заголовок `X-Request-ID`.
+
+## 8. Аутентификация, роли и вход
+
+Два независимых realm:
+
+- **admin** — только роль `ADMIN`; эндпоинты `/api/v1/auth/admin/*`; refresh-cookie `bh_admin_refresh` с `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth/admin`.
+- **user** — роли `SUPERVISOR`, `DISPATCHER`, `OBSERVER`; эндпоинты `/api/v1/auth/user/*`; refresh-cookie `bh_user_refresh` с `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth/user`.
+
+Access-токен — JWT Bearer, хранится фронтендом только в памяти (не в `localStorage`/`sessionStorage`). Refresh-токен ротируется при каждом `/refresh`; повторное использование старого refresh-токена отзывает всю семейство сессий. При входе не из своего realm (например, ADMIN через `/auth/user/login`) возвращается `401` без раскрытия причины.
+
+### 8.1. Вход администратора
+
+```bash
+curl -i -c admin.cookies -H "Content-Type: application/json" \
+  -d '{"login":"admin","password":"ЗаменитеНаДлинныйПароль-123"}' \
+  http://localhost:8000/api/v1/auth/admin/login
+```
+
+Ответ `200` (поля токена и пользователя):
+
+```json
+{
+  "access_token": "<JWT>",
+  "token_type": "bearer",
+  "expires_in": 600,
+  "user": {
+    "id": "<uuid>",
+    "login": "admin",
+    "full_name": "Администратор",
+    "role": "ADMIN",
+    "realm": "admin",
+    "permissions": ["manage_connections", "manage_houses", "manage_notification_rules", "manage_users", "view_security_audit"],
+    "is_active": true,
+    "house_ids": []
+  }
+}
+```
+
+Повторное получение access-токена (использует cookie, тело не нужно):
+
+```bash
+curl -s -b admin.cookies -c admin.cookies -X POST \
+  http://localhost:8000/api/v1/auth/admin/refresh
+```
+
+Выход и отзыв сессии:
+
+```bash
+curl -s -b admin.cookies -c admin.cookies -X POST \
+  http://localhost:8000/api/v1/auth/admin/logout
+```
+
+Админ-API вызывается с заголовком `Authorization: Bearer <ADMIN_ACCESS_TOKEN>`. Также доступны `GET /api/v1/auth/admin/me` и `POST /api/v1/auth/admin/change-password` (`{"current_password":"...","new_password":"..."}` — отзывает все сессии).
+
+### 8.2. Вход пользователя панели
+
+```bash
+curl -i -c user.cookies -H "Content-Type: application/json" \
+  -d '{"login":"demo.dispatcher","password":"DemoPass-12345"}' \
+  http://localhost:8000/api/v1/auth/user/login
+
+# Обновление access-токена по HttpOnly cookie
+curl -s -b user.cookies -c user.cookies -X POST \
+  http://localhost:8000/api/v1/auth/user/refresh
+
+# Текущий пользователь
+curl -s -H "Authorization: Bearer $USER_TOKEN" \
+  http://localhost:8000/api/v1/auth/user/me
+
+# Выход
+curl -s -b user.cookies -c user.cookies -X POST \
+  http://localhost:8000/api/v1/auth/user/logout
+```
+
+В ответе `/auth/user/me` и `/login` поле `house_ids` содержит UUID доступных котельных; `permissions` — список разрешений роли.
+
+### 8.3. Матрица прав
+
+| Роль | Просмотр объектов | Квитирование аварий | Заметки смены | Удалённое открытие/закрытие дверей | Правила уведомлений | Админ-API |
+|---|---|---|---|---|---|---|
+| `OBSERVER` | да | нет | нет | нет | нет | нет |
+| `DISPATCHER` | да | да | да | да | только просмотр | нет |
+| `SUPERVISOR` | да | да | да | да | да | нет |
+| `ADMIN` | только админ-API | — | — | — | через админ-API | да |
+
+Любое действие с котельной проверяет, что объект назначен пользователю в `user_house_access`; чужая котельная даёт `403`, неавторизованный запрос — `401`.
+
+## 9. Админ-API: пользователи, доступ к объектам, полное создание котельной
+
+Примеры ниже используют `$ADMIN_TOKEN` из входа администратора.
+
+### 9.1. Список котельных и создание пользователей
+
+```bash
+curl -s -H "Authorization: Bearer $ADMIN_TOKEN" \
+  "http://localhost:8000/api/v1/admin/boiler-houses?page=1&page_size=50"
+
+# Создать диспетчера (пароль от 8 символов)
+curl -s -X POST -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"login":"dispatcher.kt13","password":"ChangeMe-12345","full_name":"Диспетчер новой котельной","role":"DISPATCHER"}' \
+  http://localhost:8000/api/v1/admin/users
+
+# Назначить пользователю котельные (замените USER_ID и HOUSE_IDS)
+curl -s -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"house_ids":["<HOUSE_UUID_1>","<HOUSE_UUID_2>"]}' \
+  http://localhost:8000/api/v1/admin/users/<USER_ID>/house-access
+```
+
+Дополнительно: `GET/PATCH /api/v1/admin/users/{id}`, `POST /api/v1/admin/users/{id}/deactivate`, `POST /api/v1/admin/users/{id}/reset-password`, `GET /api/v1/admin/users/{id}/house-access`. Роли при создании: `ADMIN`, `SUPERVISOR`, `DISPATCHER`, `OBSERVER`.
+
+### 9.2. Полное создание котельной одним запросом `/full`
+
+Админ-панель `/admin` формирует payload и отправляет **один** запрос `POST /api/v1/admin/boiler-houses/full`. Сервер валидирует дочерние записи (уникальные коды, существование котлов у параметров, порядок порогов, сумма `load_share` активных котлов = `1.0`) и создаёт всё в одной транзакции: при ошибке любой дочерней записи откатываются все изменения.
+
+Сохраните пример в `house.json`:
+
+```json
+{
+  "code": "KT-013",
+  "name": "Котельная №13 «Новая»",
+  "short_name": "Новая",
+  "address": "ул. Примерная, 13",
+  "latitude": 56.83,
+  "longitude": 60.60,
+  "map_x": 640,
+  "map_y": 280,
+  "timezone": "Asia/Yekaterinburg",
+  "description": "Новый объект диспетчеризации",
+  "boilers": [
+    {
+      "code": "B01",
+      "name": "Котёл №1",
+      "model": "Указать модель",
+      "serial_number": "SN-001",
+      "nominal_thermal_power_mw": 2.5,
+      "nominal_electric_power_kw": 45,
+      "load_share": 0.56
+    },
+    {
+      "code": "B02",
+      "name": "Котёл №2",
+      "model": "Указать модель",
+      "serial_number": "SN-002",
+      "nominal_thermal_power_mw": 2.0,
+      "nominal_electric_power_kw": 40,
+      "load_share": 0.44
+    }
+  ],
+  "parameters": [
+    {
+      "code": "gas_pressure",
+      "name": "Давление газа",
+      "unit": "кПа",
+      "data_type": "number",
+      "decimals": 2,
+      "source_tag": "KT13.GAS.PRESSURE",
+      "min_value": 1.0,
+      "max_value": 4.4,
+      "warn_low": 1.7,
+      "warn_high": 3.4,
+      "alarm_low": 1.4,
+      "alarm_high": 3.8,
+      "base_value": 2.48,
+      "boiler_code": null,
+      "sort_order": 10
+    }
+  ],
+  "cameras": [
+    {
+      "code": "CAM-B01",
+      "name": "Котёл №1 · общий план",
+      "location": "Котельный зал",
+      "protocol": "rtsp",
+      "connection": {
+        "url": "rtsp://192.168.10.51:554/Streaming/Channels/101",
+        "username": "CHANGE_ME",
+        "password": "CHANGE_ME"
+      },
+      "sort_order": 10
+    }
+  ],
+  "skud": {
+    "controller": {
+      "code": "ACS-01",
+      "name": "Контроллер СКУД объекта",
+      "vendor": "PERCo",
+      "adapter_type": "simulator",
+      "connection": {
+        "base_url": "https://skud.example.internal",
+        "username": "CHANGE_ME",
+        "password": "CHANGE_ME"
+      }
+    },
+    "access_points": [
+      {
+        "code": "KP1",
+        "name": "КПП-1 · центральный вход",
+        "kind": "turnstile",
+        "location": "Центральный вход",
+        "remote_open_enabled": true,
+        "default_open_seconds": 5
+      }
+    ]
+  },
+  "turbine": null
+}
+```
+
+```bash
+curl -i -X POST \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data-binary @house.json \
+  http://localhost:8000/api/v1/admin/boiler-houses/full
+```
+
+Ответ `201 Created`:
+
+```json
+{
+  "id": "<HOUSE_UUID>",
+  "code": "KT-013",
+  "version": 1,
+  "boilers": [{"id": "<uuid>", "code": "B01"}, {"id": "<uuid>", "code": "B02"}],
+  "parameters": [{"id": "<uuid>", "code": "gas_pressure"}],
+  "cameras": [{"id": "<uuid>", "code": "CAM-B01"}],
+  "access_controller": {"id": "<uuid>", "code": "ACS-01"},
+  "access_points": [{"id": "<uuid>", "code": "KP1"}],
+  "turbine": null,
+  "warnings": []
+}
+```
+
+Примечания:
+
+- Секреты подключений камер и СКУД шифруются `CONNECTION_ENCRYPTION_KEY` (AES-GCM) и не возвращаются API.
+- Если указать `adapter_type: "perco"` при выключенном адаптере PERCo, котельная создаётся с предупреждением в `warnings`; реальное соединение не выполняется.
+- Ошибка в дочерней записи (например, дублирующийся код, неизвестный `boiler_code`, сумма долей ≠ 1.0, неверный порядок порогов) возвращает `422` с деталями и не оставляет частично созданных записей.
+- Также доступны `GET/PATCH/DELETE /api/v1/admin/boiler-houses/{id}`, CRUD котлов/параметров/камер/контроллера/точек доступа/ГТУ, массовое редактирование (`bulk`) и оптимистичная блокировка через `If-Match` (версия объекта).
+
+## 10. Интеграционный API: ключи источников, телеметрия, события СКУД
+
+Интеграционные эндпоинты `/api/v1/integrations/{source_code}/...` аутентифицируются **не пользовательским JWT**, а ключом источника: заголовок `X-Integration-Token: <token>` или `Authorization: Bearer <token>`. В БД хранится только `SHA-256(token)` в hex в `integration_credentials.token_hash`. Ключ имеет `scopes` и список доступных объектов `house_ids` (JSON-массив UUID-строк).
+
+### 10.1. Провизнинг источника
+
+Отдельного admin-эндпоинта для создания интеграционных ключей нет; запись создаётся SQL-командой (или миграцией/скриптом эксплуатации). Пример для Docker Compose (замените `demo-source` и код котельной `KT-001`; домен котельной должен существовать, например после `seed_demo`):
+
+```bash
+SOURCE_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+TOKEN_HASH="$(python -c 'import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest())' "$SOURCE_TOKEN")"
+
+docker compose exec -T postgres psql -U boiler -d boiler -v ON_ERROR_STOP=1 -v token_hash="$TOKEN_HASH" <<'SQL'
+INSERT INTO integration_credentials
+  (id, code, name, token_hash, scopes, house_ids, is_active, description, created_at, updated_at)
+VALUES
+  (gen_random_uuid(),
+   'demo-source',
+   'Демо-источник телеметрии и СКУД',
+   :'token_hash',
+   '["telemetry:write","skud:events","skud:states","camera:states"]'::jsonb,
+   (SELECT jsonb_build_array(id::text) FROM boiler_houses WHERE code = 'KT-001'),
+   true,
+   'Учебный источник',
+   now(),
+   now())
+ON CONFLICT (code) DO UPDATE SET
+  name = EXCLUDED.name,
+  token_hash = EXCLUDED.token_hash,
+  scopes = EXCLUDED.scopes,
+  house_ids = EXCLUDED.house_ids,
+  is_active = true,
+  updated_at = now();
+SQL
+
+echo "SOURCE_TOKEN=$SOURCE_TOKEN"   # сохраните токен: в БД хранится только его SHA-256
+```
+
+Чтобы привязать источник к нескольким котельным, замените подзапрос на `(SELECT jsonb_agg(id::text) FROM boiler_houses WHERE code IN ('KT-001','KT-002'))`. Для локального PostgreSQL без Docker выполните тот же `INSERT` через `psql` с вашими параметрами подключения.
+
+Scopes:
+
+- `telemetry:write` — `POST /api/v1/integrations/{source_code}/telemetry/batch`;
+- `skud:events` — `POST /api/v1/integrations/{source_code}/skud/events`;
+- `skud:states` — `POST /api/v1/integrations/{source_code}/skud/states`;
+- `camera:states` — `POST /api/v1/integrations/{source_code}/camera/states`.
+
+Неизвестный/неактивный ключ или отсутствие scope дают `401`/`403`; в аудит пишется `integration.auth_failed` без секрета. Параметр `Idempotency-Key` для телеметрии и событий СКУД необязателен, но при повторной отправке с тем же ключом возвращается сохранённый результат с `"replayed": true` и повторной обработки нет.
+
+### 10.2. Пакет телеметрии
+
+`source_tag` должен совпадать с `HouseParameter.source_tag` котельной из `house_ids`. В демо-данных для `KT-001` это, например, `KT001.H.GAS_PRESSURE` (параметр объекта) и `KT001.B01.BOILER_PRESSURE` (параметр котла `B01`): формат `KT001.<H|B01>.<CODE_UPPER>`.
+
+```bash
+TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+curl -i -X POST \
+  -H "X-Integration-Token: $SOURCE_TOKEN" \
+  -H "Idempotency-Key: telemetry-kt001-20261228-001" \
+  -H "Content-Type: application/json" \
+  -d "{\"source\":\"api\",\"samples\":[{\"source_tag\":\"KT001.H.GAS_PRESSURE\",\"value\":2.47,\"quality\":\"good\",\"source_ts\":\"$TS\",\"source\":\"api\"}]}" \
+  http://localhost:8000/api/v1/integrations/demo-source/telemetry/batch
+```
+
+Ответ `200`:
+
+```json
+{
+  "accepted": 1,
+  "rejected": 0,
+  "errors": [],
+  "house_ids": ["<HOUSE_UUID>"]
+}
+```
+
+Повтор с тем же `Idempotency-Key` вернёт тот же ответ с `"replayed": true`. Если тег не найден — `errors: [{"index":0,"source_tag":"...","error":"SOURCE_TAG_NOT_FOUND"}]`; если котельная не привязана к ключу — `HOUSE_NOT_BOUND`. Значения выше `warn_high`/ниже `warn_low` создают предупреждение, выше `alarm_high`/ниже `alarm_low` — аварию; `quality=bad` не заменяет последнее хорошее значение. События `telemetry.updated` уходят в WebSocket через outbox.
+
+### 10.3. События доступа СКУД
+
+```bash
+TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+curl -i -X POST \
+  -H "X-Integration-Token: $SOURCE_TOKEN" \
+  -H "Idempotency-Key: skud-kt001-20261228-001" \
+  -H "Content-Type: application/json" \
+  -d "{\"events\":[{\"external_event_id\":\"PERCO-0001\",\"house_id\":\"<HOUSE_UUID>\",\"controller_code\":\"ACS-01\",\"access_point_code\":\"KP1\",\"event_ts\":\"$TS\",\"direction\":\"in\",\"result\":\"granted\",\"method\":\"card\",\"person_id\":null,\"card_number\":\"0001234567\",\"simulated\":false}]}" \
+  http://localhost:8000/api/v1/integrations/demo-source/skud/events
+```
+
+Ответ `200`:
+
+```json
+{
+  "accepted": 1,
+  "duplicates": 0,
+  "anomalies": 0,
+  "results": [
+    {
+      "external_event_id": "PERCO-0001",
+      "status": "accepted",
+      "event_id": "<EVENT_UUID>",
+      "visit_delta": null,
+      "anomaly": null
+    }
+  ],
+  "house_ids": ["<HOUSE_UUID>"]
+}
+```
+
+- Повтор `external_event_id` для того же контроллера не создаёт дубль: `duplicates++`, а в `results` — `{"status":"duplicate","event_id":"..."}`.
+- Событие `granted` с `direction: "in"`/`"out"` меняет открытые визиты и присутствие **только если найден человек** (`person_id` или активная карта по `card_number`). Без человека событие сохраняется, но `visit_delta: null`.
+- `denied` не меняет присутствие; `out` без открытого визита сохраняется с `is_anomaly: true` и `anomaly: "Выход без открытого визита"` (счётчик присутствия не становится отрицательным).
+- Повтор всего запроса с тем же `Idempotency-Key` возвращает закэшированный результат с `"replayed": true`.
+
+Пример состояний точек доступа и камер (отдельные scopes):
+
+```bash
+curl -s -X POST -H "X-Integration-Token: $SOURCE_TOKEN" -H "Content-Type: application/json" \
+  -d '{"states":[{"access_point_code":"KP1","controller_code":"ACS-01","connection_state":"online","lock_state":"locked","door_state":"closed"}]}' \
+  http://localhost:8000/api/v1/integrations/demo-source/skud/states
+# {"updated":1}
+
+curl -s -X POST -H "X-Integration-Token: $SOURCE_TOKEN" -H "Content-Type: application/json" \
+  -d '{"states":[{"camera_code":"CAM-B01","state":"online"}]}' \
+  http://localhost:8000/api/v1/integrations/demo-source/camera/states
+# {"updated":1}
+```
+
+## 11. Команда двери с `Idempotency-Key`
+
+Команда доступна ролям `DISPATCHER` и `SUPERVISOR` (у `OBSERVER` — `403`), только по точке доступа назначенной пользователю котельной, с `remote_open_enabled=true` для открытия. Требуется подтверждение паролем текущего пользователя (step-up), `confirm=true`, причина не короче 3 символов и `Idempotency-Key` длиной 8–128 символов. `open_seconds` — от 1 до 30 (по умолчанию `default_open_seconds` точки).
+
+```bash
+# 1. Получить access-токен пользователя (см. раздел 8.2) и точки доступа
+curl -s -H "Authorization: Bearer $USER_TOKEN" \
+  "http://localhost:8000/api/v1/skud/access-points?house_id=<HOUSE_UUID>"
+# выберите id точки KP1 с remote_open_enabled=true → POINT_ID
+
+# 2. Открыть дверь
+curl -i -X POST \
+  -H "Authorization: Bearer $USER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: door-kp1-20261228-001" \
+  -d '{"confirm":true,"reason":"Пропуск подрядчика","password":"DemoPass-12345","open_seconds":5}' \
+  "http://localhost:8000/api/v1/skud/access-points/$POINT_ID/remote-open"
+```
+
+Первый запрос возвращает `201 Created` с объектом команды:
+
+```json
+{
+  "id": "<COMMAND_UUID>",
+  "house_id": "<HOUSE_UUID>",
+  "access_point_id": "<POINT_UUID>",
+  "command": "open",
+  "state": "succeeded",
+  "requested_by": "<USER_UUID>",
+  "requested_by_name": "Диспетчер (демо)",
+  "reason": "Пропуск подрядчика",
+  "open_seconds": 5,
+  "idempotency_key": "door-kp1-20261228-001",
+  "simulated": true,
+  "replayed": false,
+  "error_message": null
+}
+```
+
+- Повтор с тем же `Idempotency-Key` возвращает `200` с тем же `id` и `"replayed": true`, повторная отправка на контроллер не выполняется.
+- Другая команда на ту же точку, пока предыдущая в состоянии `requested`/`sent`/`acknowledged`, возвращает `409`; проверка сериализуется блокировкой строки и advisory-lock в PostgreSQL.
+- Досрочное закрытие: `POST /api/v1/skud/access-points/{point_id}/remote-close` с теми же заголовками и телом (`confirm`, `reason`, `password`; `command` будет `"close"`).
+- Статус команды: `GET /api/v1/skud/commands/{command_id}`; журнал: `GET /api/v1/skud/commands?house_id=<HOUSE_UUID>&limit=100`.
+- Аудит: `GET /api/v1/admin/audit-log?entity_type=door_command` (или `?action=skud.door_command`) — фиксируются инициатор, причина, команда, состояние, `simulated`, `lock_state`/`door_state`, `early_close`; неверный пароль пишется как `skud.command_stepup_failed`. Пароль и номера карт не попадают в аудит и raw-payload.
+- Безопасность реальных команд: при `SKUD_REAL_COMMANDS_ENABLED=false` реальная точка получает `409 REAL_COMMANDS_DISABLED`; при offline/unknown контроллере — `409 CONTROLLER_OFFLINE`. Неподтверждённая команда никогда не считается успехом: `failed`/`cancelled` не меняют последнее известное состояние замка, `timeout` переводит `lock_state`/`door_state` в `unknown` и сбрасывает `lock_until`. Только подтверждённое `succeeded` с `lock_state=unlocked` разблокирует замок; для симулятора автозакрытие выполняет планировщик по `lock_until`.
+
+## 12. Тесты
+
+Тесты находятся в `backend/tests`:
+
+- `unit/test_core.py` — базовые unit-проверки;
+- `security/test_security.py` — безопасность (пароли, JWT, секреты, права);
+- `integration/test_auth.py`, `test_houses_admin.py`, `test_telemetry_alarms.py`, `test_skud.py`, `test_reports_energy.py`, `test_access_ws.py` — интеграционные тесты на PostgreSQL;
+- `integration/test_acceptance_live.py` — приёмочный тест через реальный процесс uvicorn (порт 18091): админ-вход, `/full`, пользователи и роли, симулятор, WebSocket, сохранность после перезапуска.
+
+Интеграционные тесты используют PostgreSQL, а не SQLite-замену. `TEST_DATABASE_URL` должен указывать на отдельную тестовую БД: `conftest.py` пересоздаёт схему `public` и накатывает Alembic. Не направляйте тесты на production-БД.
+
+```bash
+cd backend
+pip install -e ".[dev]"
+
+# Создайте отдельную БД, например:
+# createdb -U boiler boiler_test
+
+# Linux/macOS:
+export TEST_DATABASE_URL="postgresql+asyncpg://boiler:boiler_dev_only@localhost:5432/boiler_test"
+export PYTHONUTF8=1
+pytest
+
+# Windows PowerShell:
+$env:TEST_DATABASE_URL = "postgresql+asyncpg://boiler:boiler_dev_only@localhost:5432/boiler_test"
+$env:PYTHONUTF8 = "1"
+pytest
+
+# Отдельный live-тест (порт 18091 должен быть свободен)
+pytest tests/integration/test_acceptance_live.py
+```
+
+В среде разработки последний полный прогон на PostgreSQL дал **77 passed** (включая live-тест). Для проверки миграций отдельно: `alembic upgrade head` и `alembic current`.
+
+> В `docker-compose.yml` порт PostgreSQL не опубликован на хост. Для тестов с PostgreSQL из Compose опубликуйте порт `5432` в локальной конфигурации или запускайте тесты против отдельного локального PostgreSQL, как в примере выше.
+
+## 13. Резервное копирование PostgreSQL
+
+```bash
+# Дамп в кастомном формате (bash/Linux/macOS)
+docker compose exec -T postgres pg_dump -U boiler -Fc boiler > boiler.dump
+
+# Восстановление (остановите прикладные сервисы, чтобы не было активных запросов)
+docker compose stop api worker beat simulator
+docker compose exec -T postgres pg_restore -U boiler -d boiler --clean --if-exists < boiler.dump
+docker compose start api worker beat simulator
+```
+
+Вариант без бинарного перенаправления через shell (удобно в PowerShell, где `>` может исказить двоичный поток):
+
+```bash
+docker compose exec -T postgres pg_dump -U boiler -Fc --file=/tmp/boiler.dump boiler
+docker compose cp postgres:/tmp/boiler.dump ./boiler.dump
+
+docker compose stop api worker beat simulator
+docker compose cp ./boiler.dump postgres:/tmp/boiler.dump
+docker compose exec -T postgres pg_restore -U boiler -d boiler --clean --if-exists /tmp/boiler.dump
+docker compose start api worker beat simulator
+```
+
+Для чистой БД можно создать её заново (`createdb -U boiler boiler`) и восстановить без `--clean`. Снимки камер и локальные файлы хранятся отдельно в volume `snapshots` (или в S3) и в дамп PostgreSQL не входят — их следует копировать отдельно.
+
+## 14. Внешние адаптеры: подключение, проверенные и непроверенные соединения
+
+### 14.1. Как подключать
+
+- **Телеметрия реального источника** — предпочтительный проверенный путь: `POST /api/v1/integrations/{source_code}/telemetry/batch` (раздел 10) с ключом источника, привязанным к котельным, и `source_tag`, совпадающими с параметрами объектов.
+- **СКУД реального контроллера** — события через `POST .../skud/events`, состояния через `POST .../skud/states`; для реальных команд дверей адаптер должен быть настроен и включён `SKUD_REAL_COMMANDS_ENABLED=true`. Пока используется `SKUD_ADAPTER=perco`, `SKUD_PERCO_BASE_URL` и `adapter_type=perco`; адаптер **не содержит выдуманных URL PERCo**: без официальной документации API он возвращает `unknown`/`failed` и никогда не сообщает физический успех.
+- **OpenSCADA (read-only)** — `OPENSCADA_ADAPTER_ENABLED=true`, `OPENSCADA_BASE_URL`, `OPENSCADA_USERNAME`, `OPENSCADA_PASSWORD`. Адаптер умеет проверить доступность `OPENSCADA_BASE_URL` (`health`), но не выдумывает конечные точки чтения: `read()` вернёт ошибку «документированные конечные точки OpenSCADA не настроены», пока они не реализованы по официальной документации.
+- **Камеры (MediaMTX / go2rtc)** — `CAMERA_ADAPTER=media_mtx` или `go2rtc`, `CAMERA_GATEWAY_URL` (базовый URL шлюза). Адаптер проверяет `/v3/paths/list` (MediaMTX) или `/api/streams` (go2rtc), выдаёт краткоживущие ссылки воспроизведения WebRTC (без возврата `rtsp://` и секретов). Реальные RTSP-потоки в браузерном демо не проверялись. Снимки: `SNAPSHOT_STORAGE=local` с `SNAPSHOT_LOCAL_DIR` или S3-совместимое хранилище (`S3_*`).
+- **E-mail** — `EMAIL_ADAPTER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_USE_TLS`. При пустом `SMTP_HOST` доставка не выполняется и получает явный статус ошибки; реальный SMTP не проверялся.
+- **MAX** — `MAX_ADAPTER=disabled` по умолчанию. При `api` с `MAX_API_BASE_URL` и `MAX_API_TOKEN` адаптер всё равно не содержит выдуманных конечных точек и возвращает ошибку до появления официальной документации API; реальная отправка не проверялась.
+- **Симуляторы** — `SIMULATOR_ENABLED=true`, `SIMULATOR_INTERVAL_SECONDS`, `scripts.simulate`, `SKUD_ADAPTER=simulator` (по умолчанию). Симулированные данные и команды помечаются `simulated=true`/`X-Simulated: true`.
+
+### 14.2. Проверено и не проверено
+
+**Проверено в ходе разработки:**
+
+- PostgreSQL: миграция `0001_initial`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (77 passed) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
+- REST API и входы admin/user, раздельные cookie, роли и ограничения доступа к объектам, идемпотентность телеметрии/СКУД/команд дверей, аудит без секретов.
+- Серверный режим `index.html` в headless Chrome (CDP): загрузка `/dashboard`, вход `demo.dispatcher`/`demo.observer`, карточки/разделы/вкладки, СКУД-модалка, заметки, аварии и квитирование, снимок, автозакрытие двери, скрытие демо-элементов, отсутствие токенов в `localStorage`/`sessionStorage`; автономный `file://` режим — 12 карточек без ошибок консоли.
+- Интеграционный API с реальными HTTP-запросами (в автотестах), JWT/refresh-ротация, WS-тикеты и закрытие `4401`.
+
+**Не проверено (требует реального стенда/оборудования):**
+
+- Docker Compose целиком (`docker compose up --build`, сервисы worker/beat/simulator) — Docker Compose не был установлен в среде разработки; конфигурация подготовлена, но в реальном Compose-стенде не запускалась.
+- Реальный PERCo (контроллер, API, команды дверей), реальный OpenSCADA (источник телеметрии), реальный MAX, реальный SMTP-сервер.
+- Реальный видеошлюз MediaMTX/go2rtc, RTSP-камеры и S3-хранилище снимков; воспроизведение WebRTC в браузере.
+- HTTPS-прокси, `COOKIE_SECURE=true` на реальном домене, production-нагрузка и реальные интеграционные ключи заказчика.
+
+## 15. Подключение текущего фронтенда
+
+### 15.1. Базовый URL и режимы
+
+- Открытие `index.html` по `file://`, на GitHub Pages или по любому пути, кроме `/dashboard`/`/dashboard/`, по `http(s)` включает **автономное демо** (12 объектов, демо-роль, имитация, локальный архив, погода Open-Meteo). Дизайн не изменён.
+- На сервере `GET /dashboard` отдаёт тот же `index.html`; при `location.protocol` `http:`/`https:` и `pathname` `/dashboard` или `/dashboard/` включается серверный режим.
+- `API_BASE = '/api/v1'` — тот же origin, что и `/dashboard`; хардкода хоста нет. WebSocket использует `ws://`/`wss://` от текущего origin. При публикации за reverse proxy проксируйте `/api/v1`, `/api/v1/ws`, `/login`, `/admin`, `/dashboard`, `/static` на API-сервис.
+- Токен доступа хранится только в памяти JS; refresh — в HttpOnly `SameSite=Strict` cookie; на `401` выполняется single-flight `POST /auth/user/refresh` и повтор запроса.
+- В серверном режиме скрыты/отключены: демо-переключатель роли, кнопки симуляции, пауза, демо-уведомления и переключение ГТУ; роль, ФИО и `house_ids` берутся из `/auth/user/me`; при отсутствии сессии показывается оверлей «Требуется вход» со ссылкой на `/login`.
+
+### 15.2. Оба входа
+
+| Страница | Запрос входа | Cookie | Успешный переход | Дальнейшая загрузка |
+|---|---|---|---|---|
+| `/login` | `POST /api/v1/auth/user/login` (`login`, `password`) | `bh_user_refresh` (`Path=/api/v1/auth/user`) | `/dashboard` | `POST /api/v1/auth/user/refresh` → `GET /api/v1/auth/user/me` → снимки REST |
+| `/admin/login` | `POST /api/v1/auth/admin/login` (`login`, `password`) | `bh_admin_refresh` (`Path=/api/v1/auth/admin`) | `/admin` | `admin.js`: `POST /api/v1/auth/admin/refresh` → админ-API с Bearer в памяти |
+
+Админ-панель и `/login` используют `fetch` с `credentials: 'same-origin'`, access-токен не сохраняют в `localStorage`/`sessionStorage` (и `login.html` также не пишет его в `sessionStorage`). Выход пользователя — `POST /api/v1/auth/user/logout` с последующим переходом на `/login`.
+
+### 15.3. REST-снимки при загрузке `/dashboard`
+
+После успешного `/auth/user/refresh` и `/auth/user/me` фронтенд загружает:
+
+- `GET /api/v1/houses` — список доступных котельных с координатами карты, статусами, счётчиками и агрегатами;
+- `GET /api/v1/houses/{id}` для выбранных/всех доступных объектов — котлы, параметры, камеры, точки доступа, СКУД, ГТУ, энергопотребление;
+- `GET /api/v1/events?limit=300`, `GET /api/v1/alarms?page_size=300`, `GET /api/v1/activity?limit=300`, `GET /api/v1/shift-notes?limit=200`;
+- `GET /api/v1/skud/access-points`, `GET /api/v1/skud/events?limit=200`, `GET /api/v1/skud/presence`, `GET /api/v1/skud/summary`, `GET /api/v1/skud/commands?limit=100`;
+- `GET /api/v1/notification-rules`.
+
+При переподключении WS и событиях `subscribe`/`refresh` сервер присылает `snapshot` для сверки состава объектов и активных аварий; при изменении состава котельных фронтенд перезагружает снимок.
+
+### 15.4. WebSocket-тикеты и события
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $USER_TOKEN" \
+  http://localhost:8000/api/v1/auth/user/ws-ticket
+# {"ticket":"<одноразовый_тикет>","expires_in":30}
+```
+
+- Подключение: `GET /api/v1/ws?ticket=<ticket>` (WebSocket `ws://`/`wss://`). Тикет одноразовый, TTL 30 с (`WS_TICKET_TTL_SECONDS`). Для админ-панели аналогично `POST /api/v1/auth/admin/ws-ticket`.
+- Первые сообщения сервера: `{"type":"hello",...}` (список `event_types`), затем `{"type":"snapshot","houses":[...],"active_alarms":[...],"skud":{...},"ts":...}`.
+- Далее приходят события в конверте `{"event_id":"...","event_type":"...","occurred_at":"...","house_id":"...","payload":{...}}`: `telemetry.updated`, `house.status_changed`, `alarm.raised`, `alarm.acknowledged`, `alarm.cleared`, `camera.status_changed`, `skud.access_event`, `skud.door_state_changed`, `skud.command_updated`, `presence.changed`, `activity.created`, `event.created`.
+- Сервер отправляет `{"type":"ping"}` каждые 25 с простоя; клиент отвечает `pong`. Клиент может отправить `{"type":"ping"}`, `{"type":"subscribe"}` или `{"type":"refresh"}` — в ответ придёт актуальный `snapshot`.
+- При недействительном/просроченном тикете, отзыве сессии или потере прав соединение закрывается с кодом `4401`; фронтенд пытается обновить токен/переподключиться, при неудаче — переходит на `/login`. Доступ к событиям фильтруется по текущим `house_ids` пользователя на сервере при каждой доставке.
+
+### 15.5. Действия из интерфейса
+
+| Действие UI | Запрос |
+|---|---|
+| Квитировать аварию/предупреждение | `POST /api/v1/alarms/{alarm_id}/ack` |
+| Квитировать несколько | `POST /api/v1/alarms/ack-batch` с `{"alarm_ids":[...]}` |
+| Открыть снимок камеры по аварии | `GET /api/v1/alarms/{alarm_id}/snapshot` (blob, `X-Simulated`) |
+| Добавить заметку смены | `POST /api/v1/shift-notes` с `{"house_id":"...","text":"..."}` |
+| Открыть дверь | `POST /api/v1/skud/access-points/{id}/remote-open` с `Idempotency-Key`, `confirm`, `reason`, `password`, `open_seconds` |
+| Закрыть дверь досрочно | `POST /api/v1/skud/access-points/{id}/remote-close` с тем же форматом |
+| Сохранить правила уведомлений | `PATCH /api/v1/notification-rules/{rule_id}` (только `SUPERVISOR`; для `DISPATCHER`/`OBSERVER` кнопка сохранения заблокирована) |
+| Выйти | `POST /api/v1/auth/user/logout` |
+
+### 15.6. Карта «ответ API → карточки и таблицы»
+
+| Ответ API | Куда попадает в интерфейсе |
+|---|---|
+| `GET /houses` + `GET /houses/{id}` | Сводные карточки объектов (`HOUSES`), счётчики статусов «В норме / предупреждения / аварии / offline», карта `#/map`, параметры мнемосхемы, котлы и панель «Агрегаты котельной · энергопотребление», состав камер, точек доступа и ГТУ; в серверном режиме ГТУ только отображается |
+| `GET /events` + `GET /alarms` | Верхний баннер аварий/предупреждений, тосты, счётчики непринятых, вкладка «Журнал» (`#/log`): жизненный цикл «поднято → принято → восстановлено», кнопки квитирования, снимок при аварии |
+| `GET /activity` + `GET /shift-notes` | Журнал действий диспетчера и заметки смены в `#/log`; заметки дедуплицируются при слиянии с WS-событиями |
+| `GET /skud/access-points`, `/skud/events`, `/skud/presence`, `/skud/summary`, `/skud/commands` | Раздел `#/skud`, вкладка «СКУД» карточки объекта: счётчики проходов/внутри/замков, лента проходов, кто внутри, журнал команд, модалка удалённого открытия/досрочного закрытия |
+| `GET /notification-rules` | Раздел `#/notify`: 4 правила (аварии, предупреждения, СКУД, энергоэффективность), каналы, получатели, шаблоны; тестовая кнопка в серверном режиме показывает информационный тост |
+| WS-события (`telemetry.updated`, `alarm.*`, `skud.*`, `presence.changed`, `activity.created`, `camera.status_changed`, `house.status_changed`) | Живое обновление значений параметров, статусов и бейджей, баннеров/аварий, замков и ленты СКУД, присутствия, камер и журналов без перезагрузки страницы |
+| `GET /auth/user/me`, `POST /auth/user/refresh`, `POST /auth/user/ws-ticket` | Бейдж пользователя и роли, статус «СЕРВЕР · ОНЛАЙН», WS-подключение, проверка сессии при загрузке и переподключении |
+
+### 15.7. Что в серверном UI работает иначе
+
+- `#/archive` — демонстрационная ретроспектива, формируемая в браузере; серверные `GET /api/v1/houses/{id}/telemetry` и `/telemetry/export` доступны в API, но UI-архив их не использует (в интерфейсе есть пометка об этом).
+- Погода — как и в автономном демо, запрашивается браузером у Open-Meteo; серверный backend погоду не проксирует.
+- CSV-экспорт и сменный отчёт формируются в браузере; серверные `GET /api/v1/reports/shift`, `/reports/shift/export`, `/energy/export`, `/events/export`, `/skud/export`, `/houses/{id}/telemetry/export` существуют в API. `GET /api/v1/reports/shift/pdf` возвращает информационный ответ (PDF — печатью браузера).
+- Вкладка камер получает список и состояния камер из `/houses/{id}`; видеопотоки в демо-стенде имитируются в браузере. Серверный API воспроизведения (`/api/v1/cameras`, `POST /api/v1/cameras/{id}/playback-token`) и интеграционный приём состояний камер реализованы, но реальный видеошлюз не проверялся.
+- ГТУ: сервер отдаёт состояние, в серверном UI управление заблокировано (в API нет команды управления ГТУ).
+- Уведомления email/MAX зависят от внешних адаптеров (раздел 14); тестовая кнопка в серверном UI не отправляет реальное сообщение.

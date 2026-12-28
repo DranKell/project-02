@@ -1,0 +1,124 @@
+"""Append-only audit records and activity log helpers."""
+import uuid
+from datetime import datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.logging import sanitize
+from app.models.accounts import AuditLog, User
+from app.models.alarms import ActivityLog
+from app.services.context import ClientInfo, Principal, utcnow
+
+
+def _jsonable(obj):
+    """Convert UUID/datetime values so that audit differences are JSON serializable."""
+    if isinstance(obj, dict):
+        return {str(k): _jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple, set)):
+        return [_jsonable(v) for v in obj]
+    if isinstance(obj, uuid.UUID):
+        return str(obj)
+    if isinstance(obj, datetime):
+        return obj.isoformat()
+    return obj
+
+
+def _clean(data) -> dict | None:
+    if data is None:
+        return None
+    return sanitize(_jsonable(data))
+
+
+async def write_audit(
+    db: AsyncSession,
+    *,
+    action: str,
+    entity_type: str,
+    entity_id: str | uuid.UUID | None = None,
+    house_id: uuid.UUID | None = None,
+    before: dict | None = None,
+    after: dict | None = None,
+    actor: Principal | None = None,
+    actor_id: uuid.UUID | None = None,
+    actor_login: str | None = None,
+    actor_role: str | None = None,
+    info: ClientInfo | None = None,
+    created_at: datetime | None = None,
+) -> AuditLog:
+    rec = AuditLog(
+        actor_id=actor.id if actor else actor_id,
+        actor_login=actor.login if actor else actor_login,
+        actor_role=actor.role if actor else actor_role,
+        action=action,
+        entity_type=entity_type,
+        entity_id=str(entity_id) if entity_id is not None else None,
+        house_id=house_id,
+        before_data=_clean(before),
+        after_data=_clean(after),
+        request_id=info.request_id if info else None,
+        correlation_id=info.correlation_id if info else None,
+        ip_address=info.ip if info else None,
+        user_agent=info.user_agent if info else None,
+        created_at=created_at or utcnow(),
+    )
+    db.add(rec)
+    await db.flush()
+    return rec
+
+
+def add_activity(
+    db: AsyncSession,
+    *,
+    text: str,
+    type: str = "system",
+    house_id: uuid.UUID | None = None,
+    actor: Principal | User | None = None,
+    actor_name: str | None = None,
+    actor_role: str | None = None,
+    created_at: datetime | None = None,
+) -> ActivityLog:
+    rec = ActivityLog(
+        house_id=house_id,
+        type=type,
+        actor_id=actor.id if actor is not None else None,
+        actor_name=actor_name if actor_name is not None else (getattr(actor, "full_name", "") or ""),
+        actor_role=actor_role if actor_role is not None else (getattr(actor, "role", None)),
+        text=text[:1024],
+        created_at=created_at or utcnow(),
+    )
+    db.add(rec)
+    return rec
+
+
+async def list_audit(
+    db: AsyncSession,
+    *,
+    action: str | None = None,
+    entity_type: str | None = None,
+    entity_id: str | None = None,
+    actor_id: uuid.UUID | None = None,
+    house_id: uuid.UUID | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    page: int = 1,
+    page_size: int = 50,
+) -> tuple[list[AuditLog], int]:
+    stmt = select(AuditLog)
+    if action:
+        stmt = stmt.where(AuditLog.action == action)
+    if entity_type:
+        stmt = stmt.where(AuditLog.entity_type == entity_type)
+    if entity_id:
+        stmt = stmt.where(AuditLog.entity_id == entity_id)
+    if actor_id:
+        stmt = stmt.where(AuditLog.actor_id == actor_id)
+    if house_id:
+        stmt = stmt.where(AuditLog.house_id == house_id)
+    if date_from:
+        stmt = stmt.where(AuditLog.created_at >= date_from)
+    if date_to:
+        stmt = stmt.where(AuditLog.created_at < date_to)
+    total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+    rows = (await db.execute(stmt.order_by(AuditLog.created_at.desc()).offset((page - 1) * page_size).limit(page_size))).scalars().all()
+    return list(rows), int(total)

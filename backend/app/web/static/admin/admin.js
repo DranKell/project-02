@@ -1,0 +1,405 @@
+/* Admin panel: vanilla JavaScript, the same protected admin API as every other client. */
+(function () {
+  'use strict';
+  var REALM = 'admin';
+  var API = '/api/v1';
+  var token = null;
+  var me = null;
+  var refreshTimer = null;
+
+  function $(s, root) { return (root || document).querySelector(s); }
+  function $$(s, root) { return Array.prototype.slice.call((root || document).querySelectorAll(s)); }
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function toast(msg, kind) { var t = $('#toast'); if (!t) return; t.textContent = msg; t.className = 'toast ' + (kind || ''); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.add('hidden'); }, 4200); }
+
+  async function refreshAccess() {
+    try {
+      var r = await fetch(API + '/auth/' + REALM + '/refresh', { method: 'POST', credentials: 'same-origin' });
+      if (!r.ok) return false;
+      var d = await r.json();
+      token = d.access_token; me = d.user;
+      scheduleRefresh(d.expires_in);
+      return true;
+    } catch (e) { return false; }
+  }
+  function scheduleRefresh(sec) {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refreshAccess, Math.max(10, (sec || 600) - 45) * 1000);
+  }
+
+  async function api(method, path, body, opts) {
+    opts = opts || {};
+    var headers = {};
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    if (body !== undefined && body !== null) headers['Content-Type'] = 'application/json';
+    if (opts.headers) Object.keys(opts.headers).forEach(function (k) { headers[k] = opts.headers[k]; });
+    var r = await fetch(API + path, { method: method, headers: headers, credentials: 'same-origin', body: body !== undefined && body !== null ? JSON.stringify(body) : undefined });
+    if (r.status === 401 && !opts.noRetry) {
+      var ok = await refreshAccess();
+      if (ok) return api(method, path, body, { headers: opts.headers, noRetry: true });
+      location.href = '/admin/login';
+      throw new Error('Требуется повторный вход');
+    }
+    var data = null;
+    try { data = await r.json(); } catch (e) { data = null; }
+    if (!r.ok) {
+      var err = data && data.error ? data.error : { message: 'Ошибка ' + r.status, details: [] };
+      var ex = new Error(err.message || ('Ошибка ' + r.status)); ex.code = err.code; ex.details = err.details || []; ex.status = r.status;
+      throw ex;
+    }
+    return data;
+  }
+
+  function showErr(el, e) {
+    var lines = [esc(e.message || String(e))];
+    if (e.details && e.details.length) {
+      lines.push('<ul>' + e.details.map(function (d) {
+        var loc = d.loc ? (Array.isArray(d.loc) ? d.loc.join('.') + ': ' : d.loc + ': ') : '';
+        return '<li>' + esc(loc + (d.msg || JSON.stringify(d))) + '</li>';
+      }).join('') + '</ul>');
+    }
+    el.innerHTML = lines.join(''); el.classList.remove('hidden');
+  }
+  function hideErr(el) { el.classList.add('hidden'); el.innerHTML = ''; }
+
+  // ---------- Tabs ----------
+  $$('#tabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      $$('#tabs button').forEach(function (x) { x.classList.toggle('active', x === b); });
+      $$('main .tab').forEach(function (t) { t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab); });
+      if (b.dataset.tab === 'users') loadUsers();
+      if (b.dataset.tab === 'houses') loadHouses();
+      if (b.dataset.tab === 'people') loadPeople();
+      if (b.dataset.tab === 'audit') loadAudit();
+    });
+  });
+
+  // ---------- Confirm modal ----------
+  var confirmCb = null;
+  window.__confirm = function (title, text, cb) { $('#confirm-title').textContent = title; $('#confirm-text').textContent = text; confirmCb = cb; $('#confirm-modal').classList.remove('hidden'); };
+  $('#confirm-no').addEventListener('click', function () { $('#confirm-modal').classList.add('hidden'); confirmCb = null; });
+  $('#confirm-yes').addEventListener('click', function () { var cb = confirmCb; $('#confirm-modal').classList.add('hidden'); confirmCb = null; if (cb) cb(); });
+
+  // ---------- USERS ----------
+  var usersCache = [];
+  async function loadUsers() {
+    var q = $('#users-q').value.trim();
+    try {
+      var data = await api('GET', '/admin/users?page_size=200' + (q ? '&q=' + encodeURIComponent(q) : ''));
+      usersCache = data.items;
+      var tb = $('#users-table tbody'); tb.innerHTML = '';
+      for (var i = 0; i < usersCache.length; i++) {
+        var u = usersCache[i];
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td><b>' + esc(u.login) + '</b></td><td>' + esc(u.full_name) + '</td><td><span class="chip">' + esc(u.role) + '</span></td><td>' + (u.is_active ? '<span class="chip ok">активен</span>' : '<span class="chip bad">отключён</span>') + '</td><td>' + (u.role === 'ADMIN' ? '<span class="muted">все объекты</span>' : (u.house_ids.length ? u.house_ids.length + ' шт.' : '<span class="muted">не назначены</span>')) + '</td><td><div class="rowbtns"><button class="btn sm" data-act="edit">Изменить</button><button class="btn sm ghost" data-act="reset">Сбросить пароль</button>' + (u.is_active ? '<button class="btn sm danger" data-act="deactivate">Отключить</button>' : '') + '</div></td>';
+        tr.querySelector('[data-act="edit"]').addEventListener('click', function (u) { return function () { openUserModal(u); }; }(u));
+        tr.querySelector('[data-act="reset"]').addEventListener('click', function (u) { return async function () {
+          var p = prompt('Новый пароль для ' + u.login + ' (минимум 8 символов)'); if (!p) return;
+          try { await api('POST', '/admin/users/' + u.id + '/reset-password', { new_password: p }); toast('Пароль сброшен, сессии пользователя отозваны', 'ok'); } catch (e) { toast(e.message, 'bad'); }
+        }; }(u));
+        var db = tr.querySelector('[data-act="deactivate"]');
+        if (db) db.addEventListener('click', function (u) { return function () { window.__confirm('Отключить пользователя?', 'Пользователь ' + u.login + ' потеряет доступ, его сессии будут отозваны.', async function () {
+          try { await api('POST', '/admin/users/' + u.id + '/deactivate'); toast('Пользователь отключён', 'ok'); loadUsers(); } catch (e) { toast(e.message, 'bad'); }
+        }); }; }(u));
+        tb.appendChild(tr);
+      }
+      if (!usersCache.length) tb.innerHTML = '<tr><td colspan="6" class="muted">Пользователи не найдены</td></tr>';
+    } catch (e) { showErr($('#users-err'), e); }
+  }
+  $('#users-q').addEventListener('input', function () { clearTimeout(window.__uq); window.__uq = setTimeout(loadUsers, 250); });
+  $('#user-new').addEventListener('click', function () { openUserModal(null); });
+
+  async function loadHouseChecks(selected) {
+    var box = $('#u-houses'); box.innerHTML = '';
+    try {
+      var data = await api('GET', '/admin/boiler-houses?page_size=200');
+      data.items.forEach(function (h) {
+        var l = document.createElement('label');
+        var c = document.createElement('input'); c.type = 'checkbox'; c.value = h.id; c.checked = (selected || []).indexOf(h.id) >= 0;
+        l.appendChild(c); l.appendChild(document.createTextNode(' ' + h.code + ' · ' + h.name + (h.is_deleted ? ' (удалена)' : '')));
+        box.appendChild(l);
+      });
+      if (!data.items.length) box.innerHTML = '<span class="muted">Котельных пока нет</span>';
+    } catch (e) { box.innerHTML = '<span class="muted">Не удалось загрузить котельные</span>'; }
+  }
+  function openUserModal(u) {
+    hideErr($('#user-err'));
+    $('#u-id').value = u ? u.id : '';
+    $('#u-login').value = u ? u.login : ''; $('#u-login').disabled = !!u;
+    $('#u-password').value = ''; $('#u-password').parentElement.style.display = u ? 'none' : '';
+    $('#u-fullname').value = u ? u.full_name : '';
+    $('#u-role').value = u ? u.role : 'SUPERVISOR';
+    $('#user-modal-title').textContent = u ? 'Пользователь: ' + u.login : 'Новый пользователь';
+    $('#u-access-box').style.display = (u && u.role === 'ADMIN') ? 'none' : '';
+    loadHouseChecks(u ? u.house_ids : []);
+    $('#user-modal').classList.remove('hidden');
+  }
+  $('#u-role').addEventListener('change', function () { $('#u-access-box').style.display = this.value === 'ADMIN' ? 'none' : ''; });
+  $('#user-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault(); hideErr($('#user-err'));
+    var id = $('#u-id').value;
+    var role = $('#u-role').value;
+    var houses = $$('#u-houses input:checked').map(function (c) { return c.value; });
+    try {
+      var saved;
+      if (!id) {
+        var body = { login: $('#u-login').value.trim(), password: $('#u-password').value, full_name: $('#u-fullname').value.trim(), role: role, is_active: true };
+        if (body.password.length < 8) throw { message: 'Пароль должен содержать не менее 8 символов' };
+        saved = await api('POST', '/admin/users', body);
+      } else {
+        saved = await api('PATCH', '/admin/users/' + id, { full_name: $('#u-fullname').value.trim(), role: role });
+      }
+      if (role !== 'ADMIN') await api('PUT', '/admin/users/' + saved.id + '/house-access', { house_ids: houses });
+      $('#user-modal').classList.add('hidden');
+      toast('Пользователь сохранён', 'ok'); loadUsers();
+    } catch (e) { showErr($('#user-err'), e); }
+  });
+
+  // ---------- PEOPLE ----------
+  async function loadPeople() {
+    var q = $('#people-q').value.trim();
+    try {
+      var data = await api('GET', '/admin/people?page_size=200' + (q ? '&q=' + encodeURIComponent(q) : ''));
+      var tb = $('#people-table tbody'); tb.innerHTML = '';
+      for (var p of data.items) {
+        var cards = [];
+        try { cards = (await api('GET', '/admin/access-cards?person_id=' + p.id + '&page_size=50')).items; } catch (e) {}
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td>' + esc(p.full_name) + '</td><td>' + esc(p.position || '') + '</td><td>' + esc(p.organization || '') + '</td><td>' + (p.is_active ? '<span class="chip ok">активен</span>' : '<span class="chip bad">отключён</span>') + '</td><td>' + (cards.length ? cards.map(function (c) { return esc(c.card_masked); }).join(', ') : '<span class="muted">нет</span>') + '</td><td><div class="rowbtns"><button class="btn sm" data-act="card">Выпустить карту</button></div></td>';
+        tr.querySelector('[data-act="card"]').addEventListener('click', function (p) { return async function () {
+          var num = prompt('Номер карты для ' + p.full_name + ' (буквы, цифры, дефис)'); if (!num) return;
+          try { await api('POST', '/admin/access-cards', { person_id: p.id, card_number: num.trim() }); toast('Карта выпущена (номер хранится только в виде хэша)', 'ok'); loadPeople(); } catch (e) { toast(e.message, 'bad'); }
+        }; }(p));
+        tb.appendChild(tr);
+      }
+      if (!data.items.length) tb.innerHTML = '<tr><td colspan="6" class="muted">Люди не найдены</td></tr>';
+    } catch (e) { showErr($('#people-err'), e); }
+  }
+  $('#people-q').addEventListener('input', function () { clearTimeout(window.__pq); window.__pq = setTimeout(loadPeople, 250); });
+  $('#person-new').addEventListener('click', async function () {
+    var name = prompt('ФИО'); if (!name) return;
+    var pos = prompt('Должность', '') || null; var org = prompt('Организация', '') || null;
+    try { await api('POST', '/admin/people', { full_name: name.trim(), position: pos, organization: org }); toast('Человек создан', 'ok'); loadPeople(); } catch (e) { toast(e.message, 'bad'); }
+  });
+
+  // ---------- AUDIT ----------
+  async function loadAudit() {
+    var ent = $('#audit-entity').value, q = $('#audit-q').value.trim();
+    try {
+      var data = await api('GET', '/admin/audit-log?page_size=200' + (ent ? '&entity_type=' + encodeURIComponent(ent) : '') + (q ? '&q=' + encodeURIComponent(q) : ''));
+      var tb = $('#audit-table tbody'); tb.innerHTML = '';
+      data.items.forEach(function (a) {
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td class="muted">' + esc((a.created_at || '').replace('T', ' ').slice(0, 19)) + '</td><td>' + esc(a.actor_login || '—') + '</td><td>' + esc(a.actor_role || '') + '</td><td><b>' + esc(a.action) + '</b></td><td>' + esc(a.entity_type) + (a.entity_id ? ' <span class="muted">' + esc(String(a.entity_id).slice(0, 8)) + '</span>' : '') + '</td><td>' + esc(a.house_id ? String(a.house_id).slice(0, 8) : '') + '</td><td class="mono">' + (a.before_data || a.after_data ? esc(JSON.stringify({ before: a.before_data, after: a.after_data })) : '') + '</td>';
+        tb.appendChild(tr);
+      });
+      if (!data.items.length) tb.innerHTML = '<tr><td colspan="7" class="muted">Записей нет</td></tr>';
+    } catch (e) { toast(e.message, 'bad'); }
+  }
+  $('#audit-refresh').addEventListener('click', loadAudit);
+  $('#audit-entity').addEventListener('change', loadAudit);
+  $('#audit-q').addEventListener('input', function () { clearTimeout(window.__aq); window.__aq = setTimeout(loadAudit, 300); });
+
+  // ---------- HOUSES ----------
+  async function loadHouses() {
+    var q = $('#houses-q').value.trim();
+    try {
+      var data = await api('GET', '/admin/boiler-houses?page_size=200' + (q ? '&q=' + encodeURIComponent(q) : ''));
+      var tb = $('#houses-table tbody'); tb.innerHTML = '';
+      for (var h of data.items) {
+        var stCls = h.status === 'normal' ? 'ok' : (h.status === 'offline' ? 'bad' : 'warn');
+        var stTxt = { normal: 'норма', warn: 'внимание', alarm: 'авария', offline: 'нет связи' }[h.status] || h.status;
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td><b>' + esc(h.code) + '</b></td><td>' + esc(h.name) + (h.is_deleted ? ' <span class="chip bad">удалена</span>' : '') + '</td><td>' + esc(h.address) + '</td><td><span class="chip ' + stCls + '">' + esc(stTxt) + '</span></td><td>v' + esc(h.version) + '</td><td><div class="rowbtns"><button class="btn sm" data-act="open">Открыть</button>' + (h.is_deleted ? '' : '<button class="btn sm danger" data-act="del">Удалить</button>') + '</div></td>';
+        tr.querySelector('[data-act="open"]').addEventListener('click', function (h) { return function () { openHouse(h.id); }; }(h));
+        var d = tr.querySelector('[data-act="del"]');
+        if (d) d.addEventListener('click', function (h) { return function () { window.__confirm('Удалить котельную?', 'Мягкое удаление: телеметрия и история сохранятся. Объект ' + h.name + ' перестанет отображаться пользователям.', async function () {
+          try { await api('DELETE', '/admin/boiler-houses/' + h.id); toast('Котельная удалена (мягко)', 'ok'); loadHouses(); $('#house-detail').classList.add('hidden'); } catch (e) { toast(e.message, 'bad'); }
+        }); }; }(h));
+        tb.appendChild(tr);
+      }
+      if (!data.items.length) tb.innerHTML = '<tr><td colspan="6" class="muted">Котельные не найдены</td></tr>';
+    } catch (e) { showErr($('#houses-err'), e); }
+  }
+  $('#houses-q').addEventListener('input', function () { clearTimeout(window.__hq); window.__hq = setTimeout(loadHouses, 250); });
+
+  async function openHouse(id) {
+    var box = $('#house-detail'); box.classList.remove('hidden'); box.innerHTML = '<div class="detail-card muted">Загрузка…</div>';
+    try {
+      var h = await api('GET', '/admin/boiler-houses/' + id);
+      var html = '<div class="detail-card"><h4>' + esc(h.code) + ' · ' + esc(h.name) + ' <span class="chip ' + (h.status === 'normal' ? 'ok' : h.status === 'offline' ? 'bad' : 'warn') + '">' + esc(h.status) + '</span></h4>';
+      html += '<div class="grid4"><label>Название<input data-f="name" value="' + esc(h.name) + '"></label><label>Короткое имя<input data-f="short_name" value="' + esc(h.short_name) + '"></label><label>Адрес<input data-f="address" value="' + esc(h.address) + '"></label><label>Часовой пояс<input data-f="timezone" value="' + esc(h.timezone) + '"></label><label>Карта X<input data-f="map_x" type="number" step="any" value="' + esc(h.map_x == null ? '' : h.map_x) + '"></label><label>Карта Y<input data-f="map_y" type="number" step="any" value="' + esc(h.map_y == null ? '' : h.map_y) + '"></label><label>Широта<input data-f="latitude" type="number" step="any" value="' + esc(h.latitude == null ? '' : h.latitude) + '"></label><label>Долгота<input data-f="longitude" type="number" step="any" value="' + esc(h.longitude == null ? '' : h.longitude) + '"></label></div><div class="actions"><button class="btn sm" id="hd-save">Сохранить (v' + h.version + ')</button></div></div>';
+      html += dynTable('Котлы', h.boilers, ['code', 'name', 'model', 'nominal_thermal_power_mw', 'nominal_electric_power_kw', 'load_share'], { code: 'Код', name: 'Название', model: 'Модель', nominal_thermal_power_mw: 'Мощн. тепл., МВт', nominal_electric_power_kw: 'Мощн. эл., кВт', load_share: 'Доля нагрузки' });
+      html += dynTable('Параметры', h.parameters, ['code', 'name', 'unit', 'source_tag', 'min_value', 'warn_low', 'warn_high', 'alarm_low', 'alarm_high', 'max_value', 'base_value'], { code: 'Код', name: 'Название', unit: 'Ед.', source_tag: 'Тег', min_value: 'min', warn_low: 'warn_low', warn_high: 'warn_high', alarm_low: 'alarm_low', alarm_high: 'alarm_high', max_value: 'max', base_value: 'base' }, '/parameters');
+      html += dynTable('Камеры', h.cameras.map(function (c) { return { code: c.code, name: c.name, location: c.location, protocol: c.protocol, sort_order: c.sort_order }; }), ['code', 'name', 'location', 'protocol'], { code: 'Код', name: 'Название', location: 'Расположение', protocol: 'Протокол' });
+      html += dynTable('Точки доступа', h.access_points.map(function (a) { return { code: a.code, name: a.name, kind: a.kind, location: a.location, remote_open_enabled: a.remote_open_enabled ? 'true' : 'false', default_open_seconds: a.default_open_seconds, connection_state: a.connection_state, lock_state: a.lock_state, door_state: a.door_state }; }), ['code', 'name', 'kind', 'location', 'remote_open_enabled', 'default_open_seconds'], { code: 'Код', name: 'Название', kind: 'Тип', location: 'Расположение', remote_open_enabled: 'Удал. откр. (true/false)', default_open_seconds: 'Сек. откр.' }, '/access-points');
+      html += '<div class="detail-card"><h4>Контроллер СКУД и проверка соединения</h4>' + (h.access_controllers.length ? h.access_controllers.map(function (c) { return '<div class="rowbtns" style="margin-bottom:6px"><span class="chip">' + esc(c.code) + '</span> ' + esc(c.vendor) + ' · ' + esc(c.adapter_type) + ' · <span class="chip ' + (c.connection_state === 'online' ? 'ok' : c.connection_state === 'unknown' ? 'warn' : 'bad') + '">' + esc(c.connection_state) + '</span> <button class="btn sm" data-test-ctrl="' + c.id + '">Проверить соединение</button></div>'; }).join('') : '<span class="muted">Контроллер не настроен</span>') + '</div>';
+      html += '<div class="detail-card"><h4>Камеры: состояние</h4>' + (h.cameras.length ? h.cameras.map(function (c) { return '<div class="rowbtns" style="margin-bottom:6px"><span class="chip">' + esc(c.code) + '</span> ' + esc(c.name) + ' · <span class="chip ' + (c.state === 'online' ? 'ok' : c.state === 'unknown' ? 'warn' : 'bad') + '">' + esc(c.state) + '</span> ' + (c.is_simulated ? '<span class="chip warn">симулятор</span>' : '') + ' <button class="btn sm" data-test-cam="' + c.id + '">Проверить соединение</button></div>'; }).join('') : '<span class="muted">Камер нет</span>') + '</div>';
+      box.innerHTML = html;
+      var hd = box.querySelector('#hd-save');
+      hd.addEventListener('click', async function () {
+        var body = {};
+        $$('[data-f]', box).forEach(function (inp) { var v = inp.value.trim(); body[inp.dataset.f] = (inp.type === 'number') ? (v === '' ? null : Number(v)) : v; });
+        try { await api('PATCH', '/admin/boiler-houses/' + id, body, { headers: { 'If-Match': '"' + h.version + '"' } }); toast('Котельная сохранена', 'ok'); openHouse(id); loadHouses(); } catch (e) { toast(e.message, 'bad'); }
+      });
+      $$('[data-test-ctrl]', box).forEach(function (b) { b.addEventListener('click', async function () { try { var r = await api('POST', '/admin/access-controllers/' + b.dataset.testCtrl + '/test-connection'); toast('Контроллер: ' + r.state + ' — ' + r.message + (r.simulated ? ' (симулятор)' : ''), r.state === 'online' ? 'ok' : 'bad'); openHouse(id); } catch (e) { toast(e.message, 'bad'); } }); });
+      $$('[data-test-cam]', box).forEach(function (b) { b.addEventListener('click', async function () { try { var r = await api('POST', '/admin/cameras/' + b.dataset.testCam + '/test-connection'); toast('Камера: ' + r.state + ' — ' + r.message, r.state === 'online' ? 'ok' : 'bad'); openHouse(id); } catch (e) { toast(e.message, 'bad'); } }); });
+      // inline save buttons for child tables
+      $$('[data-save-child]', box).forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          var kind = btn.dataset.saveChild, code = btn.dataset.code, path = btn.dataset.path;
+          var tr = btn.closest('tr'); var body = {};
+          $$('input,select', tr).forEach(function (inp) {
+            var f = inp.dataset.k; if (!f) return; var v = inp.value.trim();
+            if (inp.type === 'number') body[f] = v === '' ? null : Number(v);
+            else if (inp.tagName === 'SELECT' && (v === 'true' || v === 'false')) body[f] = v === 'true';
+            else body[f] = v;
+          });
+          try {
+            if (path) await api('PATCH', '/admin/boiler-houses/' + id + path + '/' + encodeURIComponent(code), body, { headers: { 'If-Match': '"' + h.version + '"' } });
+            else await api('PATCH', '/admin/boiler-houses/' + id + '/' + kind + '/' + encodeURIComponent(code), body, { headers: { 'If-Match': '"' + h.version + '"' } });
+            toast('Сохранено', 'ok'); openHouse(id);
+          } catch (e) { toast(e.message, 'bad'); }
+        });
+      });
+    } catch (e) { box.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+  }
+  function dynTable(title, rows, cols, labels, path) {
+    if (!rows.length) return '<div class="detail-card"><h4>' + esc(title) + '</h4><span class="muted">Нет записей</span></div>';
+    var html = '<div class="detail-card"><h4>' + esc(title) + '</h4><div class="table-wrap" style="border:0"><table><thead><tr>' + cols.map(function (c) { return '<th>' + esc(labels[c] || c) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>';
+    rows.forEach(function (r) {
+      html += '<tr>' + cols.map(function (c) {
+        var v = r[c];
+        var editable = typeof v !== 'boolean' && !['connection_state', 'lock_state', 'door_state', 'simulated'].includes(c);
+        if (editable && !(c === 'code')) return '<td><input data-k="' + c + '" value="' + esc(v == null ? '' : v) + '"' + (typeof v === 'number' ? ' type="number" step="any"' : '') + ' style="min-width:90px"></td>';
+        if (c === 'remote_open_enabled') return '<td><select data-k="' + c + '"><option value="true"' + (v ? ' selected' : '') + '>да</option><option value="false"' + (!v ? ' selected' : '') + '>нет</option></select></td>';
+        return '<td>' + esc(v == null ? '—' : String(v)) + (c === 'protocol' ? '' : '') + '</td>';
+      }).join('') + '<td><button class="btn sm" data-save-child="' + (path === '/parameters' ? 'parameters' : (path === '/access-points' ? 'access-points' : 'cameras')) + '" data-code="' + esc(r.code) + '"' + (path ? ' data-path="' + path + '"' : '') + '>Сохранить</button></td></tr>';
+    });
+    return html + '</tbody></table></div></div>';
+  }
+
+  // ---------- FULL HOUSE CREATION FORM ----------
+  var dynTemplates = {
+    boilers: function () { return '<label>Код<input data-k="code" value="B0' + ($$('[data-kind="boilers"] .dyn-row').length + 1) + '"></label><label>Название<input data-k="name" value="Котёл №' + ($$('[data-kind="boilers"] .dyn-row').length + 1) + '"></label><label>Модель<input data-k="model" value="Указать модель"></label><label>Серийный номер<input data-k="serial_number" value="SN-00' + ($$('[data-kind="boilers"] .dyn-row').length + 1) + '"></label><label>Мощность тепл., МВт<input data-k="nominal_thermal_power_mw" type="number" step="any" value="2.5"></label><label>Мощность эл., кВт<input data-k="nominal_electric_power_kw" type="number" step="any" value="45"></label><label>Доля нагрузки<input data-k="load_share" type="number" step="any" value="0"></label>'; },
+    parameters: function () { return '<label>Код<input data-k="code" value=""></label><label>Название<input data-k="name" value=""></label><label>Ед.<input data-k="unit" value=""></label><label>Тег источника<input data-k="source_tag" value=""></label><label>min<input data-k="min_value" type="number" step="any"></label><label>warn_low<input data-k="warn_low" type="number" step="any"></label><label>warn_high<input data-k="warn_high" type="number" step="any"></label><label>alarm_low<input data-k="alarm_low" type="number" step="any"></label><label>alarm_high<input data-k="alarm_high" type="number" step="any"></label><label>max<input data-k="max_value" type="number" step="any"></label><label>base<input data-k="base_value" type="number" step="any" value="0"></label><label>Котёл (код)<input data-k="boiler_code" value=""></label><label>Порядок<input data-k="sort_order" type="number" step="1" value="10"></label>'; },
+    cameras: function () { return '<label>Код<input data-k="code" value="CAM-0' + ($$('[data-kind="cameras"] .dyn-row').length + 1) + '"></label><label>Название<input data-k="name" value="Камера"></label><label>Расположение<input data-k="location" value="Котельный зал"></label><label>Протокол<select data-k="protocol"><option>rtsp</option><option>onvif</option><option>hls</option><option>webrtc</option><option>simulator</option></select></label><label>URL<input data-k="url" value="rtsp://192.168.10.51:554/Streaming/Channels/101"></label><label>Логин<input data-k="username" value="CHANGE_ME"></label><label>Пароль<input data-k="password" type="password" value="CHANGE_ME"></label><label>Порядок<input data-k="sort_order" type="number" step="1" value="10"></label>'; },
+    access_points: function () { return '<label>Код<input data-k="code" value="KP' + ($$('[data-kind="access_points"] .dyn-row').length + 1) + '"></label><label>Название<input data-k="name" value="КПП · вход"></label><label>Тип<select data-k="kind"><option value="turnstile">turnstile</option><option value="door">door</option><option value="gate">gate</option></select></label><label>Расположение<input data-k="location" value="Центральный вход"></label><label>Удал. открытие<select data-k="remote_open_enabled"><option value="true">да</option><option value="false">нет</option></select></label><label>Сек. открытия<input data-k="default_open_seconds" type="number" min="1" max="30" value="5"></label>'; },
+  };
+  function addDynRow(kind) {
+    var box = $('.dyn[data-kind="' + kind + '"] .dyn-list');
+    var row = document.createElement('div'); row.className = 'dyn-row';
+    row.innerHTML = dynTemplates[kind]() + '<button type="button" class="btn sm danger rm">✕</button>';
+    row.querySelector('.rm').addEventListener('click', function () { row.remove(); });
+    box.appendChild(row);
+  }
+  $$('.dyn[data-kind]').forEach(function (dyn) {
+    var kind = dyn.dataset.kind;
+    if (kind === 'skud' || kind === 'turbine') return;
+    dyn.querySelector('[data-add]').addEventListener('click', function () { addDynRow(kind); });
+  });
+  function parseNumOrNull(v, integer) { if (v === '' || v == null) return null; var n = Number(v); if (Number.isNaN(n)) return null; return integer ? Math.trunc(n) : n; }
+  function collectRows(kind) {
+    return $$('.dyn[data-kind="' + kind + '"] .dyn-row').map(function (row) {
+      var o = {};
+      $$('[data-k]', row).forEach(function (inp) {
+        var k = inp.dataset.k, v = inp.value.trim();
+        o[k] = v;
+      });
+      return o;
+    });
+  }
+  function applyParamPreset() {
+    var types = [
+      ['gas_pressure', 'Давление газа', 'кПа', 2, 1.0, 1.7, 3.4, 1.4, 3.8, 4.4, 2.48, 10, null],
+      ['boiler_pressure', 'Давление в котле', 'МПа', 2, 0.25, 0.40, 0.85, 0.30, 0.95, 1.05, 0.62, 20, 'B01'],
+      ['supply_temp', 'Температура подачи', '°C', 1, 65, 80, 110, 70, 115, 125, 94.2, 30, null],
+      ['return_temp', 'Температура обратки', '°C', 1, 35, 48, 72, 42, 76, 85, 60.8, 40, null],
+      ['flow', 'Расход воды', 'т/ч', 1, 60, 95, 180, 80, 190, 210, 142, 50, null],
+      ['water_level', 'Уровень воды в котле', '%', 0, 15, 33, 76, 25, 82, 95, 56, 60, 'B01'],
+      ['draft', 'Разрежение в топке', 'Па', 0, -90, -68, -20, -76, -12, 0, -42, 70, 'B01'],
+      ['flue_temp', 'Температура уходящих газов', '°C', 0, 90, 110, 180, 95, 195, 215, 148, 80, 'B01'],
+    ];
+    var code = ($('#house-form [name="code"]').value || 'KT').trim().replace(/[^A-Za-z0-9]/g, '');
+    var box = $('.dyn[data-kind="parameters"] .dyn-list'); box.innerHTML = '';
+    types.forEach(function (t) {
+      addDynRow('parameters');
+      var row = box.lastElementChild;
+      var vals = { code: t[0], name: t[1], unit: t[2], source_tag: code + '.' + t[0].toUpperCase(), min_value: t[4], warn_low: t[5], warn_high: t[6], alarm_low: t[7], alarm_high: t[8], max_value: t[9], base_value: t[10], sort_order: t[11], boiler_code: t[12] || '', decimals: t[3] };
+      $$('[data-k]', row).forEach(function (inp) { if (vals[inp.dataset.k] !== undefined && vals[inp.dataset.k] !== null) inp.value = vals[inp.dataset.k]; });
+    });
+  }
+  $('[data-preset-params]').addEventListener('click', applyParamPreset);
+  $('#skud-enabled').addEventListener('change', function () { $('#skud-body').style.display = this.checked ? '' : 'none'; });
+  $('#turbine-enabled').addEventListener('change', function () { $('#turbine-body').classList.toggle('hidden', !this.checked); });
+
+  function openHouseModal() {
+    hideErr($('#house-err'));
+    var f = $('#house-form'); f.reset();
+    $$('.dyn-row', f).forEach(function (r) { r.remove(); });
+    $('#skud-body').style.display = ''; $('#turbine-body').classList.add('hidden');
+    addDynRow('boilers'); addDynRow('boilers'); addDynRow('cameras'); addDynRow('cameras'); addDynRow('access_points');
+    var rows = $$('.dyn[data-kind="boilers"] .dyn-row'); rows[0].querySelector('[data-k="load_share"]').value = '0.56'; rows[1].querySelector('[data-k="load_share"]').value = '0.44';
+    $('#house-modal').classList.remove('hidden');
+  }
+  $('#house-new').addEventListener('click', openHouseModal);
+
+  function buildFullPayload() {
+    var f = $('#house-form');
+    function gv(name) { var el = f.querySelector('[name="' + name + '"]'); return el ? el.value.trim() : ''; }
+    var payload = {
+      code: gv('code'), name: gv('name'), short_name: gv('short_name'), address: gv('address'),
+      latitude: parseNumOrNull(gv('latitude')), longitude: parseNumOrNull(gv('longitude')),
+      map_x: parseNumOrNull(gv('map_x')), map_y: parseNumOrNull(gv('map_y')), timezone: gv('timezone') || 'Asia/Yekaterinburg',
+      description: gv('description') || null,
+      boilers: collectRows('boilers').map(function (r) {
+        return { code: r.code, name: r.name, model: r.model || null, serial_number: r.serial_number || null, nominal_thermal_power_mw: parseNumOrNull(r.nominal_thermal_power_mw) || 0, nominal_electric_power_kw: parseNumOrNull(r.nominal_electric_power_kw) || 0, load_share: parseNumOrNull(r.load_share) || 0 };
+      }),
+      parameters: collectRows('parameters').map(function (r, i) {
+        return { code: r.code, name: r.name, unit: r.unit || '', data_type: 'number', decimals: 1, source_tag: r.source_tag, min_value: parseNumOrNull(r.min_value), max_value: parseNumOrNull(r.max_value), warn_low: parseNumOrNull(r.warn_low), warn_high: parseNumOrNull(r.warn_high), alarm_low: parseNumOrNull(r.alarm_low), alarm_high: parseNumOrNull(r.alarm_high), base_value: parseNumOrNull(r.base_value) || 0, boiler_code: r.boiler_code || null, sort_order: parseNumOrNull(r.sort_order, true) || (i + 1) * 10 };
+      }),
+      cameras: collectRows('cameras').map(function (r, i) {
+        return { code: r.code, name: r.name, location: r.location || '', protocol: r.protocol || 'rtsp', connection: { url: r.url, username: r.username || null, password: r.password || null }, sort_order: parseNumOrNull(r.sort_order, true) || (i + 1) * 10 };
+      }),
+      skud: null, turbine: null,
+    };
+    if ($('#skud-enabled').checked) {
+      payload.skud = {
+        controller: { code: gv('ctrl_code'), name: gv('ctrl_name'), vendor: gv('ctrl_vendor'), adapter_type: gv('ctrl_adapter') || 'simulator', connection: { base_url: gv('ctrl_url'), username: gv('ctrl_user') || null, password: gv('ctrl_password') || null } },
+        access_points: collectRows('access_points').map(function (r) {
+          return { code: r.code, name: r.name, kind: r.kind || 'door', location: r.location || '', remote_open_enabled: r.remote_open_enabled === 'true', default_open_seconds: parseNumOrNull(r.default_open_seconds, true) || 5 };
+        }),
+      };
+    }
+    if ($('#turbine-enabled').checked) {
+      payload.turbine = { code: gv('turbine_code'), name: gv('turbine_name'), rated_power_kw: parseNumOrNull(gv('turbine_power')) || 0, state: gv('turbine_state') || 'reserve' };
+    }
+    return payload;
+  }
+  $('#house-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault(); hideErr($('#house-err'));
+    var payload = buildFullPayload();
+    try {
+      var res = await api('POST', '/admin/boiler-houses/full', payload);
+      $('#house-modal').classList.add('hidden');
+      toast('Котельная ' + res.code + ' создана: котлов ' + res.boilers.length + ', параметров ' + res.parameters.length + ', камер ' + res.cameras.length + ', точек доступа ' + res.access_points.length + (res.warnings && res.warnings.length ? ' · ' + res.warnings.join(' ') : ''), 'ok');
+      loadHouses();
+    } catch (e) { showErr($('#house-err'), e); }
+  });
+
+  $$('[data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('.modal').classList.add('hidden'); }); });
+
+  // ---------- Boot ----------
+  $('#logout').addEventListener('click', async function () {
+    try { await fetch(API + '/auth/admin/logout', { method: 'POST', credentials: 'same-origin', headers: token ? { 'Authorization': 'Bearer ' + token } : {} }); } catch (e) {}
+    token = null; location.href = '/admin/login';
+  });
+
+  async function boot() {
+    var ok = await refreshAccess();
+    if (!ok) { location.href = '/admin/login'; return; }
+    $('#who').textContent = (me.full_name || me.login) + ' · ' + me.role;
+    loadUsers();
+  }
+  boot();
+})();

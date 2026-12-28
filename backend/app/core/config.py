@@ -1,0 +1,154 @@
+"""Application configuration. All values come from environment variables."""
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # General
+    APP_NAME: str = "Диспетчерская котельных — backend"
+    ENV: str = "development"
+    DEMO_MODE: bool = False
+    API_PREFIX: str = "/api/v1"
+    # Optional path to the single-file dashboard index.html served at /dashboard.
+    DASHBOARD_INDEX_HTML: str = ""
+    PUBLIC_BASE_URL: str = "http://localhost:8000"
+    CORS_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000"
+    TRUSTED_HOSTS: str = "localhost,127.0.0.1,api,testserver"
+    MAX_BODY_BYTES: int = 2 * 1024 * 1024
+    MAX_TELEMETRY_BATCH: int = 5000
+    MAX_SKUD_BATCH: int = 1000
+    MAX_EXPORT_ROWS: int = 200000
+
+    # Database and queue
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/boiler"
+    REDIS_URL: str = "redis://localhost:6379/0"
+    CELERY_BROKER_URL: str = ""
+    CELERY_RESULT_BACKEND: str = ""
+    TEST_DATABASE_URL: str = ""
+
+    # Security
+    JWT_SECRET: str = ""
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_TTL_SECONDS: int = 600
+    REFRESH_TOKEN_TTL_SECONDS: int = 12 * 3600
+    WS_TICKET_TTL_SECONDS: int = 30
+    COOKIE_SECURE: bool = True
+    REFRESH_COOKIE_ADMIN: str = "bh_admin_refresh"
+    REFRESH_COOKIE_USER: str = "bh_user_refresh"
+    REFRESH_PATH_ADMIN: str = "/api/v1/auth/admin"
+    REFRESH_PATH_USER: str = "/api/v1/auth/user"
+    LOGIN_RATE_LIMIT: int = 10
+    LOGIN_RATE_WINDOW_SECONDS: int = 60
+    REFRESH_RATE_LIMIT: int = 60
+    REFRESH_RATE_WINDOW_SECONDS: int = 60
+    ARGON2_TIME_COST: int = 2
+    ARGON2_MEMORY_COST: int = 65536
+    ARGON2_PARALLELISM: int = 2
+
+    # Encryption of connection secrets (AES-GCM). Provide a base64 32-byte key.
+    CONNECTION_ENCRYPTION_KEY: str = ""
+
+    # Telemetry
+    TELEMETRY_CONNECTION_TIMEOUT_SECONDS: int = 120
+    TELEMETRY_ARCHIVE_DAYS: int = 90
+    AGGREGATE_INTERVAL_MINUTES: int = 10
+    AGGREGATE_RETENTION_DAYS: int = 180
+    ALARM_SNAPSHOT_ENABLED: bool = True
+    SIMULATOR_ENABLED: bool = False
+    SIMULATOR_INTERVAL_SECONDS: float = 2.0
+    SIMULATOR_HOUSE_CODES: str = ""
+
+    # Cameras
+    CAMERA_ADAPTER: str = "media_mtx"  # media_mtx | go2rtc | none
+    CAMERA_GATEWAY_URL: str = ""
+    CAMERA_CONNECTION_TIMEOUT_SECONDS: float = 3.0
+    CAMERA_PLAYBACK_TOKEN_TTL_SECONDS: int = 60
+    CAMERA_HEALTHCHECK_INTERVAL_SECONDS: int = 30
+    SNAPSHOT_STORAGE: str = "local"
+    SNAPSHOT_LOCAL_DIR: str = "./var/snapshots"
+    S3_ENDPOINT_URL: str = ""
+    S3_BUCKET: str = ""
+    S3_ACCESS_KEY: str = ""
+    S3_SECRET_KEY: str = ""
+    S3_REGION: str = "us-east-1"
+
+    # Access control
+    SKUD_ADAPTER: str = "simulator"  # simulator | perco | none
+    SKUD_REAL_COMMANDS_ENABLED: bool = False
+    SKUD_COMMAND_TIMEOUT_SECONDS: float = 8.0
+    SKUD_PERCO_BASE_URL: str = ""
+    SKUD_WEBHOOK_SECRET: str = ""
+
+    # Notifications
+    EMAIL_ADAPTER: str = "smtp"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = "noreply@example.local"
+    SMTP_USE_TLS: bool = True
+    MAX_ADAPTER: str = "disabled"  # disabled | api (requires documented API)
+    MAX_API_BASE_URL: str = ""
+    MAX_API_TOKEN: str = ""
+    NOTIFY_MAX_ATTEMPTS: int = 4
+    NOTIFY_RETRY_BASE_SECONDS: int = 30
+
+    # OpenSCADA (read-only adapter; disabled without official documentation)
+    OPENSCADA_ADAPTER_ENABLED: bool = False
+    OPENSCADA_BASE_URL: str = ""
+    OPENSCADA_USERNAME: str = ""
+    OPENSCADA_PASSWORD: str = ""
+
+    # Background jobs: "celery" (Redis) or "inprocess" (asyncio, for local development/tests)
+    JOB_RUNNER: str = "inprocess"
+    OUTBOX_POLL_SECONDS: float = 1.0
+    SHIFT_TIMEZONE: str = "Asia/Yekaterinburg"
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [x.strip() for x in self.CORS_ORIGINS.split(",") if x.strip()]
+
+    @property
+    def trusted_hosts_list(self) -> list[str]:
+        return [x.strip() for x in self.TRUSTED_HOSTS.split(",") if x.strip()]
+
+    @property
+    def celery_broker(self) -> str:
+        return self.CELERY_BROKER_URL or self.REDIS_URL
+
+    @property
+    def celery_backend(self) -> str:
+        return self.CELERY_RESULT_BACKEND or self.REDIS_URL
+
+    @property
+    def simulator_house_list(self) -> list[str]:
+        return [x.strip() for x in self.SIMULATOR_HOUSE_CODES.split(",") if x.strip()]
+
+    @property
+    def is_relational_test(self) -> bool:
+        return bool(self.TEST_DATABASE_URL)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+def reload_settings() -> Settings:
+    """Clear the cache so environment changes (used by tests) take effect."""
+    get_settings.cache_clear()
+    return get_settings()
+
+
+class _SettingsProxy:
+    """Object-level access to current settings for modules that read attributes lazily."""
+
+    def __getattr__(self, item):  # pragma: no cover - trivial proxy
+        return getattr(get_settings(), item)
+
+
+settings = _SettingsProxy()

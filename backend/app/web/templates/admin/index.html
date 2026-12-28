@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Админ-панель · Диспетчерская котельных</title>
+<link rel="stylesheet" href="/static/admin/admin.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">🔥</span><div><b>ДИСПЕТЧЕРСКАЯ КОТЕЛЬНЫХ</b><small>Админ-панель</small></div></div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="users" class="active">Пользователи</button>
+    <button data-tab="houses">Котельные</button>
+    <button data-tab="people">Люди и карты</button>
+    <button data-tab="audit">Журнал аудита</button>
+  </nav>
+  <div class="userbox"><span id="who">—</span><button id="logout" class="btn ghost">Выйти</button></div>
+</header>
+<main>
+  <!-- USERS -->
+  <section id="tab-users" class="tab active">
+    <div class="head"><h2>Пользователи</h2><div class="tools"><input id="users-q" placeholder="Поиск по логину или ФИО"><button id="user-new" class="btn">Создать пользователя</button></div></div>
+    <div class="err hidden" id="users-err"></div>
+    <div class="table-wrap"><table id="users-table"><thead><tr><th>Логин</th><th>ФИО</th><th>Роль</th><th>Статус</th><th>Котельные</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <!-- HOUSES -->
+  <section id="tab-houses" class="tab">
+    <div class="head"><h2>Котельные</h2><div class="tools"><input id="houses-q" placeholder="Поиск по коду, названию, адресу"><button id="house-new" class="btn">Создать котельную</button></div></div>
+    <div class="err hidden" id="houses-err"></div>
+    <div class="table-wrap"><table id="houses-table"><thead><tr><th>Код</th><th>Название</th><th>Адрес</th><th>Статус связи</th><th>Версия</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
+    <div id="house-detail" class="hidden"></div>
+  </section>
+  <!-- PEOPLE -->
+  <section id="tab-people" class="tab">
+    <div class="head"><h2>Люди и карты</h2><div class="tools"><input id="people-q" placeholder="Поиск по ФИО"><button id="person-new" class="btn">Создать человека</button></div></div>
+    <div class="err hidden" id="people-err"></div>
+    <div class="table-wrap"><table id="people-table"><thead><tr><th>ФИО</th><th>Должность</th><th>Организация</th><th>Статус</th><th>Карты доступа</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <!-- AUDIT -->
+  <section id="tab-audit" class="tab">
+    <div class="head"><h2>Журнал аудита (только чтение)</h2><div class="tools"><select id="audit-entity"><option value="">Все сущности</option><option>user</option><option>boiler_house</option><option>boiler</option><option>parameter</option><option>camera</option><option>access_point</option><option>door_command</option><option>auth</option><option>alarm</option><option>notification_rule</option><option>integration</option></select><input id="audit-q" placeholder="Поиск по действию/логину"><button id="audit-refresh" class="btn ghost">Обновить</button></div></div>
+    <div class="table-wrap"><table id="audit-table"><thead><tr><th>Время (UTC)</th><th>Пользователь</th><th>Роль</th><th>Действие</th><th>Сущность</th><th>Объект</th><th>Изменения</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</main>
+
+<!-- MODAL: user -->
+<div class="modal hidden" id="user-modal"><div class="dialog">
+  <h3 id="user-modal-title">Пользователь</h3>
+  <form id="user-form">
+    <input type="hidden" id="u-id">
+    <div class="grid2">
+      <label>Логин<input id="u-login" required maxlength="128"></label>
+      <label>Пароль<input id="u-password" type="password" placeholder="Минимум 8 символов" autocomplete="new-password"></label>
+      <label>ФИО<input id="u-fullname" required maxlength="255"></label>
+      <label>Роль<select id="u-role"><option value="SUPERVISOR">Начальник смены (SUPERVISOR)</option><option value="DISPATCHER">Диспетчер (DISPATCHER)</option><option value="OBSERVER">Наблюдатель (OBSERVER)</option><option value="ADMIN">Администратор (ADMIN)</option></select></label>
+    </div>
+    <fieldset id="u-access-box"><legend>Доступные котельные</legend><div id="u-houses" class="checks"></div></fieldset>
+    <div class="err hidden" id="user-err"></div>
+    <div class="actions"><button type="button" class="btn ghost" data-close>Отмена</button><button type="submit" class="btn">Сохранить</button></div>
+  </form>
+</div></div>
+
+<!-- MODAL: full house creation -->
+<div class="modal hidden" id="house-modal"><div class="dialog wide">
+  <h3>Создание котельной целиком (один запрос /full, одна транзакция)</h3>
+  <form id="house-form">
+    <div class="grid4">
+      <label>Код<input name="code" required maxlength="32" placeholder="KT-013"></label>
+      <label>Название<input name="name" required maxlength="255" placeholder="Котельная №13 «Новая»"></label>
+      <label>Короткое имя<input name="short_name" required maxlength="95" placeholder="Новая"></label>
+      <label>Адрес<input name="address" maxlength="255" placeholder="ул. Примерная, 13"></label>
+      <label>Широта<input name="latitude" type="number" step="any" placeholder="56.83"></label>
+      <label>Долгота<input name="longitude" type="number" step="any" placeholder="60.60"></label>
+      <label>Карта X<input name="map_x" type="number" step="any" placeholder="640"></label>
+      <label>Карта Y<input name="map_y" type="number" step="any" placeholder="280"></label>
+      <label>Часовой пояс<input name="timezone" value="Asia/Yekaterinburg" maxlength="64"></label>
+      <label class="span3">Описание<input name="description" maxlength="2000"></label>
+    </div>
+    <div class="dyn" data-kind="boilers"><div class="dyn-head"><b>Котлы</b><button type="button" class="btn sm" data-add>+ Добавить котёл</button></div><div class="dyn-list"></div></div>
+    <div class="dyn" data-kind="parameters"><div class="dyn-head"><b>Параметры</b><button type="button" class="btn sm" data-add>+ Добавить параметр</button><button type="button" class="btn sm ghost" data-preset-params>Заполнить 8 типовых</button></div><div class="dyn-list"></div></div>
+    <div class="dyn" data-kind="cameras"><div class="dyn-head"><b>Камеры</b><button type="button" class="btn sm" data-add>+ Добавить камеру</button></div><div class="dyn-list"></div></div>
+    <div class="dyn" data-kind="skud"><div class="dyn-head"><b>СКУД</b><label class="inline"><input type="checkbox" id="skud-enabled" checked> Включить контроллер и точки доступа</label></div>
+      <div id="skud-body"><div class="row grid4">
+        <label>Код контроллера<input name="ctrl_code" value="ACS-01"></label>
+        <label>Название контроллера<input name="ctrl_name" value="Контроллер СКУД объекта"></label>
+        <label>Производитель<input name="ctrl_vendor" value="PERCo"></label>
+        <label>Адаптер<select name="ctrl_adapter"><option value="simulator">simulator</option><option value="webhook">webhook</option><option value="perco">perco (отключён без документации)</option></select></label>
+        <label>Base URL<input name="ctrl_url" value="https://skud.example.internal"></label>
+        <label>Логин<input name="ctrl_user" value="CHANGE_ME"></label>
+        <label>Пароль<input name="ctrl_password" type="password" value="CHANGE_ME"></label>
+      </div>
+      <div class="dyn sub" data-kind="access_points"><div class="dyn-head"><b>Точки доступа</b><button type="button" class="btn sm" data-add>+ Добавить точку</button></div><div class="dyn-list"></div></div></div>
+    </div></div>
+    <div class="dyn" data-kind="turbine"><div class="dyn-head"><b>Газотурбинная установка</b><label class="inline"><input type="checkbox" id="turbine-enabled"> Установлена</label></div>
+      <div id="turbine-body" class="row grid4 hidden">
+        <label>Код<input name="turbine_code" value="GTU-200"></label>
+        <label>Название<input name="turbine_name" value="ГТУ-200"></label>
+        <label>Мощность, кВт<input name="turbine_power" type="number" step="any" value="200"></label>
+        <label>Состояние<select name="turbine_state"><option value="reserve">резерв</option><option value="on">работа</option></select></label>
+      </div>
+    </div>
+    <div class="err hidden" id="house-err"></div>
+    <div class="actions"><button type="button" class="btn ghost" data-close>Отмена</button><button type="submit" class="btn">Создать котельную (POST /full)</button></div>
+  </form>
+</div></div>
+
+<div class="modal hidden" id="confirm-modal"><div class="dialog small">
+  <h3 id="confirm-title">Подтверждение</h3><p id="confirm-text"></p>
+  <div class="actions"><button class="btn ghost" id="confirm-no" type="button">Отмена</button><button class="btn danger" id="confirm-yes" type="button">Подтвердить</button></div>
+</div></div>
+<div id="toast" class="toast hidden"></div>
+<script src="/static/admin/admin.js"></script>
+</body>
+</html>

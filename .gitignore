@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment and local runtime data
+.env
+backend/.env
+var/
+backend/var/
+*.log
+*.pid
+
+# Test-generated artifacts
+backend/tests/_snapshots/
+backend/tests/integration/_live_snapshots/
+backend/tests/integration/_live_server.log
+
+# Local media / snapshots / backups
+media/
+snapshots/
+backups/
+*.dump
+*.sql.gz
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,103 @@
+# Docker Compose для backend «Диспетчерская котельных».
+# Перед запуском: cp backend/.env.example backend/.env и замените все CHANGE_ME.
+# Запуск: docker compose up --build
+name: boiler-house
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+asyncpg://boiler:boiler_dev_only@postgres:5432/boiler
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/0
+  CELERY_RESULT_BACKEND: redis://redis:6379/1
+  JOB_RUNNER: celery
+  TRUSTED_HOSTS: localhost,127.0.0.1,api,postgres,redis,testserver
+  DASHBOARD_INDEX_HTML: /app/frontend/index.html
+  SNAPSHOT_LOCAL_DIR: /app/var/snapshots
+  PYTHONUTF8: "1"
+
+x-app: &app
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+  image: boiler-house-backend:latest
+  env_file:
+    - ./backend/.env
+  environment: *app-env
+  volumes:
+    - snapshots:/app/var/snapshots
+    - ./index.html:/app/frontend/index.html:ro
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: boiler
+      POSTGRES_PASSWORD: boiler_dev_only
+      POSTGRES_DB: boiler
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U boiler -d boiler"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    <<: *app
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
+
+  beat:
+    <<: *app
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "beat", "--loglevel=INFO"]
+
+  simulator:
+    <<: *app
+    # Симулятор запускается только при SIMULATOR_ENABLED=true в backend/.env.
+    command:
+      - sh
+      - -c
+      - |
+        if [ "$$SIMULATOR_ENABLED" = "true" ]; then
+          echo "Симулятор запущен";
+          exec python -X utf8 -m scripts.simulate;
+        else
+          echo "Симулятор выключен (SIMULATOR_ENABLED!=true)";
+          exec sleep infinity;
+        fi
+
+volumes:
+  pgdata:
+  redisdata:
+  snapshots:

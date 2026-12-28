@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Диспетчерская котельных — демо</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230e1722'/%3E%3Cpath d='M12 3c1.5 3.2.4 5-1.2 6.8C9.2 11.6 8 13.2 8 15.5A4 4 0 0 0 12 19.5a4.2 4.2 0 0 0 4.2-4.3c0-1.4-.6-2.4-1.2-3.2-.3 1.2-1 2-2 2.4.4-2.6-.2-5.6-1-9.4Z' fill='%2338bdf8'/%3E%3C/svg%3E">
+<script>
+/* Серверный режим включается только для /dashboard по http/https; file:// и GitHub Pages остаются автономным демо. */
+try {
+  if (/^https?:$/.test(location.protocol) && /^\/dashboard\/?$/.test(location.pathname)) {
+    document.documentElement.classList.add('server-mode');
+  }
+} catch (e) { /* игнорируем */ }
+</script>
 <style>
 :root{
   --bg:#060a10; --panel:#0e1722; --panel-2:#12202e; --line:#1d2e40; --line-soft:#15222f;
@@ -102,6 +110,8 @@ body.paused .demo-badge .dot{animation:none; background:var(--dim); box-shadow:n
 .pill-warn{color:#fcd34d; background:rgba(251,191,36,.1); border-color:rgba(251,191,36,.36)}
 .pill-alarm{color:#fca5a5; background:rgba(248,113,113,.12); border-color:rgba(248,113,113,.45)}
 .pill-alarm i{animation:pulse 1s ease-in-out infinite}
+.pill-offline{color:#9fb3c8; background:rgba(148,163,184,.1); border-color:rgba(148,163,184,.32)}
+.pill-offline i{background:#8ea3b7; box-shadow:none}
 
 /* ---------- layout ---------- */
 .wrap{position:relative; z-index:1; max-width:1880px; margin:0 auto; padding:22px 28px 10px}
@@ -152,6 +162,8 @@ body.paused .demo-badge .dot{animation:none; background:var(--dim); box-shadow:n
 }
 .house-card[data-status="warn"]::before{background:var(--amber)}
 .house-card[data-status="alarm"]::before{background:var(--red)}
+.house-card[data-status="offline"]::before{background:#64748b}
+.house-card[data-status="offline"]{border-color:rgba(148,163,184,.25)}
 .house-card:hover{transform:translateY(-2px); border-color:#2f4a64; box-shadow:0 18px 40px rgba(0,0,0,.42)}
 .house-card[data-status="alarm"]{border-color:rgba(248,113,113,.45); box-shadow:0 0 0 1px rgba(248,113,113,.12), 0 14px 40px rgba(248,113,113,.12)}
 .house-card[data-status="warn"]{border-color:rgba(251,191,36,.35)}
@@ -223,6 +235,7 @@ body.paused .demo-badge .dot{animation:none; background:var(--dim); box-shadow:n
 .hs-btn i{width:7px; height:7px; border-radius:50%; background:var(--green); flex:none}
 .hs-btn[data-status="warn"] i{background:var(--amber)}
 .hs-btn[data-status="alarm"] i{background:var(--red); box-shadow:0 0 8px var(--red)}
+.hs-btn[data-status="offline"] i{background:#64748b}
 .house-head{display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:12px}
 .house-title-row{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
 .house-title-row h1{font-size:24px; font-weight:700; letter-spacing:-.01em}
@@ -765,6 +778,7 @@ button.stat[data-filter="normal"].active-filter{box-shadow:0 0 0 2px rgba(52,211
 .lock-chip.locked{color:#86efac; background:rgba(52,211,153,.08); border-color:rgba(52,211,153,.22)}
 .lock-chip.unlocked{color:#fde68a; background:rgba(251,191,36,.1); border-color:rgba(251,191,36,.4)}
 .lock-chip.open{color:#fff; background:rgba(251,191,36,.3); border-color:rgba(251,191,36,.8); box-shadow:0 0 12px rgba(251,191,36,.25); animation:lockPulse 1.1s ease-in-out infinite}
+.lock-chip.unknown{color:#cbd5e1; background:rgba(148,163,184,.12); border-color:rgba(148,163,184,.4)}
 @keyframes lockPulse{50%{box-shadow:0 0 18px rgba(251,191,36,.6)}}
 .lock-chip .lock-plus{display:inline-flex; align-items:center; opacity:.9}
 .lock-chip-btn{cursor:pointer; transition:filter .15s, box-shadow .15s, transform .15s}
@@ -857,6 +871,15 @@ button.ss-card:hover{border-color:#2f4a64; background:rgba(255,255,255,.035)}
 .skud-door{position:relative; padding:14px 16px 12px; border-radius:14px; border:1px solid var(--line); background:linear-gradient(180deg,rgba(17,29,43,.85),rgba(10,17,26,.85)); overflow:hidden; transition:border-color .2s, box-shadow .2s}
 .skud-door[data-state="unlocked"]{border-color:rgba(251,191,36,.42)}
 .skud-door[data-state="open"]{border-color:rgba(251,191,36,.72); box-shadow:0 0 0 1px rgba(251,191,36,.18), 0 10px 30px rgba(251,191,36,.12); animation:doorOpen 1.5s ease-in-out infinite}
+.skud-door[data-state="unknown"]{border-color:rgba(148,163,184,.4)}
+.skud-door[data-state="unknown"] .sd-state{background:rgba(148,163,184,.16); color:#cbd5e1}
+.act-res.err{color:#fca5a5}
+.act-res.err::before{background:var(--red)}
+#srv-badge[data-state="reconnecting"]{border-color:rgba(251,191,36,.4); color:#fcd34d}
+#srv-badge[data-state="reconnecting"] .dot{background:var(--amber); box-shadow:0 0 10px var(--amber)}
+#srv-badge[data-state="offline"]{border-color:rgba(248,113,113,.45); color:#fca5a5}
+#srv-badge[data-state="offline"] .dot{background:var(--red); box-shadow:0 0 10px var(--red); animation:none}
+html.server-mode #demo-badge{display:none !important}
 @keyframes doorOpen{50%{box-shadow:0 0 0 2px rgba(251,191,36,.4), 0 12px 34px rgba(251,191,36,.22)}}
 .sd-top{display:flex; align-items:flex-start; gap:11px; margin-bottom:10px}
 .sd-icon{width:44px; height:44px; border-radius:12px; display:grid; place-items:center; flex:none; background:rgba(52,211,153,.1); color:#6ee7b7; border:1px solid rgba(52,211,153,.22); transition:all .2s}
@@ -1461,9 +1484,51 @@ body.kiosk #btn-weather{display:none !important}
 @media print{
   #btn-weather, #weather-backdrop, .weather-drawer{display:none !important}
 }
+
+/* ---------- серверный режим (/dashboard): подключение к REST API и WebSocket ---------- */
+.server-boot{display:none;position:fixed;inset:0;z-index:200;align-items:center;justify-content:center;padding:20px;
+  background:radial-gradient(1100px 520px at 50% -10%,rgba(56,189,248,.16),transparent 60%),var(--bg);color:var(--text)}
+html.server-boot .server-boot{display:flex}
+.server-boot-card{width:min(430px,100%);padding:22px 24px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,#101e2d,#0a131e);box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.server-boot-card b{display:block;font-size:15px;letter-spacing:.04em;margin-bottom:5px}
+.server-boot-card span{display:block;font-size:12.5px;color:var(--muted);line-height:1.5}
+.server-boot-bar{height:4px;border-radius:4px;background:#16283a;overflow:hidden;margin-top:14px}
+.server-boot-bar i{display:block;width:38%;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--accent),#6ee7b7);animation:serverBoot 1.15s ease-in-out infinite}
+@keyframes serverBoot{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
+.server-boot-card a{color:#7dd3fc;font-size:12.5px;text-decoration:underline;text-underline-offset:2px}
+html:not(.server-mode) .server-only{display:none !important}
+html.server-mode .demo-only{display:none !important}
+html.server-mode #btn-pause, html.server-mode .role-box{display:none !important}
+html.server-mode #btn-simulate, html.server-mode #btn-reset{display:none !important}
+.srv-user{display:inline-flex;align-items:center;gap:7px;padding:5px 6px 5px 10px;border:1px solid #263a4e;border-radius:10px;background:#0d1824;color:#dbe8f4;font-size:11.5px;font-weight:600;max-width:260px}
+.srv-user svg{width:15px;height:15px;color:#9adcff;flex:none}
+.srv-user .su-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srv-user .su-role{flex:none;font-size:9.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(56,189,248,.14);color:#9adcff}
+.srv-user .su-role[data-role="OBSERVER"]{background:rgba(251,191,36,.14);color:#fcd34d}
+.srv-user .su-role[data-role="SUPERVISOR"]{background:rgba(52,211,153,.14);color:#6ee7b7}
+.srv-logout{display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border-radius:10px;border:1px solid #263a4e;background:#12202e;color:#dce8f3;font-size:12px;font-weight:600}
+.srv-logout:hover{background:#182b3d;border-color:#33506b}
+body.kiosk .srv-user, body.kiosk .srv-logout, body.kiosk #btn-srv-sync{display:none !important}
+.obs-banner{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:10px 13px;border-radius:12px;border:1px solid rgba(56,189,248,.34);background:rgba(56,189,248,.08);color:#c9e6fa;font-size:12.5px;line-height:1.45}
+.obs-banner b{color:#e6f6ff}
+.modal-field{display:block;margin-top:10px}
+.modal-field span{display:block;font-size:11.5px;color:var(--muted);margin-bottom:5px;font-weight:600}
+.modal-field input,.modal-field textarea{width:100%;box-sizing:border-box;background:#09121d;color:var(--text);border:1px solid #263a4e;border-radius:9px;padding:9px 11px;font:inherit;font-size:13px}
+.modal-field input:focus,.modal-field textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(56,189,248,.15)}
+.modal-field textarea{min-height:64px;resize:vertical}
+.modal-err{margin-top:10px;padding:8px 10px;border-radius:9px;border:1px solid rgba(248,113,113,.42);background:rgba(248,113,113,.1);color:#fecaca;font-size:12.5px}
+.obs-tag{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:6px;font-size:10px;font-weight:700;background:rgba(56,189,248,.12);color:#9adcff;white-space:nowrap}
 </style>
 </head>
 <body>
+
+<div id="server-boot" class="server-boot" role="status" aria-live="polite">
+  <div class="server-boot-card">
+    <b>ДИСПЕТЧЕРСКАЯ КОТЕЛЬНЫХ · СЕРВЕРНЫЙ РЕЖИМ</b>
+    <span id="server-boot-text">Подключение к серверу и загрузка оперативного снимка данных…</span>
+    <div class="server-boot-bar"><i></i></div>
+  </div>
+</div>
 
 <header class="topbar">
   <div class="brand">
@@ -1472,7 +1537,7 @@ body.kiosk #btn-weather{display:none !important}
     </div>
     <div>
       <div class="brand-title">Диспетчерская котельных</div>
-      <div class="brand-sub">Демо-стенд · телеметрия только для просмотра · СКУД с удалённым открытием</div>
+      <div class="brand-sub"><span class="demo-only">Демо-стенд · телеметрия только для просмотра · СКУД с удалённым открытием</span><span class="server-only">Серверный режим · REST API и WebSocket · телеметрия только для просмотра · СКУД с удалённым открытием</span></div>
     </div>
   </div>
   <nav class="main-nav" aria-label="Разделы">
@@ -1492,7 +1557,21 @@ body.kiosk #btn-weather{display:none !important}
     </button>
     <div class="clock" aria-live="off"><span id="clock-time">--:--:--</span><span id="clock-date">—</span></div>
     <div class="demo-badge" id="demo-badge"><span class="dot"></span>ДЕМО-ДАННЫЕ</div>
-    <div class="role-box" title="Роль пользователя в демо-стенде: влияет на квитирование, открытие дверей и настройки уведомлений">
+    <span class="demo-badge server-only" id="srv-badge" title="Данные получены с сервера; обновление по WebSocket"><span class="dot" id="srv-badge-dot"></span><span id="srv-badge-text">СЕРВЕР · ПОДКЛЮЧЕНИЕ</span></span>
+    <div class="srv-user server-only" id="srv-user" title="Текущий пользователь серверного режима">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      <span class="su-name" id="srv-user-name">—</span>
+      <span class="su-role" id="srv-user-role" data-role="">—</span>
+    </div>
+    <button class="btn server-only" id="btn-srv-sync" type="button" title="Обновить снимок данных с сервера">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.7-4.2L4 8M4 4v4h4M4 13a8 8 0 0 0 14.7 4.2L20 16M20 20v-4h-4"/></svg>
+      <span>Обновить</span>
+    </button>
+    <button class="srv-logout server-only" id="btn-srv-logout" type="button" title="Выйти из учётной записи">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
+      <span>Выйти</span>
+    </button>
+    <div class="role-box demo-only" title="Роль пользователя в демо-стенде: влияет на квитирование, открытие дверей и настройки уведомлений">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
       <span>Роль</span>
       <select id="role-select" aria-label="Роль пользователя">
@@ -1518,7 +1597,7 @@ body.kiosk #btn-weather{display:none !important}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 5 6M21 9l-5 6"/></svg>
       <span id="alarm-mute-label">Стоп звук</span>
     </button>
-    <button class="btn" id="btn-pause" type="button" title="Пауза симуляции">
+    <button class="btn demo-only" id="btn-pause" type="button" title="Пауза симуляции">
       <svg id="ic-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>
       <span id="pause-label">Пауза</span>
     </button>
@@ -1608,7 +1687,7 @@ body.kiosk #btn-weather{display:none !important}
       </div>
       <div class="page-head-side">
         <span class="panel-meta">Демо-СКУД: проходы, замки и удалённое открытие имитируются в браузере · клик по закрытому замку в таблице — открыть дверь</span>
-        <button class="btn btn-sm" id="skud-sim-random" type="button" title="Смоделировать проход на случайном объекте">
+        <button class="btn btn-sm demo-only" id="skud-sim-random" type="button" title="Смоделировать проход на случайном объекте">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>
           Смоделировать проход
         </button>
@@ -1688,11 +1767,11 @@ body.kiosk #btn-weather{display:none !important}
       </div>
       <div class="house-actions">
         <span id="incident-badge" class="incident-badge" hidden><i></i><span id="incident-text"></span></span>
-        <button id="btn-simulate" class="btn btn-danger" type="button" title="Демонстрация выхода параметра за аварийный порог">
+        <button id="btn-simulate" class="btn btn-danger demo-only" type="button" title="Демонстрация выхода параметра за аварийный порог">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z"/></svg>
           Смоделировать аварию
         </button>
-        <button id="btn-reset" class="btn btn-ok" type="button" title="Вернуть параметры котельной в норму">
+        <button id="btn-reset" class="btn btn-ok demo-only" type="button" title="Вернуть параметры котельной в норму">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
           Вернуть в норму
         </button>
@@ -1975,11 +2054,11 @@ body.kiosk #btn-weather{display:none !important}
             <div class="panel-head">
               <h2>Посты доступа · замки и удалённое открытие</h2>
               <div class="skud-demo-actions">
-                <button class="btn btn-sm" id="btn-skud-pass" type="button" title="Имитация прохода сотрудника через случайный пост (демо-имитация события)">
+                <button class="btn btn-sm demo-only" id="btn-skud-pass" type="button" title="Имитация прохода сотрудника через случайный пост (демо-имитация события)">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>
                   Проход сотрудника
                 </button>
-                <button class="btn btn-sm" id="btn-skud-hold" type="button" title="Имитация незакрытой двери: замок остаётся открытым 8 секунд (демо)">
+                <button class="btn btn-sm demo-only" id="btn-skud-hold" type="button" title="Имитация незакрытой двери: замок остаётся открытым 8 секунд (демо)">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 2.6 17.1A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
                   Незакрытая дверь
                 </button>
@@ -2022,7 +2101,7 @@ body.kiosk #btn-weather{display:none !important}
         <h1>Архив и отчёты</h1>
         <p class="sub">Ретроспектива телеметрии за 90 дней · разрез по объектам и динамика за любой период · только просмотр</p>
       </div>
-      <div class="panel-meta">Демо-архив: данные сгенерированы в браузере, шаг хранения 10 минут</div>
+      <div class="panel-meta"><span class="demo-only">Демо-архив: данные сгенерированы в браузере, шаг хранения 10 минут</span><span class="server-only">Демонстрационный офлайн-архив: в серверном режиме история формируется из API телеметрии (7 суток на запрос)</span></div>
     </div>
 
     <section class="panel arch-filter" aria-label="Период отчёта">
@@ -2324,7 +2403,12 @@ body.kiosk #btn-weather{display:none !important}
     </div>
     <p class="modal-desc" id="skud-modal-desc"></p>
     <div class="modal-info" id="skud-modal-info"></div>
+    <div class="server-only" id="skud-modal-fields">
+      <label class="modal-field"><span>Причина команды (обязательно, не менее 3 символов)</span><textarea id="skud-modal-reason" maxlength="500" placeholder="Например: доставка запчастей, прибытие бригады подрядчика"></textarea></label>
+      <label class="modal-field"><span>Подтверждение паролем текущей учётной записи</span><input id="skud-modal-password" type="password" maxlength="256" autocomplete="current-password" placeholder="Текущий пароль"></label>
+    </div>
     <div class="modal-warn" id="skud-modal-warn"></div>
+    <div class="modal-err server-only" id="skud-modal-err" hidden></div>
     <div class="modal-foot">
       <button class="btn" id="skud-modal-cancel" type="button">Отмена</button>
       <button class="btn btn-warn" id="skud-modal-confirm" type="button">Открыть дверь на 5 с</button>
@@ -2395,6 +2479,7 @@ body.kiosk #btn-weather{display:none !important}
 'use strict';
 
 /* ======================= helpers ======================= */
+const SERVER_MODE = document.documentElement.classList.contains('server-mode');
 const $  = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => Array.from(root.querySelectorAll(s));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -2406,8 +2491,8 @@ const DAYS = ['вс','пн','вт','ср','чт','пт','сб'];
 const fmtDate = d => `${d.getDate()} ${MONTHS[d.getMonth()]}, ${DAYS[d.getDay()]}`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const rank = s => s === 'alarm' ? 2 : s === 'warn' ? 1 : 0;
-const PILL = { normal:'НОРМА', warn:'ВНИМАНИЕ', alarm:'АВАРИЯ' };
-const STATE_WORD = { normal:'норма', warn:'внимание', alarm:'авария' };
+const PILL = { normal:'НОРМА', warn:'ВНИМАНИЕ', alarm:'АВАРИЯ', offline:'НЕТ СВЯЗИ' };
+const STATE_WORD = { normal:'норма', warn:'внимание', alarm:'авария', offline:'нет связи' };
 const LEVEL_WORD = { alarm:'Авария', warn:'Внимание', ok:'Норма', info:'Инфо' };
 
 /* ======================= data model ======================= */
@@ -2540,6 +2625,13 @@ function fmtKwh(v) {
   return (Math.round(v * 10) / 10).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 function housePower(h) {
+  if (SERVER_MODE && h.srvPower && Number.isFinite(h.srvPower.total)) {
+    const total = h.srvPower.total;
+    const units = (h.units || []).map((u, i) => ({ ...u, power: h.srvPower.units && h.srvPower.units[i] != null ? h.srvPower.units[i].power : total * (u.share || 0) }));
+    const flow = h.params.flow ? h.params.flow.value : 0;
+    const dT = Math.max(1, (h.params.supply_temp ? h.params.supply_temp.value : 0) - (h.params.return_temp ? h.params.return_temp.value : 0));
+    return { total, q: flow * dT / 1000, units };
+  }
   const p = h.params;
   const flow = p && p.flow ? p.flow.value : 0;
   const dT = p && p.supply_temp ? Math.max(1, p.supply_temp.value - p.return_temp.value) : 0;
@@ -2832,6 +2924,45 @@ function buildOverview() {
   for (const h of HOUSES) {
     const card = document.createElement('article');
     card.className = 'house-card';
+    if (SERVER_MODE) {
+      card.dataset.id = h.id;
+      card.dataset.status = 'normal';
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', 'Открыть ' + h.name);
+      card.innerHTML =
+        `<div class="hc-top">` +
+          `<span class="hc-num">${esc(h.num)}</span>` +
+          `<div class="hc-name"><h3>${esc(h.name)}</h3><p>${esc(h.address)}</p></div>` +
+          `<span class="pill pill-normal"><i></i>НОРМА</span>` +
+        `</div>` +
+        `<div class="hc-metrics">` +
+          METRICS.map(([k, label]) =>
+            `<div class="metric"><span class="metric-label">${label}</span>` +
+            `<span class="metric-num"><b class="metric-val" data-k="${k}">--</b><span class="metric-unit">${PARAMS[k].unit}</span></span></div>`
+          ).join('') +
+        `</div>` +
+        `<div class="hc-energy">` +
+          `<span class="hc-e-label">Электропотребление</span>` +
+          `<b data-elec>--</b><span class="hc-e-unit">кВт</span>` +
+          `<span class="hc-e-src" data-src data-mode="grid"></span>` +
+        `</div>` +
+        `<div class="hc-foot">` +
+          `<div class="hc-spark-note">Температура подачи · 15 мин<b><span data-spark-val>--</span> °C</b></div>` +
+          `<div class="spark"><canvas></canvas></div>` +
+          `<span class="hc-open">Открыть →</span>` +
+        `</div>`;
+      const refs = { card, pill: $('.pill', card), vals: {}, elec: $('[data-elec]', card), src: $('[data-src]', card), sparkVal: $('[data-spark-val]', card), sparkCanvas: $('canvas', card) };
+      METRICS.forEach(([k]) => { refs.vals[k] = $(`.metric-val[data-k="${k}"]`, card); });
+      cardRefs[h.id] = refs;
+      const open = () => navigate(`#/house/${h.id}/overview`);
+      card.addEventListener('click', open);
+      card.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      });
+      grid.appendChild(card);
+      continue;
+    }
     card.dataset.id = h.id;
     card.dataset.status = 'normal';
     card.tabIndex = 0;
@@ -2922,8 +3053,10 @@ function sortedHouses() {
 }
 
 function updateSummary() {
-  const counts = { normal: 0, warn: 0, alarm: 0 };
-  HOUSES.forEach(h => { counts[h.status]++; });
+  const counts = { normal: 0, warn: 0, alarm: 0, offline: 0 };
+  HOUSES.forEach(h => { counts[h.status] = (counts[h.status] || 0) + 1; });
+  const onlineEl = $('#stat-online');
+  if (onlineEl) onlineEl.innerHTML = `${HOUSES.length - counts.offline} <small>/ ${HOUSES.length}</small>`;
   $('#stat-normal').textContent = counts.normal;
   $('#stat-warn').textContent = counts.warn;
   $('#stat-alarm').textContent = counts.alarm;
@@ -3547,6 +3680,12 @@ function drawChart(now = Date.now()) {
 /* ======================= live rendering ======================= */
 function renderLive(now = Date.now()) {
   updateSkudBadges(state.view === 'house' ? currentHouse() : null);
+  if (SERVER_MODE) {
+    // В серверном режиме «Объектов на связи» = число объектов, чей статус не offline.
+    const onEl = $('#stat-online');
+    const offlineN = HOUSES.filter(h => h.status === 'offline').length;
+    if (onEl) onEl.innerHTML = `${HOUSES.length - offlineN} <small>/ ${HOUSES.length}</small>`;
+  }
   if (state.view === 'overview') {
     renderSkudOverview();
     syncOverviewOrder();
@@ -4128,10 +4267,10 @@ const SKUD_SVG_UNLOCKED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentC
 const SKUD_SVG_DOOR_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16"/><path d="M7 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17"/><path d="M13 12h.01"/><path d="M20 8l1.5 1v8L20 18"/></svg>';
 const SKUD_SVG_IN  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>';
 const SKUD_SVG_OUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>';
-const SKUD_DOOR_ICON = { locked: SKUD_SVG_LOCKED, unlocked: SKUD_SVG_UNLOCKED, open: SKUD_SVG_DOOR_OPEN };
-const LOCK_WORD = { locked:'ЗАКРЫТ', unlocked:'РАЗБЛОКИРОВАН', open:'ОТКРЫТ' };
-const LOCK_ROW_WORD = { locked:'Закрыт', unlocked:'Разблокирован', open:'Открыт' };
-const LOCK_TITLE = { locked:'замок закрыт, дверь закрыта', unlocked:'замок разблокирован, дверь закрыта — ожидание прохода', open:'замок открыт, дверь открыта — идёт проход' };
+const SKUD_DOOR_ICON = { locked: SKUD_SVG_LOCKED, unlocked: SKUD_SVG_UNLOCKED, open: SKUD_SVG_DOOR_OPEN, unknown: SKUD_SVG_LOCKED };
+const LOCK_WORD = { locked:'ЗАКРЫТ', unlocked:'РАЗБЛОКИРОВАН', open:'ОТКРЫТ', unknown:'НЕИЗВЕСТНО' };
+const LOCK_ROW_WORD = { locked:'Закрыт', unlocked:'Разблокирован', open:'Открыт', unknown:'Неизвестно' };
+const LOCK_TITLE = { locked:'замок закрыт, дверь закрыта', unlocked:'замок разблокирован, дверь закрыта — ожидание прохода', open:'замок открыт, дверь открыта — идёт проход', unknown:'состояние замка не подтверждено контроллером' };
 const SKUD_REMOTE_MS = 5000;
 const SKUD_SVG_REMOTE_CMD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16"/><path d="M7 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17"/><path d="M13 12h.01"/><path d="M20 8l1.5 1v8L20 18"/></svg>';
 
@@ -4378,6 +4517,7 @@ function skudTick(now, timersOnly) {
     const sk = h.skud;
     if (!sk) continue;
     for (const d of sk.doors) {
+      if (SERVER_MODE && d.ap) continue; // состояния серверных замков меняются только по подтверждению backend (WS/REST)
       if (d.state === 'open' && now >= d.openUntil) {
         d.state = 'unlocked'; d.hold = false; d.remote = false;
         d.relockAt = Math.max(d.relockAt, now + 1500);
@@ -4426,7 +4566,7 @@ function skudLastEvent(dir) {
 
 /* ---------- СКУД: отрисовка ---------- */
 function lockChipHtml(state, houseId, doorIdx) {
-  const ic = state === 'locked' ? SKUD_SVG_LOCKED : SKUD_SVG_UNLOCKED;
+  const ic = (state === 'locked' || state === 'unknown') ? SKUD_SVG_LOCKED : SKUD_SVG_UNLOCKED;
   const plus = state === 'open'
     ? `<span class="lock-plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v16M19 4l-7 2.2v11.6L19 20V4ZM12 6.2v11.6"/></svg></span>`
     : '';
@@ -4445,7 +4585,8 @@ function ssCounterCard(label, valHtml, meta, hot) {
 }
 
 function skudInsideRowHtml(rec) {
-  const p = SKUD_PEOPLE[rec.pid], d = SKUD_DOORS[rec.door];
+  const p = SKUD_PEOPLE[rec.pid] || { short: 'Посетитель', full: 'Посетитель', role: 'сотрудник', init: 'П' };
+  const d = SKUD_DOORS[rec.door] || { name: 'Пост доступа' };
   return `<div class="si-person" title="${esc(p.full)} · ${esc(p.role)} · вошёл в ${fmtTime(new Date(rec.since))} через «${esc(d.name)}»">` +
     `<span class="si-ava">${esc(p.init)}</span>` +
     `<div class="si-p-main"><div class="si-p-name">${esc(p.short)}</div><div class="si-p-role">${esc(p.role)}</div></div>` +
@@ -4482,11 +4623,12 @@ function skudActionsTableHtml(list) {
   const rows = list.map(a => {
     const d = SKUD_DOORS[a.doorIdx] || { short: '—' };
     const desc = skudActionDesc(a);
+    const resText = (a.by && a.by !== roleLabel()) ? (desc.res + ' · ' + a.by) : desc.res;
     return `<tr>` +
       `<td class="jt-time">${fmtTime(new Date(a.t))}</td>` +
       `<td class="jt-obj">${esc(d.short)}</td>` +
       `<td>${esc(desc.cmd)}</td>` +
-      `<td><span class="act-res ${desc.cls}">${esc(desc.res)}</span></td>` +
+      `<td><span class="act-res ${desc.cls}">${esc(resText)}</span></td>` +
     `</tr>`;
   }).join('');
   return head + `<tbody>${rows}</tbody>`;
@@ -4514,9 +4656,11 @@ function skudFeedTableHtml(list, mode) {
     : `<thead><tr><th>Время</th><th>Направление</th><th>Сотрудник</th></tr></thead>`;
   if (!list.length) return head + `<tbody><tr><td colspan="${cols}"><div class="skud-feed-empty">Проходов пока нет</div></td></tr></tbody>`;
   const rows = list.map(e => {
-    const p = SKUD_PEOPLE[e.pid], h = houseById(e.houseId), d = SKUD_DOORS[e.doorIdx];
+    const p = SKUD_PEOPLE[e.pid] || { short: 'Посетитель', role: 'сотрудник' };
+    const h = houseById(e.houseId) || { short: '—' };
+    const d = SKUD_DOORS[e.doorIdx] || { short: '—' };
     const dir = `<span class="dir-badge ${e.dir}">${e.dir === 'in' ? SKUD_SVG_IN : SKUD_SVG_OUT}${e.dir === 'in' ? 'вход' : 'выход'}</span>`;
-    const person = `<td class="person-cell"><b>${esc(p.short)}</b><small>${esc(p.role)}</small></td>`;
+    const person = `<td class="person-cell"><b>${esc(p.short)}</b><small>${esc(p.role)}${e.denied ? ' · отказ' : (e.anomaly ? ' · аномалия' : '')}</small></td>`;
     if (!full) {
       return `<tr>` +
         `<td class="jt-time">${fmtTime(new Date(e.t))}</td>` +
@@ -4545,7 +4689,9 @@ function renderSkudOverview() {
   skud.ovSig = sig;
   const lastCard = (ev, dir, label) => {
     if (!ev) return `<div class="ss-card ${dir}"><span class="ss-label">${label}</span><span class="ss-name">—</span><span class="ss-meta">проходов пока нет</span></div>`;
-    const p = SKUD_PEOPLE[ev.pid], h = houseById(ev.houseId), d = SKUD_DOORS[ev.doorIdx];
+    const p = SKUD_PEOPLE[ev.pid] || { short: 'Посетитель' };
+    const h = houseById(ev.houseId) || { name: 'Объект', short: '—' };
+    const d = SKUD_DOORS[ev.doorIdx] || { short: '—' };
     return `<button class="ss-card ${dir}" type="button" data-house="${ev.houseId}" title="Открыть СКУД объекта «${esc(h.name)}»">` +
       `<span class="ss-label">${label}</span>` +
       `<span class="ss-name">${esc(p.short)}</span>` +
@@ -4569,7 +4715,9 @@ function skudBigLastHtml(ev, dir) {
       `<div class="skud-last-time">—</div>` +
     `</button>`;
   }
-  const p = SKUD_PEOPLE[ev.pid], h = houseById(ev.houseId), d = SKUD_DOORS[ev.doorIdx];
+  const p = SKUD_PEOPLE[ev.pid] || { full: 'Посетитель', role: 'сотрудник' };
+  const h = houseById(ev.houseId) || { name: 'Объект' };
+  const d = SKUD_DOORS[ev.doorIdx] || { name: 'Пост доступа' };
   const dt = new Date(ev.t);
   return `<button class="skud-last ${dir}" type="button" data-house="${ev.houseId}" title="Открыть СКУД объекта «${esc(h.name)}»">` +
     `<div class="skud-last-icon">${icon}</div>` +
@@ -4596,10 +4744,10 @@ function skudTableHtml() {
     let last;
     if (!ev) last = '<span class="lp-empty">проходов не было</span>';
     else {
-      const p = SKUD_PEOPLE[ev.pid];
-      last = `<span class="lp-badge ${ev.dir}">${ev.dir === 'in' ? 'вход' : 'выход'}</span>` +
+      const p = SKUD_PEOPLE[ev.pid] || { short: 'Посетитель' };
+      last = `<span class="lp-badge ${ev.dir}">${ev.denied ? 'отказ' : (ev.dir === 'in' ? 'вход' : 'выход')}</span>` +
         `<span class="lp-name">${esc(p.short)}</span>` +
-        `<span class="lp-role">· ${esc(SKUD_DOORS[ev.doorIdx].short)}</span>` +
+        `<span class="lp-role">· ${esc((SKUD_DOORS[ev.doorIdx] || { short: '—' }).short)}</span>` +
         `<span class="lp-time">${fmtTime(new Date(ev.t))}</span>`;
     }
     return `<tr class="skud-row" data-house="${h.id}" tabindex="0" title="Открыть СКУД объекта «${esc(h.name)}»">` +
@@ -4741,8 +4889,8 @@ function renderSkudHouseLive(h, now) {
     if (pr.state !== d.state) {
       pr.state = d.state;
       r.root.dataset.state = d.state;
-      r.icon.innerHTML = SKUD_DOOR_ICON[d.state];
-      r.state.textContent = LOCK_WORD[d.state];
+      r.icon.innerHTML = SKUD_DOOR_ICON[d.state] || SKUD_SVG_LOCKED;
+      r.state.textContent = LOCK_WORD[d.state] || d.state;
     }
     const isRemote = !!d.remote && d.state !== 'locked';
     if (pr.remote !== isRemote) {
@@ -4750,8 +4898,8 @@ function renderSkudHouseLive(h, now) {
       r.root.dataset.remote = isRemote ? '1' : '0';
       r.remoteTag.hidden = !isRemote;
     }
-    const bs = skudDoorBtnState(d);
-    const bkey = bs.act + '|' + bs.label + '|' + (role().canDoor ? '1' : '0');
+    const bs = SERVER_MODE ? srvSkudDoorBtnState(d) : skudDoorBtnState(d);
+    const bkey = bs.act + '|' + bs.label + '|' + (role().canDoor ? '1' : '0') + '|' + bs.disabled + '|' + bs.title;
     if (pr.btn !== bkey) {
       pr.btn = bkey;
       r.btn.className = bs.cls;
@@ -4760,7 +4908,7 @@ function renderSkudHouseLive(h, now) {
       r.btn.title = role().canDoor ? bs.title : `Недоступно для роли «${roleLabel()}»`;
       r.btn.innerHTML = bs.icon + `<span>${bs.label}</span>`;
     }
-    const hintText = d.state === 'locked' ? 'разблокировка на 5 с' : (isRemote ? 'команда диспетчера' : 'автоматический режим');
+    const hintText = d.state === 'locked' ? (SERVER_MODE && d.ap && d.ap.remote_open_enabled === false ? 'удалённое открытие отключено' : 'разблокировка на 5 с') : d.state === 'unknown' ? 'нет подтверждения контроллера' : (isRemote ? 'команда диспетчера' : 'автоматический режим');
     if (pr.hint !== hintText) { pr.hint = hintText; r.hint.textContent = hintText; }
     const lockWord = LOCK_ROW_WORD[d.state];
     if (pr.lock !== lockWord) {
@@ -4775,7 +4923,7 @@ function renderSkudHouseLive(h, now) {
       r.door.className = 'sd-door' + (d.state === 'open' ? ' warn' : '');
     }
     let lastText = '—';
-    if (d.last) lastText = `${SKUD_PEOPLE[d.last.pid].short} · ${d.last.dir === 'in' ? 'вход' : 'выход'} · ${fmtTime(new Date(d.last.t))}`;
+    if (d.last) { const lp = SKUD_PEOPLE[d.last.pid] || { short: 'Посетитель' }; lastText = `${lp.short} · ${d.last.denied ? 'отказ' : (d.last.dir === 'in' ? 'вход' : 'выход')} · ${fmtTime(new Date(d.last.t))}`; }
     if (pr.last !== lastText) { pr.last = lastText; r.last.textContent = lastText; r.last.title = lastText; }
     const cntText = String(d.today);
     if (pr.cnt !== cntText) { pr.cnt = cntText; r.cnt.textContent = cntText; }
@@ -4794,7 +4942,7 @@ function renderSkudHouseLive(h, now) {
   });
 
   const n = sk.inside.length;
-  const cont = sk.inside.filter(x => SKUD_PEOPLE[x.pid].contractor).length;
+  const cont = sk.inside.filter(x => SKUD_PEOPLE[x.pid] && SKUD_PEOPLE[x.pid].contractor).length;
   let openN = 0, unlN = 0;
   sk.doors.forEach(d => { if (d.state === 'open') openN++; else if (d.state === 'unlocked') unlN++; });
   const notLocked = openN + unlN;
@@ -4805,8 +4953,8 @@ function renderSkudHouseLive(h, now) {
     const box = $('#skud-house-strip');
     if (box) box.innerHTML =
       ssCounterCard('Сейчас внутри', `${n} <small>чел.</small>`, n ? `сотрудники: ${n - cont} · подрядчики: ${cont}` : 'объект пуст — под охраной', false) +
-      ssCounterCard('Вошло сегодня', `${sk.todayIn} <small>чел.</small>`, lastIn ? `последний вход в ${fmtTime(new Date(lastIn.t))} · ${SKUD_DOORS[lastIn.doorIdx].short}` : 'входов сегодня не было', false) +
-      ssCounterCard('Вышло сегодня', `${sk.todayOut} <small>чел.</small>`, lastOut ? `последний выход в ${fmtTime(new Date(lastOut.t))} · ${SKUD_DOORS[lastOut.doorIdx].short}` : 'выходов сегодня не было', false) +
+      ssCounterCard('Вошло сегодня', `${sk.todayIn} <small>чел.</small>`, lastIn ? `последний вход в ${fmtTime(new Date(lastIn.t))} · ${(SKUD_DOORS[lastIn.doorIdx] || { short: '—' }).short}` : 'входов сегодня не было', false) +
+      ssCounterCard('Вышло сегодня', `${sk.todayOut} <small>чел.</small>`, lastOut ? `последний выход в ${fmtTime(new Date(lastOut.t))} · ${(SKUD_DOORS[lastOut.doorIdx] || { short: '—' }).short}` : 'выходов сегодня не было', false) +
       ssCounterCard('Не закрыто замков', `${notLocked} <small>из ${sk.doors.length}</small>`, notLocked ? `открыто дверей: ${openN} · разблокировано: ${unlN}` : 'все замки закрыты · штатный режим', notLocked > 0);
   }
 
@@ -4961,7 +5109,7 @@ function renderAlarmBanner(counts) {
       `<div class="ab-head">` +
         `<span class="ab-title">${isAlarm ? 'Аварийная ситуация' : 'Предупреждение'}</span>` +
         `<span class="ab-count">${noun}</span>` +
-        `<span class="ab-sub">${isAlarm ? 'Требуется немедленное внимание диспетчера' : 'Отклонение параметров · усиленный контроль'} · уведомления по правилам (демо)${ackNote}</span>` +
+        `<span class="ab-sub">${isAlarm ? 'Требуется немедленное внимание диспетчера' : 'Отклонение параметров · усиленный контроль'} · ${SERVER_MODE ? 'уведомления по правилам сервера' : 'уведомления по правилам (демо)'}${ackNote}</span>` +
         `<button class="alert-mute-btn" type="button" data-alert-mute aria-pressed="false" title="?????????? ???? ??????? ? ?????? ? ???????????? ?? ???????? ?????????">🔇Остановить звук тревоги</button>` +
       `</div>` +
       `<div class="ab-items">` +
@@ -5021,7 +5169,7 @@ function updateAlarmUi(counts) {
       chip.hidden = true;
     }
   }
-  document.title = anyAlarm ? '⚠ АВАРИЯ — Диспетчерская котельных' : anyWarn ? '⚠ Внимание — Диспетчерская котельных' : 'Диспетчерская котельных — демо';
+  document.title = anyAlarm ? '⚠ АВАРИЯ — Диспетчерская котельных' : anyWarn ? '⚠ Внимание — Диспетчерская котельных' : (SERVER_MODE ? 'Диспетчерская котельных' : 'Диспетчерская котельных — демо');
   renderAlarmBanner(counts);
   updateSoundBtn();
 }
@@ -5974,7 +6122,7 @@ function initArchive() {
   $('#arch-chart-chips').innerHTML = PARAM_KEYS.map(k =>
     `<button class="chip-btn" type="button" data-param="${k}"><i></i>${esc(PARAMS[k].short)}</button>`
   ).join('');
-  if (!arch.pendingHouse || !houseById(arch.pendingHouse)) arch.houseId = 'severnaya';
+  if (!arch.pendingHouse || !houseById(arch.pendingHouse)) arch.houseId = SERVER_MODE ? (HOUSES[0] ? HOUSES[0].id : '') : 'severnaya';
   else arch.houseId = arch.pendingHouse;
   arch.pendingHouse = null;
   arch.param = 'supply_temp';
@@ -6088,7 +6236,8 @@ let snapModalCtx = null;
 function role() { return ROLES[APP.role] || ROLES.dispatcher; }
 function roleLabel() { return role().label; }
 function denyAction(what) {
-  showToast('info', 'НЕДОСТУПНО ДЛЯ РОЛИ', `Роль «${roleLabel()}»`, `${what} — действие недоступно. Переключите роль в верхней панели (демо).`, { ttl: 6500 });
+  const hint = SERVER_MODE ? 'Обратитесь к администратору для изменения роли или доступа к объектам.' : 'Переключите роль в верхней панели (демо).';
+  showToast('info', 'НЕДОСТУПНО ДЛЯ РОЛИ', `Роль «${roleLabel()}»`, `${what} — действие недоступно. ${hint}`, { ttl: 6500 });
 }
 function canDo(perm, what) {
   if (role()[perm]) return true;
@@ -6287,24 +6436,28 @@ function feedActionsHtml(e) {
   if (ack) {
     html += `<button class="feed-act" type="button" data-ack-rec="${rec.id}" ${canAck ? '' : 'disabled'} title="${canAck ? 'Квитировать событие' : `Недоступно для роли «${roleLabel()}»`}">${ICON_ACK}</button>`;
   }
-  if (rec.snap) {
+  if (rec.snap || (rec.hasSnapshot && SERVER_MODE)) {
     html += `<button class="feed-act" type="button" data-snap-rec="${rec.id}" title="Снимок камеры в момент аварии">${ICON_CAM}</button>`;
   }
   return html ? `<span class="feed-actions">${html}</span>` : '';
 }
 function openSnapModal(recId, trigger) {
   const rec = ALARMS.find(r => r.id === recId);
-  if (!rec || !rec.snap) return;
+  if (!rec) return;
   const bd = $('#snap-modal');
   if (!bd) return;
   const h = houseById(rec.houseId);
-  snapModalCtx = { recId, trigger: trigger || document.activeElement };
-  $('#snap-img').src = rec.snap;
-  $('#snap-cap').innerHTML = `<span><b>${esc(h ? h.name : '')}</b> · ${esc(rec.snapCamName || 'камера')} · ${fmtDateTime(rec.raisedAt)}</span>`;
+  snapModalCtx = { recId, houseId: rec.houseId, trigger: trigger || document.activeElement };
+  const openBtnEl = $('#snap-open-cam');
+  if (openBtnEl) openBtnEl.dataset.house = rec.houseId;
+  $('#snap-img').src = rec.snap || '';
+  $('#snap-img').alt = rec.snap ? 'Снимок с камеры в момент аварии' : 'Загрузка снимка…';
+  $('#snap-cap').innerHTML = `<span><b>${esc(h ? h.name : '')}</b> · ${esc(rec.snapCamName || (SERVER_MODE ? 'снимок камеры с сервера' : 'камера'))} · ${fmtDateTime(rec.raisedAt)}</span>`;
   const stateTxt = rec.clearedAt
     ? `событие восстановлено в ${fmtTime(new Date(rec.clearedAt))} (${esc(rec.clearedReason || '')})`
     : rec.ackedAt ? `принято ${fmtTime(new Date(rec.ackedAt))} · ${esc(rec.ackedBy || '')}` : 'не принято — требуется квитирование';
-  $('#snap-desc').innerHTML = `<b>${esc(rec.level === 'alarm' ? 'Авария' : 'Предупреждение')}:</b> ${esc(rec.text)}.<br>Статус: ${stateTxt}. Снимок сформирован автоматически в момент перехода параметра в аварийный режим (демо-снимок, без записи видео).`;
+  $('#snap-desc').innerHTML = `<b>${esc(rec.level === 'alarm' ? 'Авария' : 'Предупреждение')}:</b> ${esc(rec.text)}.<br>Статус: ${stateTxt}. ${SERVER_MODE ? 'Снимок запрошен у сервера (GET /api/v1/alarms/{id}/snapshot) в момент открытия окна.' : 'Снимок сформирован автоматически в момент перехода параметра в аварийный режим (демо-снимок, без записи видео).'}`;
+  if (SERVER_MODE && !rec.snap && rec.hasSnapshot) loadAlarmSnapshot(rec);
   const ackBtn = $('#snap-ack-btn');
   if (ackBtn) {
     ackBtn.hidden = !(!rec.ackedAt && !rec.clearedAt);
@@ -6700,7 +6853,7 @@ function renderLogPage(now = Date.now(), force = false) {
   const activeA = ALARMS.filter(r => r.level === 'alarm' && !r.clearedAt).length;
   const unacked = unackedAlarms().length;
   const shiftActions = ACTIONS.filter(a => a.t >= s.start);
-  const shiftDoorOps = shiftActions.filter(a => a.type === 'door' && a.text.startsWith('Удалённое открытие')).length;
+  const shiftDoorOps = shiftActions.filter(a => a.type === 'door' && (SERVER_MODE || a.text.startsWith('Удалённое открытие'))).length;
   const kp = (id, v) => { const el = $(id); if (el && el.textContent !== String(v)) el.textContent = String(v); };
   kp('#log-kpi-active', activeA);
   kp('#log-kpi-unacked', unacked);
@@ -6737,14 +6890,16 @@ function renderLogPage(now = Date.now(), force = false) {
     } else {
       body = list.map(r => {
         const h = houseById(r.houseId);
-        const lvl = r.level === 'alarm' ? `<span class="type-badge alarm">Авария</span>` : `<span class="type-badge warn">Внимание</span>`;
+        const lvl = r.level === 'alarm' ? `<span class="type-badge alarm">Авария</span>` : r.level === 'warn' ? `<span class="type-badge warn">Внимание</span>` : `<span class="type-badge ${r.level === 'info' ? 'info' : 'ok'}">${esc(LEVEL_WORD[r.level] || r.level)}</span>`;
         let st = '';
         if (r.ackedAt) st += `<span class="ack-chip ok">✓ принято ${fmtTime(new Date(r.ackedAt))}</span><small>${esc(r.ackedBy || '')}</small>`;
         else st += `<span class="ack-chip wait">не принято</span><small>${r.clearedAt ? 'без квитирования · восстановлено' : 'ожидает подтверждения'}</small>`;
         if (r.clearedAt) st += `<span class="ack-chip cleared">восстановлено ${fmtTime(new Date(r.clearedAt))}</span><small>${esc(r.clearedReason || '')}</small>`;
         const snap = r.snap
           ? `<button class="snap-mini" type="button" data-snap-rec="${r.id}" title="Открыть снимок камеры «${esc(r.snapCamName || 'камера')}»"><img src="${r.snap}" alt="Снимок"></button>`
-          : `<span class="rp-muted">—</span>`;
+          : r.hasSnapshot && SERVER_MODE
+            ? `<button class="btn btn-sm" type="button" data-snap-rec="${r.id}" title="Загрузить снимок камеры с сервера">Снимок</button>`
+            : `<span class="rp-muted">—</span>`;
         const canAckRec = canAck && !r.ackedAt && !r.clearedAt;
         const act = canAckRec
           ? `<button class="ack-btn" type="button" data-ack-rec="${r.id}" title="Квитировать событие">${ICON_ACK}<span>Принять</span></button>`
@@ -6974,7 +7129,7 @@ function renderShiftReport(now = Date.now()) {
     `<div class="report-head">` +
       `<div>` +
         `<div class="report-title">Сменный отчёт диспетчерской котельных</div>` +
-        `<div class="report-sub">${esc(s.name)} · ${fmtDate(s.startD)} · ${fmtHM(s.startD)}–${fmtHM(s.endD)} · демо-стенд, данные имитируются</div>` +
+        `<div class="report-sub">${esc(s.name)} · ${fmtDate(s.startD)} · ${fmtHM(s.startD)}–${fmtHM(s.endD)} · ${SERVER_MODE ? 'данные сервера (REST/WebSocket)' : 'демо-стенд, данные имитируются'}</div>` +
       `</div>` +
       `<div class="report-stamp">` +
         `<div>Сформирован: <b>${fmtDate(new Date(now))} ${fmtTime(new Date(now))}</b></div>` +
@@ -7011,12 +7166,12 @@ function renderShiftReport(now = Date.now()) {
       `<div class="report-note-box" style="margin-top:0">На улице: <b>${wTempC(wCur.temp)}</b> (ощущается как ${wTempC(wCur.feels)}), ${esc((wCur.label || WEATHER_KIND_LABEL[wCur.kind] || '').toLowerCase())}, ветер <b>${wDec(wCur.wind, 1)} м/с</b>${wCur.dir ? ' (' + esc(wCur.dir) + ')' : ''}${wCur.gust ? ', порывы до ' + wDec(wCur.gust, 1) + ' м/с' : ''}, влажность ${wCur.hum}%, давление ${wCur.press || '—'} мм рт. ст.${wInfo.source === 'open-meteo' && wCur.obsTime ? ' · наблюдение на ' + esc(weatherHourHM(wCur.obsTime)) + ' (местное время города)' : ''} · Расчётная подача по графику 115/70: <b>${wDec(wImp.supply, 1)} °C</b> · Тепловая нагрузка: <b>${wImp.load}%</b> от расчётной.<br><b>Погодные риски:</b> ${esc(wImp.risks.map(r => r.text).join('; '))}.</div>` +
     `</div>` +
     `<div class="report-section"><h3>7. Заметки смены <span>записей: ${notes.length}</span></h3>${notesHtml}</div>` +
-    `<div class="report-note-box"><b>Примечание.</b> Отчёт сформирован автоматически по демонстрационным данным стенда: телеметрия имитируется в браузере, команды СКУД и уведомления не отправляются на оборудование. В пилоте источником телеметрии будет реплика/бэкап OpenSCADA (только чтение), а сменный отчёт — формироваться по журналу событий и действий с подписью ответственного.</div>` +
+    `<div class="report-note-box"><b>Примечание.</b> ${SERVER_MODE ? 'Отчёт сформирован в браузере по данным сервера (телеметрия, аварии, журнал действий, СКУД, энергетика). Достоверность сведений зависит от настроенных источников данных; команды СКУД выполняются только через сервер и фиксируются в аудите.' : 'Отчёт сформирован автоматически по демонстрационным данным стенда: телеметрия имитируется в браузере, команды СКУД и уведомления не отправляются на оборудование. В пилоте источником телеметрии будет реплика/бэкап OpenSCADA (только чтение), а сменный отчёт — формироваться по журналу событий и действий с подписью ответственного.'}</div>` +
     `<div class="report-sign">` +
       `<div><b>Диспетчер</b><span></span>подпись / расшифровка · роль на стенде: ${esc(roleLabel())}</div>` +
       `<div><b>Начальник смены</b><span></span>подпись / расшифровка</div>` +
     `</div>` +
-    `<div class="report-print-note">Сформировано автоматически · демо-стенд диспетчерской котельных · ${fmtDateTime(now)}</div>`;
+    `<div class="report-print-note">Сформировано автоматически · ${SERVER_MODE ? 'серверный режим' : 'демо-стенд'} диспетчерской котельных · ${fmtDateTime(now)}</div>`;
 }
 function reportCsvRows(now = Date.now()) {
   const s = shiftInfo(now);
@@ -7759,6 +7914,7 @@ function bindControls() {
     }, 120);
   });
   document.addEventListener('keydown', e => {
+    if (SERVER_MODE) return; // в серверном режиме пауза симуляции не используется
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     if (e.code !== 'Space' || e.repeat || !(e.target instanceof Element)) return;
     if (e.target.closest('button, a, .house-card, [role="button"]')) return;
@@ -8029,14 +8185,14 @@ function bindExtraControls() {
     const sc = $('#snap-close-btn'); if (sc) sc.addEventListener('click', closeSnapModal);
     const openCam = $('#snap-open-cam');
     if (openCam) openCam.addEventListener('click', () => {
-      const hid = openCam.dataset.house;
+      const hid = snapModalCtx && snapModalCtx.houseId ? snapModalCtx.houseId : openCam.dataset.house;
       closeSnapModal();
       if (hid && houseById(hid)) navigate(`#/house/${hid}/cameras`);
     });
     const ackBtn = $('#snap-ack-btn');
-    if (ackBtn) ackBtn.addEventListener('click', () => {
+    if (ackBtn) ackBtn.addEventListener('click', async () => {
       if (ackBtn.disabled) return;
-      const ok = ackAlarm(ackBtn.dataset.rec);
+      const ok = await ackAlarm(ackBtn.dataset.rec);
       if (ok) closeSnapModal();
     });
     const focusables = () => $$('button:not([disabled])', snapBd).filter(el => !el.hidden && el.offsetParent !== null);
@@ -9174,8 +9330,1923 @@ function initWeather() {
   refreshWeather(true);
 }
 
+/* ======================= серверный режим (/dashboard): REST API + WebSocket ======================= */
+const API_BASE = '/api/v1';
+const SRV = {
+  token: null, tokenExp: 0, user: null, me: null, ws: null, wsTicket: null, wsTicketExp: 0,
+  wsRetry: 0, wsTimer: 0, wsClosedByUs: false, hbTimer: 0, lastPong: 0,
+  periodTimer: 0, syncing: false, booted: false, tickTimer: 0, refreshAt: 0, redirecting: false,
+  syncFailures: 0, rooms: {}, refreshPromise: null, lastSyncAt: 0
+};
+const ROLE_MAP = { ADMIN: 'supervisor', SUPERVISOR: 'supervisor', DISPATCHER: 'dispatcher', OBSERVER: 'observer' };
+const ROLE_LABELS = { ADMIN: 'Администратор', SUPERVISOR: 'Начальник смены', DISPATCHER: 'Диспетчер', OBSERVER: 'Наблюдатель' };
+const srvHouseByAp = new Map();
+const srvHouseByApCode = new Map();
+const srvApIndex = new Map();
+
+function srvSetBoot(msg, html) {
+  const el = $('#server-boot-text');
+  if (el) el.innerHTML = html ? msg : esc(msg);
+}
+function srvHideBoot() {
+  document.documentElement.classList.remove('server-boot');
+  SRV.booted = true;
+}
+function srvSetBadge(state, text) {
+  const b = $('#srv-badge');
+  if (!b) return;
+  if (state) b.dataset.state = state; else delete b.dataset.state;
+  const t = $('#srv-badge-text');
+  if (t && text) t.textContent = text;
+}
+function srvApiErrorText(data, status) {
+  const e = data && data.error ? data.error : null;
+  if (!e) return 'Ошибка запроса (' + status + ')';
+  let msg = e.message || e.code || ('Ошибка ' + status);
+  if (Array.isArray(e.details) && e.details.length) {
+    const parts = e.details.slice(0, 3).map(d => {
+      if (typeof d === 'string') return d;
+      if (d && d.msg) return d.msg;
+      if (d && d.fields) return 'Поля: ' + d.fields.join(', ');
+      return '';
+    }).filter(Boolean);
+    if (parts.length) msg += ': ' + parts.join('; ');
+  }
+  return msg;
+}
+function srvErrToast(data, status, title) {
+  showToast('warn', title || 'ОШИБКА ЗАПРОСА', 'Сервер', srvApiErrorText(data, status), { channels: false, ttl: 7000 });
+}
+function srvToMs(v) { if (v == null) return null; const t = new Date(v).getTime(); return Number.isFinite(t) ? t : null; }
+
+async function srvHttp(method, path, opts = {}) {
+  const headers = Object.assign({ Accept: 'application/json' }, opts.headers || {});
+  if (opts.auth !== false) {
+    if (!SRV.token || (SRV.tokenExp && Date.now() > SRV.tokenExp - 5000)) await srvRefresh();
+    if (!SRV.token) { const err = new Error('Требуется вход'); err.status = 401; err.data = null; throw err; }
+    headers.Authorization = 'Bearer ' + SRV.token;
+  }
+  let body = opts.body;
+  if (body !== undefined && body !== null && !(typeof body === 'string' || body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(body);
+  }
+  let res;
+  try {
+    res = await fetch(API_BASE + path, { method, headers, body, credentials: 'same-origin', cache: 'no-store' });
+  } catch (netErr) {
+    const err = new Error('Сервер недоступен'); err.status = 0; err.network = true; err.data = null; throw err;
+  }
+  let data = null;
+  const ct = res.headers.get('content-type') || '';
+  if (ct.includes('application/json')) { try { data = await res.json(); } catch (e) { data = null; } }
+  else if (opts.raw) { data = res; }
+  if (res.status === 401 && opts.retries !== 0 && opts.noRetry !== true) {
+    // Access-токен истёк или отозван: одна попытка обновления через HttpOnly refresh-cookie.
+    SRV.token = null;
+    try {
+      await srvRefresh();
+      return await srvHttp(method, path, Object.assign({}, opts, { retries: 0 }));
+    } catch (e) {
+      srvSessionExpired();
+      const err = new Error('Сессия истекла'); err.status = 401; err.data = data; err.session = true; throw err;
+    }
+  }
+  if (!res.ok) {
+    const err = new Error(srvApiErrorText(data, res.status)); err.status = res.status; err.data = data; err.code = data && data.error ? data.error.code : null; throw err;
+  }
+  return opts.raw ? { res, data } : data;
+}
+
+function srvSessionExpired() {
+  if (SRV.redirecting) return;
+  SRV.redirecting = true;
+  SRV.token = null; SRV.tokenExp = 0;
+  srvCloseWs();
+  if (!SRV.booted) {
+    srvSetBoot('Сессия не найдена или истекла. <a href="/login">Перейти на страницу входа</a>');
+    return;
+  }
+  location.href = '/login';
+}
+
+function srvRefresh() {
+  // Single-flight: одновременные 401 не должны отправлять два /refresh с одной и той же rotating-cookie
+  // (иначе сервер обнаружит повторное использование refresh-токена и отзовёт всю сессию).
+  if (SRV.refreshPromise) return SRV.refreshPromise;
+  SRV.refreshPromise = (async () => {
+    let res;
+    try {
+      res = await fetch(API_BASE + '/auth/user/refresh', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    } catch (e) {
+      const err = new Error('Сервер недоступен'); err.network = true; err.status = 0; throw err;
+    }
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok) {
+      const err = new Error(srvApiErrorText(data, res.status)); err.status = res.status; err.data = data;
+      if (res.status === 401) { SRV.token = null; SRV.tokenExp = 0; }
+      throw err;
+    }
+    SRV.token = data.access_token;
+    SRV.tokenExp = Date.now() + (data.expires_in || 600) * 1000;
+    SRV.user = data.user || null;
+    return data;
+  })();
+  SRV.refreshPromise.finally(() => { SRV.refreshPromise = null; }).catch(() => {});
+  return SRV.refreshPromise;
+}
+
+function srvApplyMe(me) {
+  SRV.me = me;
+  SRV.user = me;
+  APP.role = ROLE_MAP[me.role] || 'observer';
+  if (me.permissions) {
+    const p = new Set(me.permissions);
+    if (!p.has('manage_notification_rules')) ROLES[APP.role].canNotify = false;
+    if (!p.has('ack_alarms')) ROLES[APP.role].canAck = false;
+    if (!p.has('add_notes')) ROLES[APP.role].canNote = false;
+    if (!p.has('operate_access_points')) ROLES[APP.role].canDoor = false;
+    if (!p.has('view_sites')) { ROLES[APP.role].canAck = false; ROLES[APP.role].canNote = false; ROLES[APP.role].canDoor = false; ROLES[APP.role].canNotify = false; }
+  }
+  ROLES[APP.role].canControl = false; // управление ГТУ в API отсутствует
+  const name = $('#srv-user-name'), rl = $('#srv-user-role');
+  if (name) { name.textContent = me.full_name || me.login; name.title = (me.full_name || me.login) + ' · ' + me.login; }
+  if (rl) { rl.textContent = ROLE_LABELS[me.role] || me.role; rl.dataset.role = me.role; }
+  const userBox = $('#srv-user');
+  if (userBox) userBox.title = 'Пользователь: ' + (me.full_name || me.login) + ' · логин: ' + me.login + ' · роль: ' + (ROLE_LABELS[me.role] || me.role);
+}
+
+function srvPersonFor(personId, fullName) {
+  if (!personId) {
+    let g = SKUD_PEOPLE.find(x => x.person_id === '__guest__');
+    if (g) return g.idx;
+    g = { idx: SKUD_PEOPLE.length, person_id: '__guest__', surname: 'Без карты', first: '', patronymic: '', role: 'посетитель', short: 'Без карты', full: 'Посетитель без карты', init: 'БК', contractor: false };
+    SKUD_PEOPLE.push(g);
+    return g.idx;
+  }
+  let p = SKUD_PEOPLE.find(x => x.person_id === personId);
+  if (p) return p.idx;
+  const full = String(fullName || ('Сотрудник ' + personId.slice(0, 8))).trim();
+  const parts = full.replace(/\s+/g, ' ').split(' ');
+  const surname = parts[0] || 'Сотрудник';
+  const first = parts[1] || '';
+  const patr = parts.slice(2).join(' ');
+  p = {
+    idx: SKUD_PEOPLE.length, person_id: personId, surname, first, patronymic: patr,
+    role: (patr && /подряд|contractor/i.test(patr)) ? 'подрядчик' : 'сотрудник',
+    short: first ? `${surname} ${first[0]}.${patr ? patr[0] + '.' : ''}` : surname,
+    full, init: (first ? first[0] : '') + surname[0], contractor: false
+  };
+  SKUD_PEOPLE.push(p);
+  return p.idx;
+}
+function srvDoorIdxByCode(code) {
+  const c = String(code || '').toUpperCase();
+  if (c.includes('KP1') || c.includes('КПП-1') || c.includes('КПП1')) return 0;
+  if (c.includes('KP2') || c.includes('КПП-2') || c.includes('КПП2')) return 1;
+  if (c.includes('BOILER') || c.includes('КОТЕЛ')) return 2;
+  if (c.includes('WAREHOUSE') || c.includes('SKLAD') || c.includes('СКЛАД')) return 3;
+  return 0;
+}
+function srvDoorIdxFor(ap) {
+  const def = SKUD_DOORS.findIndex(d => d.key === String(ap.code || '').toLowerCase());
+  if (def >= 0) return def;
+  const byName = SKUD_DOORS.findIndex(d => d.short.toLowerCase() === String(ap.name || '').toLowerCase().slice(0, d.short.length));
+  if (byName >= 0) return byName;
+  return srvDoorIdxByCode(ap.code || ap.name);
+}
+function srvMapDoorDefs(points) {
+  if (!Array.isArray(points)) return;
+  // Серверные точки доступа (любое количество, коды из админки) сохраняют порядок и коды в статическом списке постов.
+  SKUD_DOORS.length = 0;
+  points.forEach((ap) => {
+    const idx = SKUD_DOORS.length;
+    const name = ap.name || ap.code || ('Пост ' + (idx + 1));
+    const short = String(ap.code || name).slice(0, 18);
+    SKUD_DOORS.push({ key: String(ap.code || '').toLowerCase() || ('ap' + idx), name, short, hint: ap.location || '', sub: (ap.kind === 'turnstile' ? 'Турникет' : ap.kind === 'gate' ? 'Ворота' : 'Дверь') + ' · ' + (ap.simulated ? 'симулятор' : 'контроллер') });
+  });
+}
+function srvSyncDoorLabels(h) {
+  if (!h || !h.skud) return;
+  h.skud.doors.forEach((d, di) => {
+    if (d.ap && SKUD_DOORS[di]) {
+      const def = SKUD_DOORS[di];
+      d.ap.name = def.name; d.ap.code = def.code; d.ap.id = d.ap.id || d.ap.id;
+    }
+  });
+}
+function srvDoorIdxForApId(apId) {
+  for (const h of HOUSES) {
+    if (!h.skud) continue;
+    const i = h.skud.doors.findIndex(d => d.ap && d.ap.id === apId);
+    if (i >= 0) return { h, idx: i };
+  }
+  return null;
+}
+
+function srvMakeParam(out) {
+  const code = out.code || out.parameter_code;
+  let p = PARAMS[code];
+  if (!p) {
+    p = PARAMS[code] = { name: out.name || code, short: out.name || code, unit: out.unit || '', decimals: out.decimals != null ? out.decimals : 2, min: out.min != null ? out.min : 0, max: out.max != null ? out.max : 100, warnLow: out.warn_low != null ? out.warn_low : 0, warnHigh: out.warn_high != null ? out.warn_high : 100, alarmLow: out.alarm_low != null ? out.alarm_low : 0, alarmHigh: out.alarm_high != null ? out.alarm_high : 100, sigma: 0.1, color: '#38bdf8' };
+    if (!PARAM_KEYS.includes(code)) PARAM_KEYS.push(code);
+  } else {
+    if (out.name) p.name = out.name;
+    if (out.unit) p.unit = out.unit;
+    if (out.decimals != null) p.decimals = out.decimals;
+    if (out.min != null) p.min = out.min;
+    if (out.max != null) p.max = out.max;
+    if (out.warn_low != null) p.warnLow = out.warn_low;
+    if (out.warn_high != null) p.warnHigh = out.warn_high;
+    if (out.alarm_low != null) p.alarmLow = out.alarm_low;
+    if (out.alarm_high != null) p.alarmHigh = out.alarm_high;
+  }
+  return p;
+}
+function srvNormalizeState(s) { return s === 'alarm' || s === 'warn' || s === 'normal' ? s : 'normal'; }
+function srvExtractNum(code) {
+  const m = String(code || '').match(/(\d{1,3})\s*$/);
+  return m ? pad2(clamp(Number(m[1]), 1, 99)) : '';
+}
+
+function srvBuildHouse(item, detail) {
+  const src = Object.assign({}, item || {}, detail || {});
+  const id = src.id;
+  const existing = HOUSES.find(x => x.id === id);
+  // При обновлении только списка (без детали) сохраняем уже загруженные параметры, историю, котлы, камеры и СКУД.
+  if (!detail && existing && existing.params && Object.keys(existing.params).length >= PARAM_KEYS.length) {
+    const h = existing;
+    h.name = src.name || h.name; h.short = src.short_name || h.short; h.code = src.code || h.code;
+    h.num = srvExtractNum(src.code) || h.num; h.address = src.address || h.address;
+    h.status = src.status || h.status; h.state = src.state || h.state;
+    h.latitude = src.latitude; h.longitude = src.longitude; h.map_x = src.map_x; h.map_y = src.map_y; h.timezone = src.timezone;
+    h.lastSeenAt = srvToMs(src.last_seen_at); h.last_seen_at = src.last_seen_at; h.counters = src.counters || h.counters;
+    h.totalKwh = src.kwh_shift != null ? Number(src.kwh_shift) : h.totalKwh;
+    h.srvPower = { total: src.electric_power_kw != null ? Number(src.electric_power_kw) : 0, units: (h.srvPower && h.srvPower.units) || [] };
+    h.srvPowerSource = src.power_source || ''; h.srvPowerMode = src.power_mode || '';
+    if (src.turbine) {
+      const tu = src.turbine;
+      if (!h.turbine) h.turbine = { id: tu.id || null, code: tu.code || '', name: tu.name || 'ГТУ', power: 0, state: 'reserve', kwh: 0 };
+      h.turbine.id = tu.id || h.turbine.id; h.turbine.code = tu.code || h.turbine.code; h.turbine.name = tu.name || h.turbine.name;
+      h.turbine.power = Number(tu.rated_power_kw != null ? tu.rated_power_kw : (tu.power_kw != null ? tu.power_kw : h.turbine.power));
+      h.turbine.state = tu.state === 'on' ? 'on' : 'reserve';
+      h.turbine.kwh = Number(tu.kwh_shift != null ? tu.kwh_shift : h.turbine.kwh);
+    } else if (!src.counters || !src.counters.has_turbine) h.turbine = null;
+    return h;
+  }
+  const hist = { gas_pressure: [], boiler_pressure: [], supply_temp: [], return_temp: [], flow: [], water_level: [], draft: [], flue_temp: [] };
+  const bases = { gas_pressure: 2.48, boiler_pressure: 0.62, supply_temp: 94.2, return_temp: 60.8, flow: 142, water_level: 56, draft: -42, flue_temp: 148 };
+  const params = {};
+  const detailParams = (detail && detail.parameters) || [];
+  const seen = new Set();
+  const applyParam = (out, histList) => {
+    const code = out.code || out.parameter_code;
+    if (!code) return;
+    seen.add(code);
+    const p = srvMakeParam(out);
+    const base = out.base_value != null ? out.base_value : (bases[code] != null ? bases[code] : (out.value != null ? out.value : 0));
+    bases[code] = base;
+    let value = out.value != null ? out.value : base;
+    const state = srvNormalizeState(out.state);
+    let points = [];
+    if (Array.isArray(histList) && histList.length) {
+      points = histList.map(pt => { const t = srvToMs(pt.ts != null ? pt.ts : pt.t); const v = pt.v != null ? pt.v : pt.value; return (t != null && v != null) ? { t, v: Number(v) } : null; }).filter(Boolean).sort((a, b) => a.t - b.t);
+    }
+    if (!points.length) { const t = srvToMs(out.source_ts) || Date.now(); points = [{ t, v: value }]; }
+    else if (points[points.length - 1].v !== value) { const t = srvToMs(out.source_ts) || Date.now(); if (t >= points[points.length - 1].t) points.push({ t, v: value }); }
+    params[code] = { key: code, base, value, state, history: points };
+  };
+  for (const out of detailParams) applyParam(out, out.history);
+  // Недостающие коды (если детальный ответ ещё не загружен) получаем из истории, если она есть.
+  for (const k of PARAM_KEYS) {
+    if (seen.has(k)) continue;
+    const hlist = hist[k] || [];
+    const base = bases[k] != null ? bases[k] : 0;
+    const val = hlist.length ? hlist[hlist.length - 1].v : base;
+    params[k] = { key: k, base, value: val, state: 'normal', history: hlist.length ? hlist : [{ t: Date.now(), v: val }] };
+  }
+  const h = HOUSES.find(x => x.id === id) || {};
+  Object.assign(h, {
+    id, code: src.code || h.code || '', num: srvExtractNum(src.code) || h.num || pad2(HOUSES.length + 1),
+    name: src.name || h.name || code, short: src.short_name || h.short || src.name || '', address: src.address || h.address || '',
+    latitude: src.latitude, longitude: src.longitude, map_x: src.map_x, map_y: src.map_y, timezone: src.timezone,
+    status: src.status || 'offline', state: src.state || 'normal', lastSeenAt: srvToMs(src.last_seen_at), last_seen_at: src.last_seen_at,
+    counters: src.counters || {}, idx: HOUSES.length, params, bases, incident: null, scenarioIdx: 0,
+    totalKwh: src.kwh_shift != null ? Number(src.kwh_shift) : (h.totalKwh || 0),
+    srvPower: { total: src.electric_power_kw != null ? Number(src.electric_power_kw) : 0, units: [] },
+    srvPowerSource: src.power_source || '', srvPowerMode: src.power_mode || '', srvDetailLoaded: !!detail
+  });
+  if (HOUSES.indexOf(h) < 0) HOUSES.push(h);
+  // ГТУ
+  if (src.turbine) {
+    const tu = src.turbine;
+    h.turbine = {
+      id: tu.id || (h.turbine && h.turbine.id) || null, code: tu.code || (h.turbine && h.turbine.code) || '',
+      name: tu.name || (h.turbine && h.turbine.name) || 'ГТУ',
+      power: Number(tu.rated_power_kw != null ? tu.rated_power_kw : (tu.power_kw != null ? tu.power_kw : (h.turbine && h.turbine.power) || 0)),
+      state: tu.state === 'on' ? 'on' : 'reserve',
+      kwh: Number(tu.kwh_shift != null ? tu.kwh_shift : (h.turbine && h.turbine.kwh) || 0)
+    };
+  } else if (!src.counters || !src.counters.has_turbine) h.turbine = null;
+  // Котлы / агрегаты
+  const boilers = (detail && detail.boilers) || null;
+  if (boilers && boilers.length) {
+    h.units = boilers.map((b, i) => ({ id: b.id, name: b.name || ('Котёл №' + (i + 1)), share: b.load_share != null ? Number(b.load_share) : 0, kwh: 0 }));
+    h.unitCount = h.units.length;
+  } else {
+    const n = Math.max(1, (h.counters && h.counters.boilers) || (h.units && h.units.length) || 2);
+    const shares = n === 3 ? [0.42, 0.33, 0.25] : (n === 2 ? [0.56, 0.44] : Array.from({ length: n }, () => 1 / n));
+    h.units = Array.from({ length: n }, (_, i) => ({ id: `${h.id}-u${i + 1}`, name: 'Котёл №' + (i + 1), share: shares[i] || (1 / n), kwh: (h.units && h.units[i] && h.units[i].kwh) || 0 }));
+    h.unitCount = n;
+  }
+  // Детали: камеры и точки доступа
+  if (detail) {
+    if (Array.isArray(detail.cameras)) {
+      h.cameras = detail.cameras.slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+      h.camCount = h.cameras.length;
+    } else if (h.counters && h.counters.cameras != null && h.camCount == null) h.camCount = h.counters.cameras;
+    if (Array.isArray(detail.access_points) && detail.access_points.length) srvApplyAccessPoints(h, detail.access_points);
+  } else if (h.counters && h.counters.cameras != null && h.camCount == null) {
+    h.camCount = h.counters.cameras;
+  }
+  // СКУД-структура должна существовать всегда
+  if (!h.skud) {
+    h.skud = { inside: [], todayIn: 0, todayOut: 0, team: [], totalToday: 0,
+      doors: SKUD_DOORS.map((dd, di) => ({ idx: di, state: 'locked', openUntil: 0, relockAt: 0, hold: false, remote: false, last: null, today: 0, ap: null })),
+      feed: [] };
+  }
+  return h;
+}
+
+function srvApplyAccessPoints(h, points) {
+  if (!points || !points.length) return;
+  // Глобальный список постов строится по точкам первого объекта; для остальных индексы совпадают по коду.
+  const known = SKUD_DOORS.length && points.every(ap => SKUD_DOORS.some(d => d.key === String(ap.code || '').toLowerCase()));
+  if (!known && !SRV.rooms.doorsGlobal) {
+    srvMapDoorDefs(points);
+    SRV.rooms.doorsGlobal = true;
+    // Переиндексируем уже существующие объекты под глобальный список постов.
+    HOUSES.forEach(x => { if (x.skud && x.skud.doors) x.skud.doors = SKUD_DOORS.map((dd, di) => x.skud.doors[di] || ({ idx: di, state: 'locked', openUntil: 0, relockAt: 0, hold: false, remote: false, last: null, today: 0, ap: null })); });
+  }
+  const now = Date.now();
+  if (!h.skud) h.skud = { inside: [], todayIn: 0, todayOut: 0, team: [], totalToday: 0, doors: [], feed: [] };
+  h.skud.doors = SKUD_DOORS.map((dd, di) => {
+    const old = (h.skud.doors && h.skud.doors[di]) || {};
+    return Object.assign({ idx: di, state: 'locked', openUntil: 0, relockAt: 0, hold: false, remote: false, last: null, today: 0, ap: null }, old);
+  });
+  const seenIdx = new Set();
+  for (const ap of points) {
+    const di = srvDoorIdxFor(ap);
+    seenIdx.add(di);
+    srvHouseByAp.set(ap.id, h.id);
+    srvHouseByApCode.set(h.id + ':' + String(ap.code || '').toUpperCase(), ap.id);
+    srvApIndex.set(ap.id, ap);
+    const d = h.skud.doors[di];
+    if (!d) continue;
+    if (d.ap && d.ap.id !== ap.id) { srvApIndex.delete(d.ap.id); srvHouseByAp.delete(d.ap.id); }
+    const lock = srvLockStateFromAp(ap);
+    const prevUntil = d.relockAt || 0;
+    d.ap = ap;
+    d.state = lock;
+    d.remote = lock !== 'locked' && (ap.lock_state === 'unlocked' && ap.door_state !== 'open');
+    d.relockAt = ap.lock_until ? (srvToMs(ap.lock_until) || (now + (ap.default_open_seconds || 5) * 1000)) : (lock === 'locked' ? 0 : prevUntil || (now + (ap.default_open_seconds || 5) * 1000));
+    d.openUntil = d.remote ? 0 : (lock === 'open' ? now + 2000 : 0);
+  }
+  // На случай объектов с большим/меньшим числом постов: лишние посты остаются в структуре, но без ap.
+  h.skud.apCount = points.length;
+}
+
+function srvLockStateFromAp(ap) {
+  if (ap.door_state === 'open') return 'open';
+  if (ap.lock_state === 'unlocked') return 'unlocked';
+  if (ap.lock_state === 'locked') return 'locked';
+  return 'unknown';
+}
+
+function srvRecoveryText(c) {
+  if (!c) return null;
+  const map = { recovered: 'параметр вернулся в норму', alarm_to_warn: 'аварийный уровень снят, сохраняется предупреждение', manual: 'восстановлено оператором', reset: 'сброс' };
+  return map[c] || c;
+}
+function srvMapAlarm(a) {
+  return {
+    id: a.id, houseId: a.house_id, paramKey: a.parameter_code || null, level: a.level === 'alarm' ? 'alarm' : 'warn',
+    text: a.message || '', raisedAt: srvToMs(a.raised_at) || Date.now(),
+    ackedAt: a.acked_at ? srvToMs(a.acked_at) : null, ackedBy: a.acked_by_name || null,
+    clearedAt: a.recovered_at ? srvToMs(a.recovered_at) : (!a.is_active ? (srvToMs(a.recovered_at) || srvToMs(a.acked_at) || srvToMs(a.raised_at)) : null),
+    clearedReason: srvRecoveryText(a.recovery_cause),
+    snap: null, snapCamIdx: null, snapCamName: null, hasSnapshot: !!a.has_snapshot, snapshotError: a.snapshot_error || null,
+    srv: true
+  };
+}
+function srvMergeAlarms(items) {
+  const existing = new Map(ALARMS.map(r => [r.id, r]));
+  const out = [];
+  for (const it of items) {
+    const old = existing.get(it.id);
+    if (old) {
+      old.houseId = it.houseId; old.paramKey = it.paramKey; old.level = it.level; old.text = it.text; old.raisedAt = it.raisedAt;
+      old.ackedAt = it.ackedAt; old.ackedBy = it.ackedBy; old.clearedAt = it.clearedAt; old.clearedReason = it.clearedReason;
+      old.hasSnapshot = it.hasSnapshot; old.snapshotError = it.snapshotError;
+      out.push(old);
+    } else out.push(it);
+  }
+  ALARMS.length = 0;
+  for (const r of out.slice(0, 400)) ALARMS.push(r);
+  journalDirty = true; logDirty = true; bannerKey = '';
+}
+function srvUpdateAlarm(a) {
+  if (!a) return;
+  const rec = srvMapAlarm(a);
+  const old = ALARMS.find(r => r.id === rec.id);
+  if (old) {
+    old.houseId = rec.houseId; old.paramKey = rec.paramKey; old.level = rec.level; old.text = rec.text; old.raisedAt = rec.raisedAt;
+    old.ackedAt = rec.ackedAt; old.ackedBy = rec.ackedBy; old.clearedAt = rec.clearedAt; old.clearedReason = rec.clearedReason;
+    old.hasSnapshot = rec.hasSnapshot; old.snapshotError = rec.snapshotError;
+  } else { ALARMS.unshift(rec); if (ALARMS.length > 400) ALARMS.length = 400; }
+  journalDirty = true; logDirty = true; bannerKey = '';
+}
+
+let srvActionSeq = 0;
+function srvMapActivity(a) {
+  const t = String(a.type || 'system').toLowerCase();
+  let type = 'system';
+  if (t === 'ack') type = 'alarm';
+  else if (t === 'note') type = 'note';
+  else if (t === 'skud' || t === 'door') type = 'door';
+  else if (t === 'notify') type = 'notify';
+  else if (t === 'control') type = 'control';
+  else if (t === 'alarm') type = 'alarm';
+  return {
+    id: 'sa-' + (a.id || (++srvActionSeq)), t: srvToMs(a.created_at) || Date.now(), type,
+    houseId: a.house_id || null, user: a.actor_name || a.actor || 'Сервер',
+    text: a.text || '', srv: true
+  };
+}
+function srvMergeActions(items) {
+  const keep = ACTIONS.filter(a => !a.srv);
+  const mapped = [];
+  const seen = new Set();
+  for (const raw of items || []) {
+    const rec = srvMapActivity(raw);
+    if (seen.has(rec.id)) continue;
+    if (rec.type === 'note') {
+      // /activity уже содержит заметки смены; /shift-notes подстраховывает, если активности нет — не дублируем.
+      const dup = mapped.some(x => x.type === 'note' && x.text && rec.text && (x.text === rec.text || x.text.endsWith(rec.text) || rec.text.endsWith(x.text)) && Math.abs(x.t - rec.t) < 5000);
+      if (dup) continue;
+    }
+    seen.add(rec.id);
+    mapped.push(rec);
+  }
+  for (const a of keep) if (!seen.has(a.id)) mapped.push(a);
+  mapped.sort((a, b) => b.t - a.t);
+  ACTIONS.length = 0;
+  for (const a of mapped.slice(0, 600)) ACTIONS.push(a);
+  logDirty = true;
+}
+function srvUpsertAction(raw) {
+  const rec = srvMapActivity(raw);
+  const old = ACTIONS.find(a => a.id === rec.id);
+  if (old) Object.assign(old, rec);
+  else { ACTIONS.unshift(rec); if (ACTIONS.length > 600) ACTIONS.length = 600; }
+  logDirty = true;
+}
+
+function srvMapEvent(e) {
+  let lvl = e.severity || e.level || 'info';
+  if (e.kind === 'alarm') lvl = 'alarm'; else if (e.kind === 'warn') lvl = 'warn'; else if (e.kind === 'ok') lvl = 'ok';
+  if (!['alarm', 'warn', 'ok', 'info'].includes(lvl)) lvl = 'info';
+  // paramKey по source_tag вида KT001.B01.BOILER_PRESSURE / KT001.H.SUPPLY_TEMP
+  let pk = e.parameter_code || null;
+  if (!pk && e.parameter_id) { const hp = srvParamCodeByHouseParamId(e.house_id, e.parameter_id); if (hp) pk = hp; }
+  if (!pk && (e.kind === 'alarm' || e.kind === 'warn' || e.kind === 'ok') && srvParamCodeByText && e.house_id) {
+    const code = srvGuessParamFromMessage(e.message);
+    if (code) pk = code;
+  }
+  return { id: 'se-' + e.id, t: srvToMs(e.created_at) || Date.now(), houseId: e.house_id || null, paramKey: pk, level: lvl, text: e.message || e.title || '', alarmId: e.alarm_id || null, srv: true, rawId: e.id };
+}
+function srvParamCodeByHouseParamId(houseId, paramId) { return null; }
+function srvGuessParamFromMessage(msg) {
+  const text = String(msg || '');
+  for (const k of PARAM_KEYS) { const p = PARAMS[k]; if (p && p.name && text.startsWith(p.name)) return k; }
+  return null;
+}
+function srvMergeEvents(items) {
+  events = items.map(srvMapEvent).sort((a, b) => b.t - a.t);
+  if (events.length > 500) events.length = 500;
+  journalDirty = true;
+}
+function srvUpsertEvent(e) {
+  if (!e) return;
+  const rec = srvMapEvent(e);
+  if (events.some(x => x.id === rec.id)) return;
+  events.unshift(rec);
+  events.sort((a, b) => b.t - a.t);
+  if (events.length > 500) events.length = 500;
+  journalDirty = true;
+}
+
+function srvMapRule(r) {
+  const id = r.code === 'skud' ? 'door' : r.code;
+  const def = NOTIFY_RULES_DEF.find(x => x.id === id) || {};
+  const ch = Array.isArray(r.channels) ? r.channels : [];
+  return {
+    id, srvId: r.id, code: r.code, title: r.name || def.title || r.code, desc: def.desc || '',
+    enabled: !!r.enabled, email: ch.includes('email'), max: ch.includes('max'),
+    recipients: r.recipients || '', template: r.template || '', throttle_seconds: r.throttle_seconds || 0, updated_at: r.updated_at || null
+  };
+}
+function srvSetRules(list) {
+  if (!Array.isArray(list)) return;
+  NOTIFY.rules.length = 0;
+  const order = ['alarm', 'warn', 'skud', 'energy'];
+  const sorted = list.slice().sort((a, b) => (order.indexOf(a.code) < 0 ? 99 : order.indexOf(a.code)) - (order.indexOf(b.code) < 0 ? 99 : order.indexOf(b.code)));
+  for (const r of sorted) NOTIFY.rules.push(srvMapRule(r));
+  notifyDirty = true; notifyDirtyUi = true;
+}
+
+function srvApplyTelemetry(h, ev) {
+  const p = ev.payload || {};
+  if (p.status) h.status = p.status;
+  const list = p.parameters || [];
+  for (const it of list) {
+    if (!it || !it.parameter_code) continue;
+    const meta = srvMakeParam(it);
+    const code = it.parameter_code;
+    if (!h.params[code]) h.params[code] = { key: code, base: it.value != null ? it.value : (h.bases[code] || 0), value: it.value != null ? it.value : 0, state: 'normal', history: [] };
+    const st = h.params[code];
+    const stName = srvNormalizeState(it.state);
+    const ts = srvToMs(it.source_ts) || Date.now();
+    const val = it.value != null ? Number(it.value) : st.value;
+    const prevState = st.state;
+    st.value = val;
+    st.state = stName;
+    const last = st.history[st.history.length - 1];
+    if (!last || ts >= last.t) {
+      if (!last || last.t !== ts || last.v !== val) st.history.push({ t: ts, v: val });
+      if (st.history.length > 2500) st.history.splice(0, st.history.length - 2500);
+    }
+    if (stName !== prevState) {
+      const lvl = stName === 'alarm' ? 'alarm' : stName === 'warn' ? 'warn' : 'ok';
+      // Локальное событие перехода — сервер пришлёт event.created/alarm.* отдельно, поэтому только звук/тост для аварии.
+      if (stName === 'alarm') soundOnTransition('alarm');
+      else if (stName === 'warn') soundOnTransition('warn');
+    }
+  }
+  h.srvDetailLoaded = h.srvDetailLoaded || !!(h.counters && h.counters.parameters);
+  // Пересчёт статуса на случай, если сервер прислал status, но нет параметров
+  if (!list.length && p.status) h.status = p.status;
+  // Если объект был offline и получил свежие данные — статус придёт в p.status.
+  if (state.houseId === h.id) { /* детальная вкладка обновится в renderLive */ }
+}
+
+function srvApplySkudEvent(ev) {
+  const hid = ev.house_id;
+  const h = houseById(hid);
+  if (!h) return { needSync: true };
+  const p = ev.payload || {};
+  ensureServerSkud(h);
+  const sk = h.skud;
+  let ap = p.access_point_id ? srvApIndex.get(p.access_point_id) : null;
+  if (!ap && p.access_point_code) ap = sk.doors.map(d => d.ap).find(x => x && String(x.code).toUpperCase() === String(p.access_point_code).toUpperCase()) || null;
+  const di = ap ? srvDoorIdxFor(ap) : srvDoorIdxByCode(p.access_point_code || '');
+  const def = SKUD_DOORS[di] || { short: '—', name: 'Пост' };
+  if (p.result === 'denied') {
+    const pid = srvPersonFor(p.person_id, 'Посетитель');
+    const rec = { t: srvToMs(p.event_ts) || Date.now(), houseId: hid, pid, dir: p.direction === 'out' ? 'out' : 'in', doorIdx: di, method: p.method || 'card', denied: true, result: 'denied', anomaly: !!p.is_anomaly, id: p.event_id };
+    srvPushFeed(h, rec);
+    return { ok: true, denied: true };
+  }
+  if (p.direction !== 'in' && p.direction !== 'out') {
+    // direction=none: проход без направления — не меняет присутствие, но показываем в ленте как информационное событие.
+    return { ok: true, noPresence: true };
+  }
+  const pid = srvPersonFor(p.person_id, 'Сотрудник');
+  const t = srvToMs(p.event_ts) || Date.now();
+  const d = sk.doors[di];
+  if (p.direction === 'in') {
+    if (!sk.inside.some(x => x.pid === pid)) sk.inside.push({ pid, since: t, door: di });
+    sk.todayIn++;
+    if (d) d.today++;
+    if (!sk.inside.some(x => x.pid === pid && x._ev === p.event_id)) { /* dedupe */ }
+  } else {
+    const i = sk.inside.findIndex(x => x.pid === pid);
+    if (i >= 0) sk.inside.splice(i, 1);
+    if (!p.is_anomaly) sk.todayOut++;
+    if (d && !p.is_anomaly) d.today++;
+  }
+  const full = { t, houseId: hid, pid, dir: p.direction, doorIdx: di, method: p.method || 'card', id: p.event_id, anomaly: !!p.is_anomaly };
+  if (d) d.last = full;
+  srvPushFeed(h, full);
+  return { ok: true, full, person: SKUD_PEOPLE[pid], door: def, dir: p.direction, house: h };
+}
+function srvPushFeed(h, rec) {
+  if (!h.skud) return;
+  if (rec.id && (h.skud.feed.some(x => x.id === rec.id) || skudFeed.some(x => x.id === rec.id))) return;
+  h.skud.feed.unshift(rec); if (h.skud.feed.length > 80) h.skud.feed.length = 80;
+  skudFeed.unshift(rec);
+  skudFeed.sort((a, b) => b.t - a.t);
+  if (skudFeed.length > 200) skudFeed.length = 200;
+}
+function ensureServerSkud(h) {
+  if (!h.skud) h.skud = { inside: [], todayIn: 0, todayOut: 0, team: [], totalToday: 0, doors: SKUD_DOORS.map((dd, di) => ({ idx: di, state: 'locked', openUntil: 0, relockAt: 0, hold: false, remote: false, last: null, today: 0, ap: null })), feed: [] };
+  if (!Array.isArray(h.skud.doors) || h.skud.doors.length === 0) h.skud.doors = SKUD_DOORS.map((dd, di) => ({ idx: di, state: 'locked', openUntil: 0, relockAt: 0, hold: false, remote: false, last: null, today: 0, ap: null }));
+  while (h.skud.doors.length < SKUD_DOORS.length) h.skud.doors.push({ idx: h.skud.doors.length, state: 'locked', openUntil: 0, relockAt: 0, hold: false, remote: false, last: null, today: 0, ap: null });
+  return h.skud;
+}
+
+function srvSetDoorFromEvent(h, p, silent) {
+  if (!h) return;
+  ensureServerSkud(h);
+  let di = -1;
+  if (p.access_point_id) { const r = srvDoorIdxForApId(p.access_point_id); if (r) di = r.idx; }
+  if (di < 0) {
+    const ap = p.access_point_id ? srvApIndex.get(p.access_point_id) : null;
+    const code = p.access_point_code || (ap && ap.code) || '';
+    if (code) { const i = SKUD_DOORS.findIndex(d => d.key === String(code).toLowerCase()); di = i >= 0 ? i : srvDoorIdxByCode(code); }
+  }
+  if (di < 0) di = 0;
+  const d = h.skud.doors[di];
+  if (!d) return;
+  if (p.connection_state) {
+    if (!d.ap) d.ap = { id: p.access_point_id || null, code: SKUD_DOORS[di].key, connection_state: p.connection_state, lock_state: 'locked', door_state: 'closed', remote_open_enabled: false, default_open_seconds: 5, simulated: true };
+    d.ap.connection_state = p.connection_state;
+  }
+  const ap = d.ap || {};
+  if (p.lock_state) ap.lock_state = p.lock_state;
+  if (p.door_state) ap.door_state = p.door_state;
+  if ('lock_until' in p) ap.lock_until = p.lock_until;
+  if (p.access_point_id) { ap.id = p.access_point_id; srvApIndex.set(p.access_point_id, ap); }
+  const prev = d.state;
+  const ns = srvLockStateFromAp(ap);
+  const now = Date.now();
+  d.state = ns;
+  const wasRemote = !!d.remote;
+  if (ns === 'locked') {
+    d.remote = false; d.hold = false; d.openUntil = 0; d.relockAt = 0;
+    if (!silent && (wasRemote || prev === 'unlocked' || p.auto_closed)) srvAddSkudAction(h.id, di, p.auto_closed ? 'auto' : 'close', { at: now, by: p.auto_closed ? 'Автозакрытие' : 'Система' });
+  } else if (ns === 'unlocked') {
+    d.remote = true; d.hold = false;
+    d.relockAt = ap.lock_until ? (srvToMs(ap.lock_until) || now + 5000) : (d.relockAt && d.relockAt > now ? d.relockAt : now + 5000);
+  } else if (ns === 'open') {
+    d.remote = true; d.openUntil = now + 2000; d.relockAt = d.openUntil + 1500;
+  } else {
+    d.remote = false; d.openUntil = 0; d.relockAt = 0; d.hold = false;
+  }
+  skud.houseActionsSig = '';
+}
+
+function srvApplyCommandEvent(ev) {
+  const h = houseById(ev.house_id);
+  if (!h) return;
+  const p = ev.payload || {};
+  const apId = p.access_point_id;
+  let d = null, di = -1;
+  if (h.skud) { di = h.skud.doors.findIndex(x => x.ap && x.ap.id === apId); if (di >= 0) d = h.skud.doors[di]; }
+  const def = (SKUD_DOORS[di] || (p.access_point_id && SKUD_DOORS[0]) || { name: 'Точка доступа', short: 'Пост' });
+  const state = p.state || 'unknown';
+  const ok = state === 'succeeded';
+  const titleMap = { requested: 'Команда отправлена', sent: 'Команда отправлена', acknowledged: 'Контроллер подтвердил', succeeded: 'Команда выполнена', failed: 'Команда отклонена', timeout: 'Нет подтверждения', cancelled: 'Команда отменена' };
+  const title = (p.command === 'close' ? 'ЗАКРЫТИЕ ЗАМКА' : 'ОТКРЫТИЕ ЗАМКА') + ' · ' + (titleMap[state] || state.toUpperCase());
+  const cls = ok ? 'ok' : (state === 'timeout' || state === 'failed' || state === 'cancelled') ? 'warn' : 'info';
+  let text = `${def.name}: ${titleMap[state] || state}`;
+  if (p.message) text += ' · ' + p.message;
+  if (p.simulated) text += ' · симулятор';
+  showToast(cls, title, h.name, text, { channels: false, ttl: 8000 });
+  if (d) {
+    const at = srvToMs(ev.occurred_at) || Date.now();
+    srvAddSkudAction(h.id, di, p.command === 'close' ? 'close' : 'open', { at, by: titleMap[state] || state, state, cmdId: p.command_id, message: p.message });
+  }
+  // Финальное состояние точки придёт в skud.door_state_changed, но для надёжности обновим сразу.
+  if (d && d.ap) {
+    if (ok) {
+      if (p.command === 'open') { const sec = d.ap.default_open_seconds || 5; d.ap.lock_state = 'unlocked'; d.ap.door_state = 'closed'; d.ap.lock_until = new Date(Date.now() + sec * 1000).toISOString(); }
+      else { d.ap.lock_state = 'locked'; d.ap.door_state = 'closed'; d.ap.lock_until = null; }
+      srvSetDoorFromEvent(h, { access_point_id: apId, lock_state: d.ap.lock_state, door_state: d.ap.door_state, lock_until: d.ap.lock_until }, true);
+    } else if (state === 'timeout') {
+      d.ap.lock_state = 'unknown'; d.ap.door_state = 'unknown'; d.ap.lock_until = null;
+      srvSetDoorFromEvent(h, { access_point_id: apId, lock_state: 'unknown', door_state: 'unknown', lock_until: null }, true);
+    }
+    // failed/cancelled не меняют состояние оборудования
+  }
+  renderLive();
+}
+
+function srvUpsertSkudActionFromCmd(h, di, cmd) {
+  if (!h || di < 0) return;
+  const state = cmd.state || 'unknown';
+  const map = { succeeded: 'выполнено', failed: 'ошибка', timeout: 'таймаут', cancelled: 'отменено', requested: 'запрошено', sent: 'отправлено', acknowledged: 'подтверждено' };
+  const by = (cmd.requested_by_name || 'Диспетчер') + ' · ' + (map[state] || state) + (cmd.simulated ? ' · симулятор' : '');
+  srvAddSkudAction(h.id, di, cmd.command === 'close' ? 'close' : 'open', { at: srvToMs(cmd.finished_at) || srvToMs(cmd.created_at) || Date.now(), by, state, cmdId: cmd.id, message: cmd.error_message || '' });
+  skud.houseActionsSig = '';
+}
+function srvAddSkudAction(houseId, doorIdx, kind, extra = {}) {
+  const rec = Object.assign({ t: Date.now(), houseId, doorIdx, kind, by: roleLabel(), srv: true }, extra);
+  if (extra.at) rec.t = extra.at;
+  delete rec.at;
+  if (extra.cmdId) {
+    const old = skudActions.find(a => a.cmdId === extra.cmdId && a.kind === kind);
+    if (old) { Object.assign(old, rec); return; }
+  }
+  skudActions.unshift(rec);
+  if (skudActions.length > 100) skudActions.length = 100;
+}
+
+function srvHydrateSkudLists(points, eventsList, presenceList, commandsList, summary) {
+  skudFeed = [];
+  skudActions = [];
+  HOUSES.forEach(h => {
+    ensureServerSkud(h);
+    h.skud.inside = []; h.skud.todayIn = 0; h.skud.todayOut = 0; h.skud.feed = [];
+    h.skud.doors.forEach(d => { d.last = null; d.today = 0; });
+  });
+  // Точки доступа (все доступные объекты) — состояния замков
+  const byHousePts = {};
+  for (const ap of points || []) {
+    if (!byHousePts[ap.house_id]) byHousePts[ap.house_id] = [];
+    byHousePts[ap.house_id].push(ap);
+  }
+  for (const hid of Object.keys(byHousePts)) {
+    const h = houseById(hid);
+    if (h) srvApplyAccessPoints(h, byHousePts[hid]);
+  }
+  // Присутствие
+  const sumByHouse = {};
+  for (const hs of (summary && summary.houses) || []) sumByHouse[hs.house_id] = hs;
+  for (const pr of presenceList || []) {
+    const h = houseById(pr.house_id);
+    if (!h) continue;
+    h.skud.inside = (pr.people || []).map(p => {
+      const pid = srvPersonFor(p.person_id, p.full_name);
+      const staffLike = SKUD_PEOPLE[pid] && SKUD_PEOPLE[pid].role && /подряд|contractor/i.test(SKUD_PEOPLE[pid].role);
+      if (SKUD_PEOPLE[pid]) { SKUD_PEOPLE[pid].role = p.position || SKUD_PEOPLE[pid].role; if (!staffLike) SKUD_PEOPLE[pid].contractor = false; }
+      const en = srvToMs(p.entered_at) || Date.now();
+      // Пост входа неизвестен в /presence — берём из ленты событий, если есть, иначе центральный вход.
+      let doorIdx = 0; let since = en;
+      for (const h2 of HOUSES) { /* no-op */ }
+      return { pid, since, door: doorIdx, visitId: p.visit_id };
+    });
+  }
+  // Лента событий СКУД (новейшие сверху) — ограничим 200; события могут дублироваться, дедупликация по id
+  const sorted = (eventsList || []).slice().sort((a, b) => (srvToMs(a.event_ts) || 0) - (srvToMs(b.event_ts) || 0));
+  const seenEv = new Set();
+  for (const e of sorted) {
+    const h = houseById(e.house_id);
+    if (!h) continue;
+    if (e.id && seenEv.has(e.id)) continue;
+    if (e.id) seenEv.add(e.id);
+    const ap = srvApIndex.get(e.access_point_id) || null;
+    const di = ap ? srvDoorIdxFor(ap) : 0;
+    let pid = 0;
+    if (e.person_id) {
+      pid = srvPersonFor(e.person_id, (SKUD_PEOPLE.find(p => p.person_id === e.person_id) || {}).full);
+    } else {
+      pid = srvPersonFor(null, e.result === 'denied' ? 'Посетитель' : 'Без карты');
+      if (pid === 0) pid = SKUD_PEOPLE.length ? 0 : 0;
+    }
+    const t = srvToMs(e.event_ts) || Date.now();
+    const dir = e.direction === 'in' ? 'in' : 'out';
+    const rec = { t, houseId: e.house_id, pid, dir, doorIdx: di, method: e.method || 'card', denied: e.result === 'denied', result: e.result || 'granted', anomaly: !!e.is_anomaly, id: e.id };
+    if (e.result === 'granted' && (e.direction === 'in' || e.direction === 'out')) {
+      const d = h.skud.doors[di];
+      if (d) { if (!e.is_anomaly) d.today++; d.last = rec; }
+      h.skud.feed.unshift(rec);
+      skudFeed.unshift(rec);
+    } else {
+      // запрещённые проходы тоже показываем в ленте, но не считаем проходами
+      rec.dir = e.direction === 'out' ? 'out' : 'in';
+      h.skud.feed.unshift(rec);
+      skudFeed.unshift(rec);
+    }
+  }
+  // Найдём пост входа для людей внутри по их последнему входу из ленты (по возрастанию времени)
+  for (const h of HOUSES) {
+    if (!h.skud || !h.skud.inside.length) continue;
+    for (const e of sorted) {
+      if (e.house_id !== h.id || e.result !== 'granted' || e.direction !== 'in' || !e.person_id) continue;
+      for (const x of h.skud.inside) {
+        const sp = SKUD_PEOPLE[x.pid];
+        if (sp && sp.person_id === e.person_id) {
+          const ap = srvApIndex.get(e.access_point_id);
+          if (ap) x.door = srvDoorIdxFor(ap);
+          x.since = srvToMs(e.event_ts) || x.since;
+        }
+      }
+    }
+    h.skud.feed.sort((a, b) => b.t - a.t);
+    if (h.skud.feed.length > 80) h.skud.feed.length = 80;
+  }
+  skudFeed.sort((a, b) => b.t - a.t);
+  if (skudFeed.length > 200) skudFeed.length = 200;
+  // Счётчики за сутки из /skud/summary
+  for (const h of HOUSES) {
+    const s = sumByHouse[h.id];
+    if (s) { h.skud.todayIn = s.entered_today != null ? s.entered_today : 0; h.skud.todayOut = s.exited_today != null ? s.exited_today : 0; }
+    else {
+      h.skud.todayIn = skudFeed.filter(e => e.houseId === h.id && e.dir === 'in' && !e.denied && !e.anomaly).length;
+      h.skud.todayOut = skudFeed.filter(e => e.houseId === h.id && e.dir === 'out' && !e.denied && !e.anomaly).length;
+    }
+  }
+  // Журнал команд
+  for (const cmd of commandsList || []) {
+    const h = houseById(cmd.house_id);
+    if (!h) continue;
+    const ap = srvApIndex.get(cmd.access_point_id);
+    const di = ap ? srvDoorIdxFor(ap) : 0;
+    const map = { succeeded: 'выполнено', failed: 'ошибка', timeout: 'таймаут', cancelled: 'отменено', requested: 'запрошено', sent: 'отправлено', acknowledged: 'подтверждено' };
+    srvAddSkudAction(h.id, di, cmd.command === 'close' ? 'close' : 'open', {
+      at: srvToMs(cmd.finished_at) || srvToMs(cmd.created_at) || Date.now(),
+      by: (cmd.requested_by_name || 'Диспетчер') + ' · ' + (map[cmd.state] || cmd.state) + (cmd.simulated ? ' · симулятор' : ''),
+      state: cmd.state, cmdId: cmd.id, message: cmd.error_message || ''
+    });
+  }
+  skudActions.sort((a, b) => b.t - a.t);
+  skud.houseActionsSig = '';
+}
+
+function srvHydrateAlarms(items) {
+  const mapped = [];
+  const seen = new Set();
+  for (const it of items || []) {
+    // Тип события из OperationalEvent: alarm/warn/ack/ok/status/info
+    if (it.kind !== 'alarm' && it.kind !== 'warn') continue; // только аварии/предупреждения; статусные события и квитирования — в лентах/журнале действий
+    const lvl = it.kind;
+    const pk = it.parameter_code || srvGuessParamFromMessage(it.message) || srvGuessParamFromMessage(it.title) || null;
+    const uid = it.id || (it.kind + ':' + it.created_at + ':' + it.message);
+    if (seen.has(uid)) continue;
+    seen.add(uid);
+    mapped.push({
+      id: 'ev-' + uid, houseId: it.house_id, paramKey: pk, level: lvl,
+      text: it.message || it.title || '', raisedAt: srvToMs(it.created_at) || Date.now(),
+      ackedAt: null, ackedBy: null, clearedAt: null,
+      clearedReason: it.cleared_reason || null, snap: null, snapCamIdx: null, snapCamName: null,
+      hasSnapshot: false, srv: true, srvEvent: true
+    });
+  }
+  // Серверные записи аварий (AlarmOut) имеют приоритет и подставляются отдельно через srvMergeAlarms.
+  ALARMS.length = 0;
+  for (const r of mapped) ALARMS.push(r);
+  journalDirty = true; logDirty = true; bannerKey = '';
+}
+function srvHouseNumMap() {
+  // Отображение UUID котельной → короткий номер для логов/деталей
+}
+
+async function srvFetchLogsAndHydrate() {
+  // /events — журнал событий; /alarms — жизненный цикл аварий (AlarmOut); объединяем для страницы «Журнал».
+  const [evRes, alRes, actRes] = await Promise.all([
+    srvHttp('GET', '/events?limit=300'),
+    srvHttp('GET', '/alarms?page_size=300'),
+    srvHttp('GET', '/activity?limit=300')
+  ]);
+  const evItems = evRes || [];
+  srvApplyAlarmsAndEvents((alRes && alRes.items) || [], evItems);
+  const acts = (actRes || []).map(a => ({ id: a.id, house_id: a.house_id, type: a.type, actor_name: a.actor_name, text: a.text, created_at: a.created_at }));
+  // Заметки смены тоже попадают в /activity (type note), но подстрахуемся /shift-notes
+  try {
+    const notes = await srvHttp('GET', '/shift-notes?limit=200');
+    for (const n of notes || []) {
+      const id = 'note-' + n.id;
+      if (!acts.some(a => a.id === id || (a.type === 'note' && a.text && a.text.includes(n.text.slice(0, 60)) && Math.abs((srvToMs(a.created_at) || 0) - (srvToMs(n.created_at) || 0)) < 2000))) {
+        acts.push({ id, house_id: n.house_id, type: 'note', actor_name: n.author_name, text: n.text, created_at: n.created_at });
+      }
+    }
+    acts.sort((a, b) => (srvToMs(b.created_at) || 0) - (srvToMs(a.created_at) || 0));
+  } catch (e) { /* журнал заметок не критичен для первичной загрузки */ }
+  srvMergeActions(acts);
+  journalDirty = true; logDirty = true;
+}
+
+function srvBuildJournalsFromEvents(evItems, alarms) {
+  const out = [];
+  const list = alarms || ALARMS;
+  for (const it of evItems || []) {
+    let lvl = it.severity || 'info';
+    if (it.kind === 'alarm') lvl = 'alarm'; else if (it.kind === 'warn') lvl = 'warn'; else if (it.kind === 'ok') lvl = 'ok'; else if (it.kind === 'ack') lvl = 'info';
+    if (!['alarm', 'warn', 'ok', 'info'].includes(lvl)) lvl = 'info';
+    // Связываем событие с записью жизненного цикла (AlarmOut), чтобы кнопка квитирования в ленте работала.
+    let alarmId = null;
+    const t = srvToMs(it.created_at) || Date.now();
+    if (lvl === 'alarm' || lvl === 'warn') {
+      const cand = list.filter(r => r.srv && !r.srvEvent && r.houseId === it.house_id && r.level === lvl && Math.abs(r.raisedAt - t) < 3000);
+      if (cand.length) alarmId = cand[0].id;
+    } else if (lvl === 'ok' && it.parameter_id != null) {
+      const cand = list.filter(r => r.srv && !r.srvEvent && r.houseId === it.house_id && r.text && it.message && r.text.includes('вернулся в норму') === false);
+      // без точной привязки не рискуем
+    }
+    out.push({ id: 'se-' + it.id, t, houseId: it.house_id, paramKey: srvGuessParamFromMessage(it.message) || srvGuessParamFromMessage(it.title) || null, level: lvl, text: it.message || it.title || '', alarmId, srv: true });
+  }
+  out.sort((a, b) => b.t - a.t);
+  return out.slice(0, 500);
+}
+
+async function srvLoadSnapshot(opts = {}) {
+  const houses = await srvHttp('GET', '/houses');
+  if (!Array.isArray(houses)) throw new Error('Некорректный ответ /houses');
+  // Полные детали по каждому доступному объекту (параметры, история, котлы, камеры, точки доступа)
+  const details = await Promise.all(houses.map(async h => {
+    try { return await srvHttp('GET', '/houses/' + h.id); }
+    catch (e) { if (e.status === 401 || e.session) throw e; return null; }
+  }));
+  // Порядок: сохраняем прежние объекты, удаляем отсутствующие (например, доступ отозван), добавляем новые
+  const ids = new Set(houses.map(h => h.id));
+  for (let i = HOUSES.length - 1; i >= 0; i--) if (!ids.has(HOUSES[i].id)) HOUSES.splice(i, 1);
+  const detailsById = new Map();
+  houses.forEach((h, i) => { if (details[i]) detailsById.set(h.id, details[i]); });
+  // Сначала определяем глобальный список постов по точкам первого объекта, чтобы индексы совпадали.
+  if (!SRV.rooms.doorsGlobal) {
+    const firstWithAp = details.find(d => d && Array.isArray(d.access_points) && d.access_points.length);
+    if (firstWithAp) { srvMapDoorDefs(firstWithAp.access_points); SRV.rooms.doorsGlobal = true; }
+  }
+  houses.forEach((item) => srvBuildHouse(item, detailsById.get(item.id) || null));
+  HOUSES.forEach((h, i) => { h.idx = i; });
+  // СКУД: точки, события, присутствие, сводка, команды
+  const [points, evs, presence, summary, commands] = await Promise.all([
+    srvHttp('GET', '/skud/access-points'),
+    srvHttp('GET', '/skud/events?limit=200'),
+    srvHttp('GET', '/skud/presence'),
+    srvHttp('GET', '/skud/summary'),
+    srvHttp('GET', '/skud/commands?limit=100')
+  ]);
+  srvHydrateSkudLists(points || [], evs || [], presence || [], commands || [], summary || null);
+  // Аварии/события/активность/правила
+  await srvFetchLogsAndHydrate();
+  try {
+    const rules = await srvHttp('GET', '/notification-rules');
+    if (Array.isArray(rules) && rules.length) srvSetRules(rules);
+  } catch (e) { /* правила уведомлений не критичны для первичной загрузки */ }
+  // В сводке /skud/summary points_total может быть 0, если точки не загрузились; это штатно.
+  srvRecomputeAll();
+  return true;
+}
+
+function srvRecomputeAll() {
+  // Обновляем статусы домов из параметров, если сервер не прислал статус (например, offline после загрузки).
+  for (const h of HOUSES) {
+    if (!h.params || !Object.keys(h.params).length) continue;
+    // Доверяем статусу сервера, но если он offline и телеметрия свежая, пересчитываем.
+    if (h.status === 'offline') {
+      // Сервер уже вычислил offline по last_seen; не переопределяем.
+    }
+  }
+}
+
+async function srvSyncNow(silent) {
+  if (SRV.syncing) return;
+  SRV.syncing = true;
+  const btn = $('#btn-srv-sync');
+  if (btn) btn.disabled = true;
+  try {
+    // Обновляем «дешёвые» разделы: дома, аварии, журнал, активность, СКУД, правила уведомлений
+    const houses = await srvHttp('GET', '/houses');
+    if (Array.isArray(houses)) {
+      // Детали нужны для новых объектов или изменения состава; для существующих достаточно списка + параметров.
+      const known = new Set(HOUSES.map(h => h.id));
+      const needDetail = houses.filter(h => !known.has(h.id));
+      // Если у существующего объекта нет параметров — тоже догружаем деталь.
+      for (const h of houses) if (!HOUSES.find(x => x.id === h.id && x.params && Object.keys(x.params).length > 3)) needDetail.push(h);
+      const detailIds = [...new Set(needDetail.map(h => h.id))];
+      const details = {};
+      if (detailIds.length) {
+        await Promise.all(detailIds.map(async id => { try { details[id] = await srvHttp('GET', '/houses/' + id); } catch (e) { if (e.status === 401 || e.session) throw e; } }));
+      }
+      const ids = new Set(houses.map(h => h.id));
+      for (let i = HOUSES.length - 1; i >= 0; i--) if (!ids.has(HOUSES[i].id)) HOUSES.splice(i, 1);
+      houses.forEach(item => {
+        const prevId = item.id;
+        const h = srvBuildHouse(item, details[prevId] || null);
+        // Обновляем параметры из списка, если деталь не загружалась: в списке нет значений параметров, поэтому оставляем как есть.
+      });
+      // Если состав объектов изменился (добавлены/удалены) — перестраиваем карточки, свитчер, карту и меню журнала
+      if (srvOverviewIdsKey() !== (window.__srvIdsKey || '')) srvRebuildOverviewUi();
+    }
+    const [alRes, evRes, actRes, skudPts, skudSummary, skudPresence, skudCmds] = await Promise.all([
+      srvHttp('GET', '/alarms?page_size=300'),
+      srvHttp('GET', '/events?limit=300'),
+      srvHttp('GET', '/activity?limit=300'),
+      srvHttp('GET', '/skud/access-points'),
+      srvHttp('GET', '/skud/summary'),
+      srvHttp('GET', '/skud/presence'),
+      srvHttp('GET', '/skud/commands?limit=100')
+    ]);
+    // Аккуратно обновляем аварии: сохраняем AlarmOut-записи и добавляем новые из /events, если их нет в /alarms
+    const alItems = (alRes && alRes.items) || [];
+    const evItems = evRes || [];
+    srvApplyAlarmsAndEvents(alItems, evItems);
+    if (skudPts && skudPts.length) {
+      const byH = {};
+      for (const ap of skudPts) { (byH[ap.house_id] = byH[ap.house_id] || []).push(ap); }
+      for (const hid of Object.keys(byH)) { const h = houseById(hid); if (h) srvApplyAccessPoints(h, byH[hid]); }
+    }
+    // Присутствие и счётчики
+    srvApplyPresenceAndCounters(skudPresence || [], skudSummary || null);
+    // Команды (на случай, если WS пропустил)
+    if (skudCmds) for (const cmd of skudCmds) { const h = houseById(cmd.house_id); if (h) { const ap = srvApIndex.get(cmd.access_point_id); const di = ap ? srvDoorIdxFor(ap) : 0; srvUpsertSkudActionFromCmd(h, di, cmd); } }
+    // Активность
+    srvMergeActions((actRes || []).map(a => ({ id: a.id, house_id: a.house_id, type: a.type, actor_name: a.actor_name, text: a.text, created_at: a.created_at })).concat(await srvNotesAsActivity()));
+    // Правила уведомлений
+    try { const rules = await srvHttp('GET', '/notification-rules'); if (Array.isArray(rules) && rules.length) { srvSetRules(rules); if (state.view === 'notify') { buildNotifyRules(); } } } catch (e) {}
+    journalDirty = true; logDirty = true; notifyDirty = true; notifyDirtyUi = true;
+    srvHideSyncingBadge();
+    renderLive();
+    if (silent !== true) showToast('ok', 'ДАННЫЕ ОБНОВЛЕНЫ', 'Серверный режим', 'Снимок состояния получен с сервера.', { channels: false, ttl: 2800 });
+  } catch (e) {
+    if (e && (e.status === 401 || e.session)) return;
+    if (e && e.status === 0) { srvSetBadge('offline', 'СЕРВЕР НЕДОСТУПЕН'); if (silent !== true) srvErrToast(e.data, 0, 'СЕРВЕР НЕДОСТУПЕН'); }
+    else if (silent !== true) srvErrToast(e.data, e.status || 0, 'ОШИБКА ОБНОВЛЕНИЯ');
+  } finally {
+    SRV.syncing = false;
+    if (btn) btn.disabled = false;
+  }
+}
+async function srvNotesAsActivity() {
+  try {
+    const notes = await srvHttp('GET', '/shift-notes?limit=200');
+    return (notes || []).map(n => ({ id: 'note-' + n.id, house_id: n.house_id, type: 'note', actor_name: n.author_name, text: n.text, created_at: n.created_at }));
+  } catch (e) { return []; }
+}
+function srvOverviewIdsKey() { return HOUSES.map(h => h.id).join(','); }
+function srvRebuildOverviewUi() {
+  window.__srvIdsKey = srvOverviewIdsKey();
+  buildOverview();
+  buildHouseSwitch();
+  mapBuilt = false;
+  buildLogUiReset();
+  lastOrderKey = '';
+  if (state.view === 'map') { mapBuilt = false; renderMapLive(Date.now()); }
+}
+function buildLogUiReset() {
+  const sel = $('#log-house');
+  if (sel) sel.dataset.built = '';
+  const archSel = $('#arch-house');
+  if (archSel) archSel.dataset.built = '';
+}
+
+function srvApplyAlarmsAndEvents(alItems, evItems) {
+  // 1) AlarmOut-записи: обновляем/добавляем как основной источник жизненного цикла аварий.
+  // Сохраняем уже загруженные blob-снимки и имена камер, чтобы не перезагружать их при каждом обновлении.
+  const byId = new Map(ALARMS.map(r => [r.id, r]));
+  const out = [];
+  for (const a of alItems || []) {
+    const rec = srvMapAlarm(a);
+    const old = byId.get(rec.id);
+    if (old) {
+      const snap = old.snap, sname = old.snapCamName, sidx = old.snapCamIdx, sloading = old._snapLoading;
+      Object.assign(old, rec);
+      old.snap = snap || rec.snap; old.snapCamName = sname || rec.snapCamName; old.snapCamIdx = sidx != null ? sidx : rec.snapCamIdx; old._snapLoading = sloading;
+      out.push(old);
+    } else out.push(rec);
+  }
+  // 2) OperationalEvent-ы: в таблицу аварий попадают только события уровня alarm/warn, для которых нет записи AlarmOut
+  // (статусные/информационные события и квитирования остаются в лентах событий и журнале действий).
+  for (const it of evItems || []) {
+    if (it.kind !== 'alarm' && it.kind !== 'warn') continue;
+    const lvl = it.kind;
+    const pk = srvGuessParamFromMessage(it.message) || srvGuessParamFromMessage(it.title) || null;
+    const uid = 'ev-' + it.id;
+    if (byId.has(uid)) { out.push(byId.get(uid)); continue; }
+    const t = srvToMs(it.created_at) || Date.now();
+    const dupAlarm = (alItems || []).some(a => a.house_id === it.house_id && a.level === lvl && a.message === it.message);
+    if (dupAlarm) continue;
+    out.push({
+      id: uid, houseId: it.house_id, paramKey: pk, level: lvl, text: it.message || it.title || '', raisedAt: t,
+      ackedAt: null, ackedBy: null, clearedAt: null, clearedReason: null,
+      snap: null, snapCamIdx: null, snapCamName: null, hasSnapshot: false, srv: true, srvEvent: true
+    });
+  }
+  out.sort((a, b) => b.raisedAt - a.raisedAt);
+  ALARMS.length = 0;
+  for (const r of out.slice(0, 400)) ALARMS.push(r);
+  // 3) Журнал событий для лент (с привязкой к AlarmOut-записям для квитирования).
+  // Если evItems не передан (точечное обновление аварий), существующая лента событий сохраняется.
+  if (evItems) events = srvBuildJournalsFromEvents(evItems, out);
+  journalDirty = true; logDirty = true; bannerKey = '';
+}
+function srvApplyPresenceAndCounters(presenceList, summary) {
+  const sumByHouse = {};
+  for (const hs of (summary && summary.houses) || []) sumByHouse[hs.house_id] = hs;
+  for (const pr of presenceList || []) {
+    const h = houseById(pr.house_id);
+    if (!h) continue;
+    ensureServerSkud(h);
+    h.skud.inside = (pr.people || []).map(p => {
+      const pid = srvPersonFor(p.person_id, p.full_name);
+      const sp = SKUD_PEOPLE[pid]; if (sp && p.position) sp.role = p.position;
+      return { pid, since: srvToMs(p.entered_at) || Date.now(), door: 0, visitId: p.visit_id };
+    });
+    for (const x of h.skud.inside) {
+      for (const e of skudFeed) {
+        if (e.houseId === h.id && e.dir === 'in' && !e.denied && e.pid === x.pid) { x.door = e.doorIdx; break; }
+      }
+    }
+  }
+  for (const h of HOUSES) {
+    const s = sumByHouse[h.id];
+    if (s) { h.skud.todayIn = s.entered_today != null ? s.entered_today : 0; h.skud.todayOut = s.exited_today != null ? s.exited_today : 0; }
+    else if (summary) { h.skud.todayIn = skudFeed.filter(e => e.houseId === h.id && e.dir === 'in' && !e.denied && !e.anomaly).length; h.skud.todayOut = skudFeed.filter(e => e.houseId === h.id && e.dir === 'out' && !e.denied && !e.anomaly).length; }
+    // количества по объекту из summary
+    if (s && s.points != null) {
+      if (!h.skud._pts) h.skud._pts = s.points;
+    }
+  }
+}
+
+/* ---------- WebSocket ---------- */
+function srvCloseWs() {
+  SRV.wsClosedByUs = true;
+  if (SRV.wsTimer) { clearTimeout(SRV.wsTimer); SRV.wsTimer = 0; }
+  if (SRV.hbTimer) { clearInterval(SRV.hbTimer); SRV.hbTimer = 0; }
+  if (SRV.ws) { try { SRV.ws.onclose = null; SRV.ws.onmessage = null; SRV.ws.onerror = null; SRV.ws.close(); } catch (e) {} SRV.ws = null; }
+}
+async function srvWsTicket() {
+  const now = Date.now();
+  if (SRV.wsTicket && SRV.wsTicketExp > now + 3000) return SRV.wsTicket;
+  const res = await srvHttp('POST', '/auth/user/ws-ticket', { body: {} });
+  SRV.wsTicket = res.ticket;
+  SRV.wsTicketExp = now + (res.expires_in || 30) * 1000;
+  return SRV.wsTicket;
+}
+async function srvConnectWs() {
+  if (!SRV.token) return;
+  SRV.wsClosedByUs = false;
+  srvSetBadge('reconnecting', SRV.wsRetry ? 'ПЕРЕПОДКЛЮЧЕНИЕ…' : 'ПОДКЛЮЧЕНИЕ…');
+  let ticket;
+  try { ticket = await srvWsTicket(); }
+  catch (e) { if (e.status === 401 || e.session) return; srvWsRetry++; srvSetBadge('reconnecting', 'ОЖИДАНИЕ СВЯЗИ'); srvScheduleWs(); return; }
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  let ws;
+  try { ws = new WebSocket(`${proto}//${location.host}/api/v1/ws?ticket=${encodeURIComponent(ticket)}`); }
+  catch (e) { srvWsRetry++; srvScheduleWs(); return; }
+  SRV.ws = ws;
+  SRV.lastPong = Date.now();
+  ws.onopen = () => {
+    if (SRV.ws !== ws) return;
+    SRV.wsRetry = 0; SRV.wsTicket = null; SRV.wsTicketExp = 0; SRV.lastPong = Date.now();
+    if (SRV.hbTimer) clearInterval(SRV.hbTimer);
+    SRV.hbTimer = setInterval(() => {
+      if (SRV.ws !== ws || ws.readyState !== 1) return;
+      if (Date.now() - SRV.lastPong > 70000) { try { ws.close(); } catch (e) {} return; }
+      try { ws.send(JSON.stringify({ type: 'ping', ts: new Date().toISOString() })); } catch (e) {}
+    }, 25000);
+  };
+  ws.onmessage = ev => {
+    if (SRV.ws !== ws) return;
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    srvHandleWsMessage(msg);
+  };
+  ws.onerror = () => {};
+  ws.onclose = ev => {
+    if (SRV.ws !== ws) return;
+    SRV.ws = null;
+    if (SRV.hbTimer) { clearInterval(SRV.hbTimer); SRV.hbTimer = 0; }
+    if (SRV.wsClosedByUs) return;
+    if (ev && ev.code === 4401) {
+      SRV.token = null;
+      srvRefresh().then(() => { if (SRV.booted) srvConnectWs(); }).catch(() => srvSessionExpired());
+      return;
+    }
+    SRV.wsRetry++;
+    srvSetBadge('reconnecting', 'ПЕРЕПОДКЛЮЧЕНИЕ…');
+    srvScheduleWs();
+  };
+}
+function srvScheduleWs() {
+  if (SRV.wsTimer) clearTimeout(SRV.wsTimer);
+  const delay = Math.min(20000, 1000 * Math.pow(1.7, Math.max(0, SRV.wsRetry - 1)));
+  SRV.wsTimer = setTimeout(async () => {
+    SRV.wsTimer = 0;
+    if (SRV.wsClosedByUs) return;
+    try { if (!SRV.token) await srvRefresh(); } catch (e) { if (e.status === 401) { srvSessionExpired(); return; } }
+    srvConnectWs();
+  }, delay);
+}
+function srvHandleWsMessage(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'ping') { if (SRV.ws && SRV.ws.readyState === 1) { try { SRV.ws.send(JSON.stringify({ type: 'pong', ts: new Date().toISOString() })); } catch (e) {} } return; }
+  if (msg.type === 'pong') { SRV.lastPong = Date.now(); return; }
+  if (msg.type === 'hello') { srvSetBadge('online', 'СЕРВЕР · ОНЛАЙН'); return; }
+  if (msg.type === 'snapshot') { srvOnWsSnapshot(msg); return; }
+  const etype = msg.event_type;
+  if (!etype) return;
+  SRV.lastPong = Date.now();
+  try { srvHandleEvent(etype, msg); } catch (e) { console.error('WS event error', etype, e); }
+}
+function srvOnWsSnapshot(snap) {
+  // После переподключения сверяем состав объектов и при изменениях доступа перезагружаем снимок.
+  const ids = (snap.houses || []).map(h => h.id).sort().join(',');
+  const cur = HOUSES.map(h => h.id).sort().join(',');
+  if (ids !== cur) srvSyncNow(true);
+  srvSetBadge('online', 'СЕРВЕР · ОНЛАЙН');
+}
+function srvHandleEvent(etype, msg) {
+  const h = msg.house_id ? houseById(msg.house_id) : null;
+  const p = msg.payload || {};
+  switch (etype) {
+    case 'telemetry.updated': {
+      if (!h) return;
+      srvApplyTelemetry(h, msg);
+      renderLive();
+      break;
+    }
+    case 'house.status_changed': {
+      if (!h) return;
+      if (p.status) h.status = p.status;
+      if (p.state) h.state = p.state;
+      renderLive();
+      break;
+    }
+    case 'alarm.raised':
+    case 'alarm.cleared':
+    case 'event.created': {
+      if (h && p.status) { /* no-op */ }
+      // Перезапрашиваем свежие аварии/события, чтобы сохранить серверные идентификаторы и жизненный цикл.
+      srvRefreshAlarmsDebounced();
+      if (etype === 'alarm.raised') {
+        const lvl = p.level === 'warn' ? 'warn' : 'alarm';
+        showToast(lvl, lvl === 'alarm' ? 'АВАРИЯ' : 'ПРЕДУПРЕЖДЕНИЕ', h ? h.name : '', p.message || '', { channels: false, ttl: 9000 });
+        soundOnTransition(lvl);
+      } else if (etype === 'alarm.cleared') {
+        if (h) showToast('ok', 'ВОССТАНОВЛЕНИЕ', h.name, p.message || 'Параметр вернулся в норму', { channels: false, ttl: 5000 });
+      }
+      break;
+    }
+    case 'alarm.acknowledged': {
+      const rec = ALARMS.find(r => r.id === p.alarm_id);
+      if (rec) {
+        rec.ackedAt = srvToMs(p.acked_at) || Date.now();
+        rec.ackedBy = p.acked_by_name || rec.ackedBy || 'Диспетчер';
+      }
+      journalDirty = true; logDirty = true; bannerKey = '';
+      refreshAckUi();
+      break;
+    }
+    case 'skud.access_event': {
+      if (!h) return;
+      const r = srvApplySkudEvent(msg);
+      if (r.needSync) { srvSyncNow(true); return; }
+      if (r.ok && r.full) {
+        if (r.dir === 'in' && !r.full.denied) { /* присутствие уже добавлено */ }
+        // Если событие от другого пользователя/симулятора — тост только для аномалий/запретов
+        if (r.full.denied && p.is_anomaly) showToast('warn', 'СКУД · АНОМАЛИЯ', r.house.name, `${r.person ? r.person.short : ''} · ${r.door ? r.door.name : ''} · проход запрещён`, { channels: false, ttl: 6000 });
+      }
+      renderLive();
+      break;
+    }
+    case 'presence.changed': {
+      if (!h) return;
+      ensureServerSkud(h);
+      if (typeof p.inside === 'number') {
+        // Если в объекте есть details presence — доверяем счётчику, список обновим по REST.
+        h.skud.insideCount = p.inside;
+        if (p.delta === -1 && p.person_id) {
+          const sp = SKUD_PEOPLE.find(x => x.person_id === p.person_id);
+          if (sp) { const i = h.skud.inside.findIndex(x => x.pid === sp.idx); if (i >= 0) h.skud.inside.splice(i, 1); }
+        }
+        updateSkudBadges(state.view === 'house' ? currentHouse() : null);
+        if (state.view === 'skud' || (state.view === 'house' && state.tab === 'skud')) renderLive();
+      }
+      break;
+    }
+    case 'skud.door_state_changed': {
+      if (!h) return;
+      srvSetDoorFromEvent(h, p);
+      renderLive();
+      break;
+    }
+    case 'skud.command_updated': {
+      srvApplyCommandEvent(msg);
+      break;
+    }
+    case 'activity.created': {
+      // Немедленно добавляем в журнал, плюс подтягиваем полный список активности (с userId/ролями).
+      srvUpsertAction({ id: p.id || msg.event_id, house_id: msg.house_id, type: p.type || 'system', actor_name: p.actor || 'Сервер', text: p.text || '', created_at: p.created_at || msg.occurred_at });
+      logDirty = true;
+      if (state.view === 'log' || state.view === 'report') renderLive();
+      break;
+    }
+    case 'camera.status_changed': {
+      if (h && h.cameras) { const c = h.cameras.find(x => x.id === p.camera_id || x.code === p.code); if (c) { c.state = p.state; } }
+      break;
+    }
+    default: break;
+  }
+}
+let srvAlarmRefreshTimer = 0;
+function srvRefreshAlarmsDebounced() {
+  if (srvAlarmRefreshTimer) clearTimeout(srvAlarmRefreshTimer);
+  srvAlarmRefreshTimer = setTimeout(async () => {
+    srvAlarmRefreshTimer = 0;
+    try {
+      const alRes = await srvHttp('GET', '/alarms?page_size=300');
+      srvApplyAlarmsAndEvents((alRes && alRes.items) || [], null);
+      refreshAckUi();
+      if (state.view === 'log' || state.view === 'report' || state.view === 'overview') renderLive();
+    } catch (e) { if (e.status === 401 || e.session) srvSessionExpired(); }
+  }, 350);
+}
+function srvHideSyncingBadge() {
+  if (SRV.ws && SRV.ws.readyState === 1) srvSetBadge('online', 'СЕРВЕР · ОНЛАЙН');
+  else if (!SRV.ws) srvSetBadge('', 'СЕРВЕР · ПОДКЛЮЧЕНИЕ');
+}
+
+/* ---------- серверные действия: квитирование, заметки, правила, СКУД, снимки ---------- */
+async function srvAckAlarm(id) {
+  const rec = ALARMS.find(r => r.id === id);
+  if (!rec) return false;
+  if (rec.srvEvent) {
+    // Квитируется только запись AlarmOut; для синтетического события обновляем список с сервера
+    showToast('info', 'СОБЫТИЕ ЖУРНАЛА', 'Квитирование', 'Выберите активную аварию во вкладке «Журнал»: квитирование доступно для записей жизненного цикла аварий.', { channels: false, ttl: 5000 });
+    return false;
+  }
+  if (!canDo('canAck', 'Квитирование события')) return false;
+  if (rec.ackedAt || rec.clearedAt) return false;
+  try {
+    const updated = await srvHttp('POST', '/alarms/' + encodeURIComponent(id) + '/ack', { body: {} });
+    srvUpdateAlarm(updated);
+    showToast('ok', 'СОБЫТИЕ ПРИНЯТО', houseById(rec.houseId) ? houseById(rec.houseId).name : 'Объект', `Квитирование подтверждено · ${roleLabel()} · ${fmtTime(new Date())}`, { channels: false, ttl: 4200 });
+    refreshAckUi();
+    if (state.view === 'report') renderShiftReport();
+    return true;
+  } catch (e) {
+    if (!(e.status === 401 || e.session)) srvErrToast(e.data, e.status, 'НЕ УДАЛОСЬ КВИТИРОВАТЬ');
+    return false;
+  }
+}
+async function srvAckHouse(houseId) {
+  if (!canDo('canAck', 'Квитирование событий объекта')) return 0;
+  const h = houseById(houseId);
+  const list = ALARMS.filter(r => r.houseId === houseId && !r.ackedAt && !r.clearedAt && !r.srvEvent);
+  if (!list.length) {
+    showToast('info', 'НЕТ СОБЫТИЙ ДЛЯ ПРИНЯТИЯ', h ? h.name : '', 'Все активные события этого объекта уже приняты или не подлежат квитированию.', { channels: false, ttl: 3500 });
+    return 0;
+  }
+  try {
+    const res = await srvHttp('POST', '/alarms/ack-batch', { body: { alarm_ids: list.map(r => r.id) } });
+    const acked = (res && res.acked) || [];
+    showToast('ok', 'СОБЫТИЯ ПРИНЯТЫ', h ? h.name : '', `Принято событий: ${acked.length} · ${roleLabel()} · ${fmtTime(new Date())}`, { channels: false, ttl: 4200 });
+    await srvReloadAlarms();
+    return acked.length;
+  } catch (e) {
+    if (!(e.status === 401 || e.session)) srvErrToast(e.data, e.status, 'НЕ УДАЛОСЬ КВИТИРОВАТЬ');
+    return 0;
+  }
+}
+async function srvAckAll() {
+  if (!canDo('canAck', 'Квитирование всех событий')) return 0;
+  const list = ALARMS.filter(r => !r.ackedAt && !r.clearedAt && !r.srvEvent);
+  if (!list.length) {
+    showToast('info', 'НЕТ СОБЫТИЙ ДЛЯ ПРИНЯТИЯ', 'Все активные события уже приняты', 'Неподтверждённых аварий и предупреждений нет.', { channels: false, ttl: 3500 });
+    return 0;
+  }
+  try {
+    const res = await srvHttp('POST', '/alarms/ack-batch', { body: { alarm_ids: list.map(r => r.id) } });
+    const acked = (res && res.acked) || [];
+    showToast('ok', 'ВСЕ СОБЫТИЯ ПРИНЯТЫ', `${acked.length} событий`, `Квитирование подтверждено · ${roleLabel()} · ${fmtTime(new Date())}`, { channels: false, ttl: 4200 });
+    await srvReloadAlarms();
+    return acked.length;
+  } catch (e) {
+    if (!(e.status === 401 || e.session)) srvErrToast(e.data, e.status, 'НЕ УДАЛОСЬ КВИТИРОВАТЬ');
+    return 0;
+  }
+}
+async function srvReloadAlarms() {
+  const [alRes, evRes, actRes] = await Promise.all([
+    srvHttp('GET', '/alarms?page_size=300'),
+    srvHttp('GET', '/events?limit=300'),
+    srvHttp('GET', '/activity?limit=300')
+  ]);
+  srvApplyAlarmsAndEvents((alRes && alRes.items) || [], evRes || []);
+  srvMergeActions((actRes || []).map(a => ({ id: a.id, house_id: a.house_id, type: a.type, actor_name: a.actor_name, text: a.text, created_at: a.created_at })).concat(await srvNotesAsActivity()));
+  journalDirty = true; logDirty = true;
+  refreshAckUi();
+}
+async function srvLoadSnapshotImage(rec) {
+  if (!rec || rec.snap || !rec.hasSnapshot || rec._snapLoading) return;
+  rec._snapLoading = true;
+  try {
+    const { res } = await srvHttp('GET', '/alarms/' + encodeURIComponent(rec.id) + '/snapshot', { raw: true, headers: { Accept: 'image/*' } });
+    const blob = await res.blob();
+    rec.snap = URL.createObjectURL(blob);
+    rec.snapCamName = rec.snapCamName || 'снимок с камеры (сервер)';
+    const img = $('#snap-img');
+    if (img && snapModalCtx && snapModalCtx.recId === rec.id) img.src = rec.snap;
+    if (state.view === 'log') renderLogPage(Date.now(), true);
+    if (state.view === 'house' && state.tab === 'cameras') { camAlarmSig = ''; const h = currentHouse(); if (h) renderCamAlarm(h); }
+  } catch (e) {
+    rec._snapLoading = false;
+    if (!(e.status === 401 || e.session)) srvErrToast(e.data, e.status, 'СНИМОК НЕДОСТУПЕН');
+  }
+}
+function loadAlarmSnapshot(rec) { return srvLoadSnapshotImage(rec); }
+
+async function srvLogAddNote() {
+  if (!canDo('canNote', 'Добавить заметку')) return;
+  const inp = $('#log-note');
+  if (!inp) return;
+  const val = inp.value.trim();
+  if (!val) { inp.focus(); return; }
+  const houseId = LOGUI.house && LOGUI.house !== 'all' ? LOGUI.house : null;
+  const h = houseId ? houseById(houseId) : null;
+  const btn = $('#log-note-add');
+  if (btn) btn.disabled = true;
+  try {
+    await srvHttp('POST', '/shift-notes', { body: { house_id: houseId, text: val } });
+    inp.value = '';
+    showToast('ok', 'ЗАМЕТКА ДОБАВЛЕНА', h ? h.name : 'Смена', val, { channels: false, ttl: 4200 });
+    // Локально добавим сразу, затем обновим активность с сервера
+    srvUpsertAction({ id: 'local-' + Date.now(), house_id: houseId, type: 'note', actor_name: SRV.user ? (SRV.user.full_name || SRV.user.login) : 'Пользователь', text: 'Заметка смены: ' + val, created_at: new Date().toISOString() });
+    logDirty = true;
+    renderLogPage(Date.now(), true);
+    srvSyncNow(true);
+  } catch (e) {
+    if (!(e.status === 401 || e.session)) srvErrToast(e.data, e.status, 'НЕ УДАЛОСЬ ДОБАВИТЬ ЗАМЕТКУ');
+  } finally { if (btn) btn.disabled = !role().canNote; }
+}
+
+function openSkudConfirmServer(houseId, doorIdx, trigger) {
+  if (!canDo('canDoor', 'Удалённое открытие двери')) return;
+  const h = houseById(houseId), def = SKUD_DOORS[doorIdx];
+  if (!h || !h.skud || !def) return;
+  const d = h.skud.doors[doorIdx];
+  if (!d) return;
+  if (!d.ap) { showToast('info', 'ПОСТ НЕ НАЙДЕН', h.name, 'Точка доступа ещё не загружена с сервера. Обновите данные.', { channels: false }); return; }
+  if (d.state !== 'locked') {
+    showToast('info', 'СКУД · ПОСТ УЖЕ АКТИВЕН', h.name, `«${def.name}»: ${String(LOCK_WORD[d.state] || '').toLowerCase()} — дождитесь автозакрытия или закройте дверь.`);
+    return;
+  }
+  if (d.ap.connection_state !== 'online') {
+    showToast('warn', 'КОНТРОЛЛЕР НЕ НА СВЯЗИ', h.name, `«${def.name}»: состояние контроллера — ${d.ap.connection_state || 'unknown'}. Команда будет отклонена сервером.`, { channels: false, ttl: 6000 });
+  }
+  const bd = $('#skud-modal');
+  if (!bd) return;
+  skud.modal = { houseId, doorIdx, trigger: trigger || document.activeElement, mode: 'server', busy: false, ap: d.ap };
+  const ic = $('#skud-modal-icon');
+  if (ic) ic.innerHTML = SKUD_SVG_REMOTE_CMD;
+  $('#skud-modal-title').textContent = 'Удалённое открытие двери';
+  $('#skud-modal-sub').textContent = `${h.name} · ${def.name}`;
+  const sec = d.ap.default_open_seconds || 5;
+  $('#skud-modal-desc').innerHTML = `Сервер отправит команду на точку доступа <b>«${esc(def.short)}»</b>. При подтверждении контроллера замок будет разблокирован на <b>${sec} с</b>; при отсутствии подтверждения состояние станет «неизвестно».`;
+  const ro = d.ap.remote_open_enabled ? 'разрешено' : 'запрещено';
+  $('#skud-modal-info').innerHTML =
+    `<div class="mi-row"><span>Объект</span><b>${esc(h.name)}</b></div>` +
+    `<div class="mi-row"><span>Адрес</span><b>${esc(h.address)}</b></div>` +
+    `<div class="mi-row"><span>Пост доступа</span><b>${esc(d.ap.name || def.name)} <span class="obs-tag">${esc(d.ap.code || def.key)}</span></b></div>` +
+    `<div class="mi-row"><span>Контроллер</span><b>${esc(d.ap.connection_state || 'unknown')} · ${d.ap.simulated ? 'симулятор' : 'реальный'}</b></div>` +
+    `<div class="mi-row"><span>Удалённое открытие</span><b>${ro}</b></div>` +
+    `<div class="mi-row"><span>Текущее состояние</span><b>${lockChipHtml(d.state, null, null)}</b></div>` +
+    `<div class="mi-row"><span>Инициатор</span><b>${esc(SRV.user ? (SRV.user.full_name || SRV.user.login) : roleLabel())}</b></div>`;
+  $('#skud-modal-warn').innerHTML = `<b>Серверная команда.</b> Требуются причина и подтверждение паролем. Каждая команда фиксируется в журнале действий и аудите; при <b>${d.ap.simulated ? 'симуляторе' : 'реальном контроллере'}</b> успех засчитывается только после подтверждения.`;
+  const rz = $('#skud-modal-reason'), pw = $('#skud-modal-password'), err = $('#skud-modal-err');
+  if (rz) rz.value = ''; if (pw) pw.value = '';
+  if (err) { err.hidden = true; err.textContent = ''; }
+  const cf = $('#skud-modal-confirm');
+  if (cf) { cf.className = 'btn btn-warn'; cf.disabled = false; cf.textContent = `Открыть дверь на ${sec} с`; }
+  bd.hidden = false;
+  // Повторно открываемое окно после режима закрытия могло оставить другую подпись; поля уже очищены.
+  document.body.classList.add('modal-open');
+  requestAnimationFrame(() => { const c = $('#skud-modal-reason'); if (c) c.focus(); });
+}
+async function confirmSkudOpenServer() {
+  const m = skud.modal;
+  if (!m || m.mode !== 'server' || m.busy) return;
+  if (m.mode === 'server-close') { return confirmSkudCloseServer(); }
+  const h = houseById(m.houseId), def = SKUD_DOORS[m.doorIdx];
+  const ap = m.ap || (h && h.skud && h.skud.doors[m.doorIdx] && h.skud.doors[m.doorIdx].ap);
+  if (!h || !ap) return;
+  const reasonEl = $('#skud-modal-reason'), pwEl = $('#skud-modal-password'), errEl = $('#skud-modal-err');
+  const reason = reasonEl ? reasonEl.value.trim() : '', password = pwEl ? pwEl.value : '';
+  const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.hidden = false; } };
+  if (reason.length < 3) { showErr('Укажите причину команды (не менее 3 символов).'); if (reasonEl) reasonEl.focus(); return; }
+  if (!password) { showErr('Введите текущий пароль для подтверждения команды.'); if (pwEl) pwEl.focus(); return; }
+  if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+  m.busy = true;
+  const cf = $('#skud-modal-confirm');
+  if (cf) { cf.disabled = true; cf.textContent = 'Отправка команды…'; }
+  // Один Idempotency-Key на все повторы попытки (например, после сетевой ошибки), новый — после успешного ответа сервера.
+  if (!m.idem) m.idem = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('cmd-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14));
+  const idem = m.idem;
+  try {
+    const res = await srvHttp('POST', '/skud/access-points/' + encodeURIComponent(ap.id) + '/remote-open', {
+      headers: { 'Idempotency-Key': idem },
+      body: { confirm: true, reason, password, open_seconds: ap.default_open_seconds || 5 }
+    });
+    // Пароль больше не нужен
+    if (pwEl) pwEl.value = '';
+    const state = res.state || 'unknown';
+    if (state === 'succeeded') {
+      ap.lock_state = 'unlocked'; ap.door_state = 'closed'; ap.lock_until = new Date(Date.now() + (res.open_seconds || ap.default_open_seconds || 5) * 1000).toISOString();
+      srvSetDoorFromEvent(h, { access_point_id: ap.id, lock_state: ap.lock_state, door_state: ap.door_state, lock_until: ap.lock_until });
+      showToast('ok', res.simulated ? 'СКУД · ЗАМОК РАЗБЛОКИРОВАН (СИМУЛЯТОР)' : 'СКУД · КОМАНДА ВЫПОЛНЕНА', h.name,
+        `«${def ? def.name : ap.name}» — ${state === 'succeeded' ? 'подтверждено контроллером' : state}, разблокировка на ${res.open_seconds || ap.default_open_seconds || 5} с${res.replayed ? ' · повтор идемпотентного запроса' : ''}`,
+        { channels: false, ttl: 7000 });
+    } else {
+      showToast('warn', 'СКУД · КОМАНДА НЕ ПОДТВЕРЖДЕНА', h.name, `Состояние команды: ${state}${res.error_message ? ' · ' + res.error_message : ''}`, { channels: false, ttl: 9000 });
+      if (state === 'timeout') {
+        ap.lock_state = 'unknown'; ap.door_state = 'unknown'; ap.lock_until = null;
+        srvSetDoorFromEvent(h, { access_point_id: ap.id, lock_state: 'unknown', door_state: 'unknown', lock_until: null });
+      }
+    }
+    srvUpsertSkudActionFromCmd(h, m.doorIdx, res);
+    closeSkudConfirm();
+    renderLive();
+    setTimeout(() => srvSyncNow(true), 1200);
+  } catch (e) {
+    if (e.status === 401 || e.session) { closeSkudConfirm(); return; }
+    showErr(srvApiErrorText(e.data, e.status || 0));
+    if (cf) { cf.disabled = false; cf.textContent = `Открыть дверь на ${ap.default_open_seconds || 5} с`; }
+  } finally { m.busy = false; }
+}
+async function srvRemoteClose(h, doorIdx) {
+  const d = h && h.skud && h.skud.doors[doorIdx];
+  if (!d || !d.ap || d.state !== 'unlocked') return false;
+  if (!canDo('canDoor', 'Досрочное закрытие замка')) return false;
+  // Досрочное закрытие тоже требует причины, пароля и Idempotency-Key (шаг подтверждения как у remote-open).
+  const bd = $('#skud-modal');
+  if (!bd) return false;
+  skud.modal = { houseId: h.id, doorIdx, trigger: document.activeElement, mode: 'server-close', busy: false, ap: d.ap };
+  const def = SKUD_DOORS[doorIdx] || { name: d.ap.name || 'Пост', short: d.ap.code || 'Пост' };
+  $('#skud-modal-title').textContent = 'Досрочное закрытие замка';
+  $('#skud-modal-sub').textContent = `${h.name} · ${def.name}`;
+  $('#skud-modal-desc').innerHTML = `Сервер отправит команду <b>закрытия</b> замка <b>«${esc(def.short)}»</b> до истечения таймера автоблокировки.`;
+  $('#skud-modal-info').innerHTML =
+    `<div class="mi-row"><span>Объект</span><b>${esc(h.name)}</b></div>` +
+    `<div class="mi-row"><span>Пост доступа</span><b>${esc(d.ap.name || def.name)} <span class="obs-tag">${esc(d.ap.code || '')}</span></b></div>` +
+    `<div class="mi-row"><span>Контроллер</span><b>${esc(d.ap.connection_state || 'unknown')} · ${d.ap.simulated ? 'симулятор' : 'реальный'}</b></div>` +
+    `<div class="mi-row"><span>Инициатор</span><b>${esc(SRV.user ? (SRV.user.full_name || SRV.user.login) : roleLabel())}</b></div>`;
+  $('#skud-modal-warn').innerHTML = `<b>Серверная команда.</b> Закрытие фиксируется в журнале и аудите; состояние замка изменится только после подтверждения контроллера.`;
+  const rz = $('#skud-modal-reason'), pw = $('#skud-modal-password'), err = $('#skud-modal-err');
+  if (rz) rz.value = ''; if (pw) pw.value = '';
+  if (err) { err.hidden = true; err.textContent = ''; }
+  const cf = $('#skud-modal-confirm');
+  if (cf) { cf.disabled = false; cf.textContent = 'Закрыть замок сейчас'; cf.className = 'btn btn-ok'; }
+  bd.hidden = false;
+  document.body.classList.add('modal-open');
+  requestAnimationFrame(() => { if (rz) rz.focus(); });
+  return true;
+}
+async function confirmSkudCloseServer() {
+  const m = skud.modal;
+  if (!m || m.mode !== 'server-close' || m.busy) return;
+  const h = houseById(m.houseId), d = h && h.skud && h.skud.doors[m.doorIdx];
+  const ap = m.ap || (d && d.ap);
+  if (!h || !ap || !d) return;
+  const def = SKUD_DOORS[m.doorIdx] || { name: ap.name || 'Пост' };
+  const reasonEl = $('#skud-modal-reason'), pwEl = $('#skud-modal-password'), errEl = $('#skud-modal-err');
+  const reason = reasonEl ? reasonEl.value.trim() : '', password = pwEl ? pwEl.value : '';
+  const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.hidden = false; } };
+  if (reason.length < 3) { showErr('Укажите причину команды (не менее 3 символов).'); if (reasonEl) reasonEl.focus(); return; }
+  if (!password) { showErr('Введите текущий пароль для подтверждения команды.'); if (pwEl) pwEl.focus(); return; }
+  if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+  m.busy = true;
+  const cf = $('#skud-modal-confirm');
+  if (cf) { cf.disabled = true; cf.textContent = 'Отправка команды…'; }
+  if (!m.idem) m.idem = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('cmd-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14));
+  const idem = m.idem;
+  try {
+    const res = await srvHttp('POST', '/skud/access-points/' + encodeURIComponent(ap.id) + '/remote-close', {
+      headers: { 'Idempotency-Key': idem },
+      body: { confirm: true, reason, password }
+    });
+    if (pwEl) pwEl.value = '';
+    const state = res.state || 'unknown';
+    if (state === 'succeeded') {
+      ap.lock_state = 'locked'; ap.door_state = 'closed'; ap.lock_until = null;
+      srvSetDoorFromEvent(h, { access_point_id: ap.id, lock_state: 'locked', door_state: 'closed', lock_until: null });
+      showToast('ok', res.simulated ? 'СКУД · ЗАМОК ЗАКРЫТ (СИМУЛЯТОР)' : 'СКУД · ЗАМОК ЗАКРЫТ', h.name, `«${def.name}» — досрочное закрытие подтверждено${res.replayed ? ' · повтор идемпотентного запроса' : ''}`, { channels: false, ttl: 6500 });
+    } else {
+      showToast('warn', 'СКУД · КОМАНДА НЕ ПОДТВЕРЖДЕНА', h.name, `Состояние команды: ${state}${res.error_message ? ' · ' + res.error_message : ''}`, { channels: false, ttl: 9000 });
+      if (state === 'timeout') {
+        ap.lock_state = 'unknown'; ap.door_state = 'unknown'; ap.lock_until = null;
+        srvSetDoorFromEvent(h, { access_point_id: ap.id, lock_state: 'unknown', door_state: 'unknown', lock_until: null });
+      }
+    }
+    srvUpsertSkudActionFromCmd(h, m.doorIdx, res);
+    closeSkudConfirm();
+    renderLive();
+    setTimeout(() => srvSyncNow(true), 1200);
+  } catch (e) {
+    if (e.status === 401 || e.session) { closeSkudConfirm(); return; }
+    showErr(srvApiErrorText(e.data, e.status || 0));
+    if (cf) { cf.disabled = false; cf.textContent = 'Закрыть замок сейчас'; }
+  } finally { m.busy = false; }
+}
+
+async function srvSaveNotifyRules() {
+  if (!canDo('canNotify', 'Сохранение правил уведомлений')) return;
+  syncNotifyDraftFromDom();
+  if (!NOTIFY_DRAFT) return;
+  for (const r of NOTIFY.rules) {
+    const d = NOTIFY_DRAFT.find(x => x.id === r.id);
+    if (!d) continue;
+    r.enabled = !!d.enabled; r.email = !!d.email; r.max = !!d.max;
+    r.recipients = String(d.recipients || '').slice(0, 200);
+    r.template = String(d.template || '').slice(0, 300);
+  }
+  const btn = $('#notify-save');
+  if (btn) btn.disabled = true;
+  try {
+    for (const r of NOTIFY.rules) {
+      if (!r.srvId) continue;
+      const channels = [];
+      if (r.email) channels.push('email');
+      if (r.max) channels.push('max');
+      const updated = await srvHttp('PATCH', '/notification-rules/' + encodeURIComponent(r.srvId), { body: { enabled: !!r.enabled, channels, recipients: r.recipients, template: r.template } });
+      r.enabled = !!updated.enabled; r.email = (updated.channels || []).includes('email'); r.max = (updated.channels || []).includes('max');
+      r.recipients = updated.recipients || ''; r.template = updated.template || ''; r.updated_at = updated.updated_at || r.updated_at;
+    }
+    notifyDirty = true; notifyDirtyUi = true;
+    buildNotifyRules();
+    showToast('ok', 'НАСТРОЙКИ СОХРАНЕНЫ', 'Правила уведомлений', 'Изменения сохранены на сервере (PATCH /api/v1/notification-rules).', { channels: false, ttl: 4500 });
+    srvSyncNow(true);
+  } catch (e) {
+    if (!(e.status === 401 || e.session)) srvErrToast(e.data, e.status, 'НЕ УДАЛОСЬ СОХРАНИТЬ ПРАВИЛА');
+    buildNotifyRules();
+  } finally { if (btn) btn.disabled = !role().canNotify; }
+}
+
+/* ---------- серверный тик и жизненный цикл ---------- */
+function serverTick() {
+  const now = Date.now();
+  // Локальные таймеры дверей: автозакрытие только для симулятора/подтверждённых состояний; сервер пришлёт событие.
+  const changed = skudTick(now, true);
+  if (changed) skud.houseActionsSig = '';
+  // Если сервер не прислал auto_close (например, WS отключён), по истечении lock_until перечитываем снимок.
+  if (now - SRV.lastSyncAt > 30000 && !SRV.ws) srvSyncNow(true).catch(() => {});
+  // Автообновление снимка (страховка от пропущенных WS-событий)
+  if (now > SRV.refreshAt) {
+    SRV.refreshAt = now + 60000;
+    if (!SRV.syncing) srvSyncNow(true).catch(() => {});
+  }
+  // Обновление отображения таймеров дверей и секундных надписей
+  if (state.view === 'house' && state.tab === 'skud') renderSkudHouseLive(currentHouse(), now);
+  if (state.view === 'skud') renderSkudPage(now, false);
+  updateAlarmSound();
+  // Полный renderLive раз в секунду не нужен: WS/локальные таймеры сами вызывают точечную перерисовку.
+  // Обновляем только часы и лёгкие таймеры дверей (уже выше).
+}
+
+function srvShowObserverBanner() {
+  const box = $('#view-overview');
+  if (!box) return;
+  const exist = $('#srv-observer-banner');
+  if (APP.role !== 'observer') { if (exist) exist.remove(); return; }
+  if (exist) return;
+  const main = box.querySelector('.wrap') || box;
+  const el = document.createElement('div');
+  el.id = 'srv-observer-banner';
+  el.className = 'obs-banner';
+  el.innerHTML = '<b>Режим наблюдателя.</b> Доступен только просмотр: квитирование, удалённое открытие дверей и заметки отключены. Роль назначена администратором.';
+  const anchor = box.querySelector('.stats-grid');
+  if (anchor) anchor.parentNode.insertBefore(el, anchor); else box.prepend(el);
+}
+
+function srvApplyRoleOverride() {
+  // В серверном режиме роль задаётся только токеном/ответом сервера; демо-селектор скрыт, setRole не используется.
+  // Переопределяем denyAction, чтобы не упоминать демо-переключатель.
+  const r = role();
+  document.body.dataset.role = APP.role;
+  bannerKey = '';
+  journalDirty = true;
+  srvShowObserverBanner();
+}
+
+function srvOverrideFunctions() {
+  // Квитирование
+  ackAlarm = function(id) {
+    if (SERVER_MODE) return srvAckAlarm(id); // Promise<boolean>: окно снимка ждёт результата перед закрытием
+    return false;
+  };
+  ackHouse = function(houseId) {
+    if (SERVER_MODE) { srvAckHouse(houseId); return 0; }
+    return 0;
+  };
+  ackAllActive = function() {
+    if (SERVER_MODE) { srvAckAll(); return 0; }
+    return 0;
+  };
+  // Заметка
+  logAddNote = function() { if (SERVER_MODE) srvLogAddNote(); };
+  // Уведомления
+  saveNotifyRules = function() { if (SERVER_MODE) srvSaveNotifyRules(); };
+  notifyTestSend = function() {
+    if (SERVER_MODE) {
+      showToast('info', 'ТЕСТОВОЕ УВЕДОМЛЕНИЕ', 'Серверный режим', 'Отправка тестовых уведомлений через API не предусмотрена: проверьте правила и каналы доставки в журнале уведомлений на сервере.', { channels: false, ttl: 6000 });
+      return;
+    }
+  };
+  notifyTick = function() { /* в серверном режиме уведомления обрабатывает backend */ };
+  notifyCheckEnergy = function() {};
+  notifySend = function() { return null; };
+  // СКУД
+  const _srvOpenConfirm = openSkudConfirmServer;
+  openSkudConfirm = function(houseId, doorIdx, trigger) { if (SERVER_MODE) { _srvOpenConfirm(houseId, doorIdx, trigger); return; } };
+  skudRemoteOpen = function(h, doorIdx) { if (SERVER_MODE) return false; return false; };
+  skudRemoteClose = function(h, doorIdx) { if (SERVER_MODE) { srvRemoteClose(h, doorIdx); return true; } return false; };
+  confirmSkudOpen = function() { if (!SERVER_MODE) return; const m = skud.modal; if (m && m.mode === 'server-close') confirmSkudCloseServer(); else confirmSkudOpenServer(); };
+  // Закрытие окна подтверждения
+  closeSkudConfirm = (function(orig) {
+    return function() {
+      const bd = $('#skud-modal');
+      if (!bd || bd.hidden) return;
+      bd.hidden = true;
+      document.body.classList.remove('modal-open');
+      const cf = $('#skud-modal-confirm');
+      if (cf) { cf.className = 'btn btn-warn'; cf.disabled = false; cf.textContent = 'Открыть дверь на 5 с'; }
+      const trig = skud.modal && skud.modal.trigger;
+      skud.modal = null;
+      if (trig && trig.isConnected && typeof trig.focus === 'function') { try { trig.focus({ preventScroll: true }); } catch (err) {} }
+    };
+  })();
+  // Скрытие/удаление демо-функций
+  toggleTurbine = function() {
+    if (SERVER_MODE) { showToast('info', 'УПРАВЛЕНИЕ ГТУ НЕДОСТУПНО', 'Серверный режим', 'В API нет команды управления газотурбинной установкой: отображается только фактическое состояние.', { channels: false, ttl: 5000 }); return; }
+  };
+  // Подменю роли
+  initRole = function() {
+    // В серверном режиме роль берётся из /auth/user/me; localStorage не используется.
+  };
+  setRole = function() { /* переключение роли в серверном режиме недоступно */ };
+  applyRoleUi = (function(orig) {
+    return function() {
+      const r = role();
+      document.body.dataset.role = APP.role;
+      const sel = $('#role-select'); if (sel && sel.value !== APP.role && ROLES[sel.value]) { /* не показываем демо-селектор */ }
+      const sim = $('#btn-simulate'), reset = $('#btn-reset');
+      if (sim) { sim.style.display = 'none'; }
+      if (reset) { reset.style.display = 'none'; }
+      for (const id of ['btn-skud-pass', 'btn-skud-hold', 'skud-sim-random']) { const b = $('#' + id); if (b) b.style.display = 'none'; }
+      const note = $('#log-note'), noteBtn = $('#log-note-add'), hint = $('#log-note-hint');
+      if (note) { note.disabled = !r.canNote; note.placeholder = r.canNote ? 'Заметка диспетчера: что проверено, что передано следующей смене…' : `Роль «${roleLabel()}»: добавление заметок недоступно`; }
+      if (noteBtn) { noteBtn.disabled = !r.canNote; noteBtn.title = r.canNote ? 'Добавить заметку в журнал и сменный отчёт' : `Недоступно для роли «${roleLabel()}»`; }
+      if (hint) hint.textContent = r.canNote ? 'заметки сохраняются на сервере и попадают в сменный отчёт' : `роль «${roleLabel()}» — только просмотр`;
+      if (!SERVER_MODE) { if (orig) orig(); return; }
+      document.title = document.title.replace(/ — демо$/, '');
+      bannerKey = '';
+      journalDirty = true; logDirty = true; notifyDirty = true; notifyDirtyUi = true;
+      updateSummary();
+      renderJournalAll();
+      if (state.view === 'log') renderLogPage(Date.now(), true);
+      else if (state.view === 'notify') { buildNotifyRules(); renderNotifyLive(true); }
+      else if (state.view === 'report') renderShiftReport();
+      else if (state.view === 'house' && state.tab === 'cameras') { camAlarmSig = ''; const h = currentHouse(); if (h) renderCamAlarm(h); }
+      else if (state.view === 'house' && state.tab === 'overview') { const h = currentHouse(); if (h) { updateMimic(h); updateUnits(h); } }
+      // В observer-режиме динамические списки и карточки должны обновиться с учётом disabled-состояний.
+      if (state.view === 'overview') renderLive();
+      else if (state.view === 'house' && state.tab === 'skud') renderSkudHouseLive(currentHouse(), Date.now());
+      srvShowObserverBanner();
+    };
+  })(applyRoleUi);
+  // Скрытие демо-кнопки паузы
+  // (кнопка уже скрыта CSS-классом demo-only, обработчик не конфликтует)
+  // Правки шапки/футера для серверного режима
+  const foot = document.querySelector('.foot');
+  if (foot) foot.innerHTML = 'Диспетчерская котельных · серверный режим: данные получены через REST API (/api/v1) и обновляются по WebSocket · телеметрия и СКУД — только просмотр, удалённое открытие двери выполняется командой с подтверждением пароля и причины · погода запрашивается в браузере у Open-Meteo (при отсутствии сети — офлайн-модель) · экспорт CSV формируется в браузере';
+  const pageSub = document.querySelector('#view-overview .page-head .sub');
+  if (pageSub) pageSub.textContent = 'Данные обновляются с сервера по WebSocket · телеметрия и СКУД · звуковая и визуальная сигнализация · управление котлами и ГТУ недоступно, открытие дверей — в разделе СКУД';
+  // Нейтрализуем демо-подписи в статической разметке серверного режима (внешний вид и вёрстка не меняются).
+  const replaceText = (sel, from, to) => { for (const el of $$(sel)) { if (el.childElementCount === 0 && el.textContent.includes(from)) el.textContent = el.textContent.split(from).join(to); } };
+  replaceText('.page-head .sub', 'демо-данные', 'данные сервера');
+  replaceText('.page-head .sub', 'демо-СКУД', 'СКУД');
+  replaceText('.page-head .sub', 'имитируются в браузере', 'выполняются на сервере и в симуляторе');
+  replaceText('.panel-meta', 'Демо-СКУД', 'СКУД');
+  replaceText('.panel-meta', 'имитируются в браузере', 'выполняются на сервере');
+  replaceText('.panel-meta', 'демо-данные', 'данные сервера');
+  replaceText('.panel-meta', 'обновление каждую секунду · 4 поста доступа на объект', 'обновление по WebSocket');
+  replaceText('.panel-meta', 'счётчики сбрасываются в 00:00', 'счётчики за локальные сутки объекта (00:00)');
+  replaceText('.panel-meta', 'новейшие сверху · все объекты', 'новейшие сверху · все объекты');
+  replaceText('.panel-meta', 'клик по закрытому замку — удалённо открыть дверь', 'клик по закрытому замку — удалённо открыть дверь');
+  replaceText('.panel-meta', 'демо · команды имитируются в браузере', 'команды выполняются на сервере');
+  replaceText('.panel-meta', 'демо · повторы при ошибке (MAX)', 'правила и журнал доставки сервера');
+  replaceText('.panel-meta', 'Демо-схема', 'Схема');
+  replaceText('.page-head .sub', 'демо-счётчики', 'счётчики');
+  replaceText('#view-notify .page-head .sub', 'демо-имитация', 'доставка через SMTP/MAX-адаптеры сервера');
+  replaceText('#view-energy .page-head .sub', 'расчёт по демо-телеметрии', 'расчёт по телеметрии сервера');
+  replaceText('#view-log .page-head .sub', '', '');
+  replaceText('#view-skud .skud-legend .panel-meta', '«Открыть удалённо» — команда диспетчера: замок разблокируется на 5 с и закроется автоматически (демо) · «Проход сотрудника» и «Незакрытая дверь» — имитация событий', '«Открыть удалённо» — серверная команда с подтверждением пароля и причины: при подтверждении контроллера замок разблокируется на заданное время и закроется автоматически');
+  // Вкладка «Камеры»: демо-заглушка потока остаётся, но с серверной пометкой о токенах воспроизведения.
+  const camNote = document.querySelector('.cam-note span');
+  if (camNote) camNote.innerHTML = '<b>Серверный режим.</b> Список камер и их состояние загружаются из API; видеопотоки в демо-стенде имитируются в браузере, краткоживущие токены воспроизведения выдаёт сервер (POST /api/v1/cameras/{id}/playback-token).';
+  // Счётчики на странице СКУД: обновляем подпись о 4 постах, если постов иное количество.
+  const pageHeadSkud = document.querySelector('#view-skud .skud-strip .panel-meta');
+}
+
+async function bootServer() {
+  // 1) Проверяем сессию через HttpOnly refresh-cookie: access-токен живёт только в памяти.
+  srvSetBoot('Проверка сессии и получение токена…');
+  try {
+    await srvRefresh();
+  } catch (e) {
+    if (e && e.network) {
+      srvSetBoot('Сервер недоступен. <a href="/dashboard">Повторить подключение</a>');
+    } else if (e && e.status === 401) {
+      srvSetBoot('Требуется вход. <a href="/login">Перейти на страницу входа</a>');
+    } else {
+      srvSetBoot('Ошибка подключения: ' + esc(e.message || 'неизвестная') + '. <a href="/login">Перейти на страницу входа</a>');
+    }
+    return;
+  }
+  srvSetBoot('Загрузка данных пользователя…');
+  try {
+    const me = await srvHttp('GET', '/auth/user/me');
+    srvApplyMe(me);
+  } catch (e) {
+    if (e && e.status === 401) { srvSetBoot('Сессия истекла. <a href="/login">Перейти на страницу входа</a>'); return; }
+    srvSetBoot('Не удалось получить данные пользователя. <a href="/login">Перейти на страницу входа</a>'); return;
+  }
+  srvSetBoot('Загрузка снимка состояния (котельные, телеметрия, СКУД, журнал)…');
+  // Первичная инициализация UI без демо-данных
+  cacheMimic();
+  events = [];
+  ALARMS.length = 0; ACTIONS.length = 0;
+  SKUD_DOORS.length = 0; // заполнится серверными точками доступа
+  srvSetRules([]);
+  // Сначала подменяем серверные действия, затем привязываем обработчики: addEventListener получает уже серверные функции
+  // (confirmSkudOpen, logAddNote, saveNotifyRules, notifyTestSend, closeSkudConfirm).
+  srvOverrideFunctions();
+  try {
+    bindControls(); // внутри также вызываются bindSkudControls() и bindExtraControls()
+    initWeather();
+  } catch (e) {
+    console.error('bind failed', e);
+    srvSetBoot('Ошибка инициализации интерфейса: ' + esc(e.message || e) + '. <a href="/dashboard">Повторить</a>');
+    return;
+  }
+  try {
+    await srvLoadSnapshot();
+  } catch (e) {
+    if (e && (e.status === 401 || e.session)) { srvSetBoot('Сессия истекла. <a href="/login">Перейти на страницу входа</a>'); return; }
+    if (e && e.network) { srvSetBoot('Сервер недоступен при загрузке данных. <a href="/dashboard">Повторить</a>'); return; }
+    srvSetBoot('Ошибка загрузки данных: ' + esc(e.message || 'неизвестная') + '. <a href="/dashboard">Повторить</a>');
+    return;
+  }
+  // Строим интерфейс по серверному снимку
+  buildOverview();
+  buildHouseSwitch();
+  buildMap();
+  buildNotifyRules();
+  srvApplyRoleOverride();
+  applyRoleUi();
+  updateClock();
+  route();
+  window.__srvIdsKey = srvOverviewIdsKey();
+  renderLive();
+  // Прячем загрузочный оверлей и запускаем WS + таймеры
+  srvHideBoot();
+  SRV.refreshAt = Date.now() + 60000;
+  SRV.lastSyncAt = Date.now();
+  srvSetBadge('', 'СЕРВЕР · ПОДКЛЮЧЕНИЕ');
+  srvConnectWs();
+  setInterval(updateClock, 250);
+  setInterval(serverTick, 1000);
+  // Кнопки серверной шапки
+  const sync = $('#btn-srv-sync');
+  if (sync) sync.addEventListener('click', () => srvSyncNow(false));
+  const logout = $('#btn-srv-logout');
+  if (logout) logout.addEventListener('click', srvLogout);
+  // Принудительное обновление при возврате на вкладку
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && SRV.booted && Date.now() - SRV.lastSyncAt > 15000 && !SRV.syncing) srvSyncNow(true).catch(() => {});
+  });
+  window.addEventListener('online', () => { if (SRV.booted) { srvSyncNow(true).catch(() => {}); if (!SRV.ws) srvConnectWs(); } });
+}
+async function srvLogout() {
+  try { await srvHttp('POST', '/auth/user/logout', { body: {}, noRetry: true, retries: 0 }); } catch (e) { /* даже при ошибке уходим на вход */ }
+  SRV.token = null; SRV.tokenExp = 0;
+  srvCloseWs();
+  location.href = '/login';
+}
+// В серверном режиме /presence не содержит поста входа, а /skud/summary отдаёт счётчики entered_today/exited_today.
+// Дополнительно правим отображение кнопок в карточке поста (демо-подсказки -> серверные).
+const _origSkudDoorBtnState = skudDoorBtnState;
+function srvSkudDoorBtnState(d) {
+  if (!SERVER_MODE) return _origSkudDoorBtnState(d);
+  const ap = d.ap || {};
+  if (d.state === 'locked') {
+    const offline = ap.connection_state && ap.connection_state !== 'online';
+    const disabled = !role().canDoor || !ap.remote_open_enabled || offline;
+    const title = !role().canDoor ? `Недоступно для роли «${roleLabel()}»`
+      : !ap.remote_open_enabled ? 'Удалённое открытие для этой точки отключено администратором'
+      : offline ? 'Контроллер не на связи — команда будет отклонена'
+      : 'Разблокировать замок через сервер (причина + пароль)';
+    return { act: 'open', cls: 'btn btn-sm btn-warn sd-open-btn', disabled, icon: SKUD_SVG_REMOTE_CMD, label: 'Открыть удалённо', title };
+  }
+  if (d.state === 'unlocked' && d.remote) {
+    return { act: 'close', cls: 'btn btn-sm btn-ok sd-open-btn', disabled: !role().canDoor, icon: SKUD_SVG_LOCKED, label: 'Закрыть сейчас', title: 'Закрыть замок досрочно (причина + пароль)' };
+  }
+  if (d.state === 'unlocked') {
+    return { act: 'wait', cls: 'btn btn-sm sd-open-btn', disabled: true, icon: SKUD_SVG_LOCKED, label: 'Ожидание прохода', title: 'Замок разблокирован — закроется автоматически' };
+  }
+  if (d.state === 'unknown') {
+    return { act: 'wait', cls: 'btn btn-sm sd-open-btn', disabled: true, icon: SKUD_SVG_DOOR_OPEN, label: 'Состояние неизвестно', title: 'Нет подтверждения от контроллера — дождитесь обновления состояния' };
+  }
+  return { act: 'busy', cls: 'btn btn-sm sd-open-btn', disabled: true, icon: SKUD_SVG_DOOR_OPEN, label: 'Дверь открыта', title: 'Идёт проход, замок закроется автоматически' };
+}
+
 /* ======================= boot ======================= */
 function boot() {
+  if (SERVER_MODE) { bootServer(); return; }
   cacheMimic();
   seedEvents();
   initSim();

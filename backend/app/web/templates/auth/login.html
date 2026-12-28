@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Диспетчерская котельных</title>
+<style>
+:root{--bg:#070d15;--panel:#0d1724;--line:#1c2d40;--text:#e6f2fc;--muted:#8ea3b7;--accent:{{ accent }}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% -10%,#102338,#070d15 60%);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+.card{width:min(420px,92vw);background:linear-gradient(180deg,#0f1b2a,#0a131f);border:1px solid var(--line);border-radius:18px;padding:28px 26px 24px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.logo{width:42px;height:42px;border-radius:12px;border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.1);display:grid;place-items:center;font-size:20px}
+.brand b{display:block;letter-spacing:.06em;font-size:14px}
+.brand small{color:var(--muted);font-size:11px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:12.5px;margin:0 0 18px}
+label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
+input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#09121d;color:var(--text);font-size:14px;outline:none}
+input:focus{border-color:var(--accent)}
+button{width:100%;margin-top:18px;padding:12px;border-radius:10px;border:0;background:var(--accent);color:#04121e;font-weight:700;font-size:14px;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.err{display:none;margin-top:12px;padding:9px 11px;border-radius:9px;border:1px solid rgba(248,113,113,.4);background:rgba(248,113,113,.1);color:#fecaca;font-size:13px}
+.err.show{display:block}
+.links{margin-top:16px;display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.links a{color:var(--accent);text-decoration:none}
+.note{margin-top:14px;font-size:11px;color:#6f8498}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="brand"><div class="logo">🔥</div><div><b>ДИСПЕТЧЕРСКАЯ КОТЕЛЬНЫХ</b><small>{% if realm == 'admin' %}Контур администратора{% else %}Панель диспетчера{% endif %}</small></div></div>
+  <h1>{{ title }}</h1>
+  <p class="sub">{{ subtitle }}</p>
+  <form id="login-form" autocomplete="off" novalidate>
+    <label for="login">Логин</label>
+    <input id="login" name="login" type="text" autocomplete="username" required maxlength="128">
+    <label for="password">Пароль</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+    <button id="submit" type="submit">Войти</button>
+    <div class="err" id="err" role="alert"></div>
+  </form>
+  <div class="links">
+    {% if realm == 'admin' %}<a href="/login">Вход для пользователей панели</a>{% else %}<a href="/admin/login">Вход для администратора</a>{% endif %}
+    <a href="/docs">API</a>
+  </div>
+  <div class="note">Access-токен хранится только в памяти страницы. Refresh-токен передаётся в HttpOnly cookie. Роли назначает администратор.</div>
+</main>
+<script>
+(function(){
+  var REALM = {{ realm | tojson }};
+  var NEXT = REALM === 'admin' ? '/admin' : '/dashboard';
+  var form = document.getElementById('login-form');
+  var err = document.getElementById('err');
+  var btn = document.getElementById('submit');
+  function show(msg){ err.textContent = msg; err.classList.add('show'); }
+  form.addEventListener('submit', async function(ev){
+    ev.preventDefault();
+    err.classList.remove('show');
+    var login = document.getElementById('login').value.trim();
+    var password = document.getElementById('password').value;
+    if (!login || !password) { show('Укажите логин и пароль'); return; }
+    btn.disabled = true;
+    try {
+      var r = await fetch('/api/v1/auth/' + REALM + '/login', { method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({login: login, password: password}) });
+      var data = await r.json().catch(function(){ return {}; });
+      if (!r.ok) {
+        var e = data && data.error ? data.error : {};
+        show(e.message || (r.status === 429 ? 'Слишком много попыток. Повторите позже' : 'Ошибка входа (' + r.status + ')'));
+        return;
+      }
+      // Access-токен не сохраняется в браузере: следующая страница получит новый токен через HttpOnly refresh-cookie.
+      location.href = NEXT;
+    } catch (e) {
+      show('Сервер недоступен. Повторите попытку.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
