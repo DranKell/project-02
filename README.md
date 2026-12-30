@@ -2,8 +2,11 @@
 
 Проект состоит из двух совместимых частей:
 
-- **Автономное демо `index.html`** — один самодостаточный HTML-файл без CDN и сборки. Открывается по `file://`, публикуется на GitHub Pages: <https://drankell.github.io/project-02/>. Вне адреса `/dashboard` по `http://`/`https://` (в том числе на GitHub Pages) работает прежний демонстрационный режим с демо-переключателем роли.
-- **Серверный режим** — FastAPI-backend (`backend/`) с PostgreSQL, Alembic, админ-панелью, REST API `/api/v1`, WebSocket, фоновыми задачами и интеграциями. Когда тот же `index.html` открыт с сервера по адресу `/dashboard`, он автоматически подключается к API, использует настоящую авторизацию и показывает данные из PostgreSQL. Внешний вид и структура экранов при этом сохранены.
+- **Автономное демо `index.html`** — один самодостаточный HTML-файл без CDN и сборки. Открывается по `file://`, публикуется на GitHub Pages: <https://drankell.github.io/project-02/> и остаётся демо для заказчика. Вне адреса `/dashboard` по `http://`/`https://` (в том числе на GitHub Pages) работает прежний демонстрационный режим с демо-переключателем роли.
+- **Собственная HTML проекта (`/dashboard`)** — `backend/app/web/templates/dashboard.html`, отдельный файл, который **генерируется из демо `index.html`** скриптом `backend/scripts/build_dashboard.py` (`python backend/scripts/build_dashboard.py`, проверка `--check` выполняется тестом). Он повторяет внешний вид, структуру экранов и сценарии демо, но это собственный файл проекта: `GET /dashboard` отдаёт его, а `index.html` в корне не трогается и на GitHub Pages остаётся демо.
+- **Серверный режим** — FastAPI-backend (`backend/`) с PostgreSQL, Alembic, админ-панелью, REST API `/api/v1`, WebSocket, фоновыми задачами и интеграциями. Открывая `/dashboard`, страница того же дизайна автоматически подключается к API, использует настоящую авторизацию и показывает данные из PostgreSQL.
+
+После правок демо `index.html` пересоберите серверную HTML: `python backend/scripts/build_dashboard.py` (иначе тест `test_dashboard_html_is_generated_from_demo_index` сообщит об устаревшем `dashboard.html`).
 
 Демо-роль в серверном режиме не подменяет авторизацию: выбор роли, кнопки демо-имитации, пауза и переключение ГТУ отключены, а действия идут через API с проверкой прав и доступных пользователю котельных.
 
@@ -14,7 +17,7 @@
 ```text
 Браузер
   ├─ /login            → вход пользователя панели (realm user)
-  ├─ /dashboard        → index.html в серверном режиме (REST + WebSocket)
+  ├─ /dashboard        → собственная HTML проекта (templates/dashboard.html, генерируется из index.html) в серверном режиме (REST + WebSocket)
   ├─ /admin/login      → вход администратора (realm admin)
   └─ /admin            → админ-панель (Jinja2 + vanilla JS)
 
@@ -49,7 +52,9 @@ Redis 7
 Основные каталоги:
 
 ```text
-index.html                         автономное демо + серверный режим /dashboard
+index.html                         автономное демо (GitHub Pages, для заказчика) — не меняется под сервер
+backend/app/web/templates/dashboard.html  собственная HTML проекта для /dashboard (генерируется из index.html)
+backend/scripts/build_dashboard.py генератор dashboard.html из index.html (--check для тестов)
 start.bat, stop.bat                запуск/остановка всего проекта на Windows (локально или --docker)
 docker-compose.yml                 postgres, redis, api, worker, beat, simulator
 backend/
@@ -111,7 +116,7 @@ python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"
 | `ENV` | `development` | окружение (`development`/`production`) |
 | `DEMO_MODE` | `false` | разрешает `scripts.seed_demo`; в production `false` |
 | `API_PREFIX` | `/api/v1` | префикс REST API |
-| `DASHBOARD_INDEX_HTML` | пусто | путь к `index.html` для `/dashboard`; если пусто, ищется `../index.html` от `backend/` и `/app/frontend/index.html` |
+| `DASHBOARD_INDEX_HTML` | пусто | переопределение пути к HTML для `/dashboard`; если пусто, отдаётся собственный шаблон `backend/app/web/templates/dashboard.html` (сгенерирован из демо `index.html` скриптом `backend/scripts/build_dashboard.py`), затем `/app/frontend/index.html` в Docker-образе |
 | `PUBLIC_BASE_URL` | `http://localhost:8000` | публичный адрес для проверки Origin |
 | `CORS_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` | разрешённые Origin через запятую |
 | `TRUSTED_HOSTS` | `localhost,127.0.0.1,api,testserver` | доверенные Host-заголовки |
@@ -237,7 +242,7 @@ docker compose exec -e DEMO_MODE=true -e DEMO_USER_PASSWORD='DemoPass-12345' api
 
 - `postgres` — `postgres:16-alpine`, БД `boiler`, пользователь `boiler`, volume `pgdata`; порт 5432 не опубликован наружу (доступен только внутри сети Compose).
 - `redis` — `redis:7-alpine` с `appendonly yes`, volume `redisdata`.
-- `api` — `uvicorn app.main:app --host 0.0.0.0 --port 8000`, публикует порт `8000`; healthcheck `/health/live`; volume `snapshots` и `./index.html:/app/frontend/index.html:ro`; `JOB_RUNNER=celery`.
+- `api` — `uvicorn app.main:app --host 0.0.0.0 --port 8000`, публикует порт `8000`; healthcheck `/health/live`; volume `snapshots`; `JOB_RUNNER=celery`. `/dashboard` отдаётся из собственного шаблона `backend/app/web/templates/dashboard.html` внутри образа (демо `./index.html` в контейнер не монтируется).
 - `worker` — `celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --concurrency=2`.
 - `beat` — `celery -A app.workers.celery_app:celery_app beat --loglevel=INFO`; расписание: публикация outbox (`OUTBOX_POLL_SECONDS`), автозакрытие замков каждые 2 с, агрегаты каждые 60 с, retention каждый час.
 - `simulator` — запускает `python -X utf8 -m scripts.simulate` только если `SIMULATOR_ENABLED=true` в окружении контейнера; иначе спит. После изменения `.env` пересоздайте контейнеры: `docker compose up -d`.
@@ -390,7 +395,7 @@ ADMIN_LOGIN=admin ADMIN_PASSWORD='ЗаменитеНаДлинныйПароль
 | `GET /login` | страница входа пользователя панели (SUPERVISOR/DISPATCHER/OBSERVER) |
 | `GET /admin/login` | страница входа администратора (только ADMIN) |
 | `GET /admin` | админ-панель (Jinja2 + vanilla JS) |
-| `GET /dashboard` | отдаёт `index.html` (`Cache-Control: no-store`); файл ищется по `DASHBOARD_INDEX_HTML`, затем `../index.html`, затем `/app/frontend/index.html` |
+| `GET /dashboard` | отдаёт **собственный** шаблон `backend/app/web/templates/dashboard.html` (`Cache-Control: no-store`), сгенерированный из демо `index.html` скриптом `backend/scripts/build_dashboard.py`; порядок поиска: `DASHBOARD_INDEX_HTML` (если задан), шаблон, `/app/frontend/index.html` |
 | `/static/...` | статика админки (`admin.css`, `admin.js`) |
 | `/api/v1/...` | REST API; неизвестный путь API возвращает `404` в едином конверте ошибок |
 
@@ -992,7 +997,7 @@ docker compose start api worker beat simulator
 - REST API и входы admin/user, раздельные cookie, роли и ограничения доступа к объектам, идемпотентность телеметрии/СКУД/команд дверей, аудит без секретов.
 - Обзвон MikoPBX: адаптер AJAM/AMI проверен unit-тестами с mock HTTP и локальным TCP-сервером (реальная АТС не использовалась), фоновый проход `run_background_once` с мок-AJAM, запись `queued` («вызов инициирован, ответ не подтверждён»), отключённое по умолчанию состояние (`MIKO_PBX_ENABLED=false`) даёт честную ошибку/ожидание, а не успех; специалисты `SPECIALIST` и журнал доставки проверены интеграционными тестами и CDP smoke (админка: столбцы «Телефон»/«Обзвон», роль `SPECIALIST` в модалке; `/dashboard`: 5 правил, чекбокс «Обзвон (MikoPBX)», журнал доставки с сервера).
 - `start.bat --migrate-only` и локальный запуск `start.bat --demo --no-open` на Windows (PostgreSQL 19, порт 55432): API `/health/live` 200, `/openapi.json` — 106 операций; автономный `file://` по-прежнему показывает 12 карточек и 4 правила с новым чекбоксом обзвона.
-- Серверный режим `index.html` в headless Chrome (CDP): загрузка `/dashboard`, вход `demo.dispatcher`/`demo.observer`, карточки/разделы/вкладки, СКУД-модалка, заметки, аварии и квитирование, снимок, автозакрытие двери, скрытие демо-элементов, отсутствие токенов в `localStorage`/`sessionStorage`; автономный `file://` режим — 12 карточек без ошибок консоли.
+- Серверный режим `dashboard.html` (генерируется из `index.html`) в headless Chrome (CDP): загрузка `/dashboard`, вход `demo.dispatcher`/`demo.observer`, карточки/разделы/вкладки, СКУД-модалка, заметки, аварии и квитирование, снимок, автозакрытие двери, скрытие демо-элементов, отсутствие токенов в `localStorage`/`sessionStorage`; автономный `file://` режим — 12 карточек без ошибок консоли.
 - Интеграционный API с реальными HTTP-запросами (в автотестах), JWT/refresh-ротация, WS-тикеты и закрытие `4401`.
 
 **Не проверено (требует реального стенда/оборудования):**
@@ -1009,7 +1014,7 @@ docker compose start api worker beat simulator
 ### 15.1. Базовый URL и режимы
 
 - Открытие `index.html` по `file://`, на GitHub Pages или по любому пути, кроме `/dashboard`/`/dashboard/`, по `http(s)` включает **автономное демо** (12 объектов, демо-роль, имитация, локальный архив, погода Open-Meteo). Дизайн не изменён.
-- На сервере `GET /dashboard` отдаёт тот же `index.html`; при `location.protocol` `http:`/`https:` и `pathname` `/dashboard` или `/dashboard/` включается серверный режим.
+- На сервере `GET /dashboard` отдаёт собственную HTML проекта (`backend/app/web/templates/dashboard.html`, сгенерированную из `index.html`); при `location.protocol` `http:`/`https:` и `pathname` `/dashboard` или `/dashboard/` включается серверный режим. Демо `index.html` в корне не изменяется и на GitHub Pages работает как раньше.
 - `API_BASE = '/api/v1'` — тот же origin, что и `/dashboard`; хардкода хоста нет. WebSocket использует `ws://`/`wss://` от текущего origin. При публикации за reverse proxy проксируйте `/api/v1`, `/api/v1/ws`, `/login`, `/admin`, `/dashboard`, `/static` на API-сервис.
 - Токен доступа хранится только в памяти JS; refresh — в HttpOnly `SameSite=Strict` cookie; на `401` выполняется single-flight `POST /auth/user/refresh` и повтор запроса.
 - В серверном режиме скрыты/отключены: демо-переключатель роли, кнопки симуляции, пауза, демо-уведомления и переключение ГТУ; роль, ФИО и `house_ids` берутся из `/auth/user/me`; при отсутствии сессии показывается оверлей «Требуется вход» со ссылкой на `/login`.

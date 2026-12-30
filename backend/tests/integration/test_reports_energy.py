@@ -233,9 +233,24 @@ async def test_web_entry_points_and_admin_assets(client, db):
     assert "/api/v1/auth/' + REALM + '/login" in a.text and "REALM = \"admin\"" in a.text
     u = await client.get("/login")
     assert "REALM = \"user\"" in u.text
-    # Dashboard page: served from the existing single-file frontend when present
+    # Dashboard page: served from the project's own generated HTML template (not the demo index.html)
     r = await client.get("/dashboard", follow_redirects=False)
-    assert r.status_code in (200, 404)
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    assert r.headers.get("cache-control") == "no-store"
+    assert r"Диспетчерская котельных</title>" in r.text
+    # The server HTML is generated from the demo index.html by backend/scripts/build_dashboard.py
+    from pathlib import Path as _Path
+    root = _Path(__file__).resolve().parents[3]
+    demo = (root / "index.html").read_text(encoding="utf-8")
+    server = (root / "backend" / "app" / "web" / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    from scripts.build_dashboard import render, TARGET
+    assert TARGET == root / "backend" / "app" / "web" / "templates" / "dashboard.html"
+    assert server == render(demo), "dashboard.html is stale: run python backend/scripts/build_dashboard.py"
+    # The demo file stays the customer GitHub Pages demo: its own title and no server-only generated header
+    assert r"— демо</title>" in demo and "Серверная версия панели" not in demo
+    # Both pages keep the same single-file UI: server mode switches on only for /dashboard via http(s)
+    for marker in ('id="demo-badge"', "const SERVER_MODE = document.documentElement.classList.contains('server-mode')", "function bootServer()"):
+        assert marker in server, marker
     # Unknown API path returns the common error envelope with request id
     r = await client.get("/api/v1/no-such-endpoint")
     assert r.status_code == 404

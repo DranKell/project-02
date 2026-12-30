@@ -13,11 +13,20 @@ BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 
+DASHBOARD_TEMPLATE = BASE_DIR / "templates" / "dashboard.html"
+
+
 def _dashboard_file() -> Path | None:
+    """The server's own dashboard HTML.
+
+    Order: explicit DASHBOARD_INDEX_HTML override, then the generated backend/app/web/templates/dashboard.html
+    (built from the demo index.html by backend/scripts/build_dashboard.py; the demo file itself stays the
+    customer GitHub Pages demo), then /app/frontend/index.html in Docker images."""
     configured = get_settings().DASHBOARD_INDEX_HTML.strip()
     candidates = [
         Path(configured) if configured else None,
-        BASE_DIR.parents[2] / "index.html",
+        DASHBOARD_TEMPLATE,
+        BASE_DIR / "frontend" / "index.html",
         Path("/app/frontend/index.html"),
     ]
     for p in candidates:

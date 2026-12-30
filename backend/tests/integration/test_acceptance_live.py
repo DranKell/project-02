@@ -229,9 +229,13 @@ async def test_acceptance_flow_live(live):
         from scripts.simulate import run_simulation
         from app.core.config import get_settings
         os.environ["DATABASE_URL"] = os.environ["DATABASE_URL"]
-        stats = await run_simulation(ticks=1, interval=0, house_codes=["KT-LIVE-13"], scenarios={("KT-LIVE-13", "gas_pressure"): "alarm_high"}, with_skud=False)
-        # The live process uses its own engine; run_simulation in the test process commits to the same database
-        al = (await c.get(f"/api/v1/alarms?house_id={body['id']}&state=active", headers=tokens["live.disp"])).json()
+        # The simulator applies random fluctuation; retry the alarm scenario until the threshold is crossed
+        for _attempt in range(4):
+            stats = await run_simulation(ticks=1, interval=0, house_codes=["KT-LIVE-13"], scenarios={("KT-LIVE-13", "gas_pressure"): "alarm_high"}, with_skud=False)
+            # The live process uses its own engine; run_simulation in the test process commits to the same database
+            al = (await c.get(f"/api/v1/alarms?house_id={body['id']}&state=active", headers=tokens["live.disp"])).json()
+            if al["total"] >= 1:
+                break
         assert al["total"] >= 1, stats
         alarm = al["items"][0]
         assert alarm["level"] == "alarm" and alarm["acked_at"] is None
