@@ -282,7 +282,7 @@ async def _apply_transition(db: AsyncSession, *, p: HouseParameter, house: Boile
                 await record_energy_at_alarm(db, house, parameter=p)
             enqueue_event(db, "alarm.raised", house.id, {"alarm_id": str(alarm.id) if alarm else None, "parameter_code": p.code, "level": state, "value": value, "threshold": threshold, "message": msg}, now)
             enqueue_event(db, "event.created", house.id, {"kind": state, "parameter_code": p.code, "message": msg}, now)
-            enqueue_event(db, "notification.requested", house.id, {"event_type": "alarm" if state == "alarm" else "warn", "house_id": str(house.id), "title": f"{p.name}: {state}", "message": msg}, now)
+            enqueue_event(db, "notification.requested", house.id, {"event_type": "alarm" if state == "alarm" else "warn", "house_id": str(house.id), "house_full": house.short_name or house.name, "title": f"{p.name}: {state}", "message": msg}, now)
             if alarm is not None:
                 active_by_pid[p.id] = alarm
         else:
@@ -292,7 +292,7 @@ async def _apply_transition(db: AsyncSession, *, p: HouseParameter, house: Boile
             active.message = msg
             db.add(OperationalEvent(house_id=house.id, parameter_id=p.id, kind="alarm", severity="alarm", title=f"{p.name}: alarm", message=msg, created_at=now))
             enqueue_event(db, "alarm.raised", house.id, {"alarm_id": str(active.id), "parameter_code": p.code, "level": state, "value": value, "threshold": threshold, "message": msg, "escalated": True}, now)
-            enqueue_event(db, "notification.requested", house.id, {"event_type": "alarm", "house_id": str(house.id), "title": f"{p.name}: alarm", "message": msg}, now)
+            enqueue_event(db, "notification.requested", house.id, {"event_type": "alarm", "house_id": str(house.id), "house_full": house.short_name or house.name, "title": f"{p.name}: alarm", "message": msg}, now)
     elif state == "normal":
         if active is not None:
             active.is_active = False

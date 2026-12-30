@@ -33,6 +33,7 @@ async def ensure_default_rules(db: AsyncSession) -> None:
 
 async def create_delivery(db: AsyncSession, *, rule: NotificationRule | None, house_id: uuid.UUID | None, channel: str, recipient: str, subject: str, body: str) -> NotificationDelivery:
     d = NotificationDelivery(rule_id=rule.id if rule else None, house_id=house_id, channel=channel, recipient=recipient, subject=subject[:255], body=body, status="pending", attempts=0, created_at=utcnow(), updated_at=utcnow())
+    d.tts_text = None
     db.add(d)
     return d
 
@@ -47,7 +48,15 @@ async def attempt_delivery(db: AsyncSession, delivery: NotificationDelivery, *, 
         res_ok, message, res_status = False, f"Канал {delivery.channel} не настроен", ""
     else:
         try:
-            r = await channel.send(recipient=delivery.recipient, subject=delivery.subject, body=delivery.body)
+            phrase = None
+            if delivery.channel == "miko_pbx":
+                from app.integrations.notifications.mikopbx import tts_phrase_text
+
+                # Prefer the phrase built from the alert payload; fall back to the rendered subject/body.
+                phrase = getattr(delivery, "tts_text", None) or tts_phrase_text(title=delivery.subject, message=delivery.body)
+            from app.integrations.notifications.dispatch import send_with_phrase
+
+            r = await send_with_phrase(channel, recipient=delivery.recipient, subject=delivery.subject, body=delivery.body, phrase_text=phrase)
             res_ok, message, res_status = r.ok, r.message, getattr(r, "status", "")
         except Exception as exc:
             res_ok, message, res_status = False, f"Ошибка канала: {type(exc).__name__}", ""
@@ -125,11 +134,19 @@ async def alarm_call_phones(db: AsyncSession) -> list[str]:
 
 async def process_notification_request(db: AsyncSession, payload: dict, *, now: datetime | None = None) -> list[NotificationDelivery]:
     """Fan-out a notification request to enabled rules of the matching event type. Return created deliveries."""
+    from app.integrations.notifications.mikopbx import tts_phrase_text
+
     event_type = payload.get("event_type")
     house_id = uuid.UUID(payload["house_id"]) if payload.get("house_id") else None
     rules = list((await db.execute(select(NotificationRule).where(NotificationRule.event_type == event_type, NotificationRule.enabled.is_(True)))).scalars().all())
     created: list[NotificationDelivery] = []
     house_full = payload.get("house_full", "")
+    if not house_full and house_id is not None:
+        from app.models.assets import BoilerHouse
+
+        h = await db.get(BoilerHouse, house_id)
+        if h is not None:
+            house_full = h.short_name or h.name
     specialist_phones: list[str] | None = None
     for rule in rules:
         now_dt = normalize_dt(now or utcnow())
@@ -138,6 +155,10 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
             if recent is not None:
                 continue
         subject, body = render_template(rule, title=payload.get("title", ""), message=payload.get("message", ""), house=house_full)
+        # The spoken phrase for the TTS call is built from the alert itself (same words, no rule subject prefix).
+        tts_text: str | None = None
+        if "miko_pbx" in (rule.channels or []):
+            tts_text = tts_phrase_text(title=payload.get("title", ""), message=payload.get("message", ""), house=house_full)
         recipients = [x.strip() for x in rule.recipients.replace(",", ";").split(";") if x.strip()]
         for ch in rule.channels or ["email"]:
             targets: list[str] = []
@@ -171,6 +192,8 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
                     targets = [""]
             for rcpt in targets:
                 d = await create_delivery(db, rule=rule, house_id=house_id, channel=ch, recipient=rcpt, subject=subject, body=body)
+                if ch == "miko_pbx" and tts_text:
+                    d.tts_text = tts_text
                 await db.flush()
                 created.append(d)
     return created
@@ -220,9 +243,16 @@ async def list_deliveries(db: AsyncSession, *, house_ids: list[uuid.UUID], limit
 def miko_pbx_public_status() -> dict:
     """Safe public flags for the UI: whether real alarm calling is switched on (no credentials, no host)."""
     s = get_settings()
-    from app.integrations.notifications.mikopbx import validate_config
+    from app.integrations.notifications.mikopbx import tts_enabled, validate_config
     problem = validate_config(s)
-    return {"enabled": bool(s.MIKO_PBX_ENABLED), "configured": problem is None, "transport": (s.MIKO_PBX_TRANSPORT or "").lower() if s.MIKO_PBX_ENABLED else ""}
+    return {
+        "enabled": bool(s.MIKO_PBX_ENABLED),
+        "configured": problem is None,
+        "transport": (s.MIKO_PBX_TRANSPORT or "").lower() if s.MIKO_PBX_ENABLED else "",
+        "tts_enabled": tts_enabled(s),
+        "tts_voice": (s.MIKO_PBX_TTS_VOICE_ID or "") if s.MIKO_PBX_ENABLED and s.MIKO_PBX_TTS_ENABLED else "",
+        "tts_context": (s.MIKO_PBX_TTS_CONTEXT or "") if s.MIKO_PBX_ENABLED and s.MIKO_PBX_TTS_ENABLED else "",
+    }
 
 
 async def update_rule(db: AsyncSession, rule: NotificationRule, data: dict, *, actor: Principal, info: ClientInfo) -> dict:

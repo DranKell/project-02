@@ -2,8 +2,6 @@
 import uuid
 from datetime import datetime
 
-from datetime import datetime
-
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +26,9 @@ EVENT_TYPES = {
 }
 
 _REDACT_KEYS = {"password", "token", "authorization", "cookie", "card_number", "card_hash", "connection", "connection_encrypted", "secret"}
+# Notification requests carry the alert text for TTS and message templates: the generic sanitizer must not replace
+# the words "secret"/"token"/"пароль" inside a human-readable alert message with "***".
+_NOTIFY_TEXT_KEYS = {"title", "message", "house_full", "event_type"}
 
 
 def _clean(obj):
@@ -40,11 +41,24 @@ def _clean(obj):
     return obj
 
 
+def _keep_notification_text(event_type: str, payload: dict, cleaned: dict) -> dict:
+    """Restore exact title/message/house text for notification requests (they were already produced by the system,
+    never contain credentials, and are rendered as-is into templates and TTS phrases)."""
+    if event_type != "notification.requested" or not isinstance(payload, dict) or not isinstance(cleaned, dict):
+        return cleaned
+    out = dict(cleaned)
+    for key in _NOTIFY_TEXT_KEYS:
+        if key in payload and isinstance(payload[key], str):
+            out[key] = payload[key][:1000]
+    return out
+
+
 def enqueue_event(db: AsyncSession, event_type: str, house_id: uuid.UUID | None, payload: dict, occurred_at: datetime | None = None) -> OutboxEvent:
+    cleaned = _keep_notification_text(event_type, payload, sanitize(_clean(payload)))
     ev = OutboxEvent(
         event_type=event_type,
         house_id=house_id,
-        payload=sanitize(_clean(payload)),
+        payload=cleaned,
         occurred_at=occurred_at or utcnow(),
     )
     db.add(ev)

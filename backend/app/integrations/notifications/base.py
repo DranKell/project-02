@@ -16,5 +16,8 @@ class NotificationChannel(ABC):
     channel: str = "base"
 
     @abstractmethod
-    async def send(self, *, recipient: str, subject: str, body: str) -> SendResult:
-        """Deliver one message. Never raise for a delivery failure; return SendResult(ok=False, message=...)."""
+    async def send(self, *, recipient: str, subject: str, body: str, phrase_text: str | None = None) -> SendResult:
+        """Deliver one message. Never raise for a delivery failure; return SendResult(ok=False, message=...).
+
+        phrase_text is an optional ready-to-speak text (used by the MikoPBX TTS channel when the rule template
+        is not suitable for speech)."""

@@ -23,7 +23,7 @@ class MaxMessengerChannel(NotificationChannel):
     def is_configured(self) -> bool:
         return bool(self.enabled and self.api_base_url and self._token)
 
-    async def send(self, *, recipient: str, subject: str, body: str) -> SendResult:
+    async def send(self, *, recipient: str, subject: str, body: str, phrase_text: str | None = None) -> SendResult:
         if not self.is_configured():
             return SendResult(ok=False, message="Адаптер MAX отключён: официальная документация API не предоставлена")
         # No documented MAX API is available in this project. Never report success without a confirmed response.

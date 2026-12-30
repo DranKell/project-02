@@ -43,3 +43,8 @@ class NotificationDelivery(UUIDPrimaryKeyMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    # Not a DB column: the spoken phrase handed to the miko_pbx TTS channel when the delivery is sent.
+    from typing import ClassVar
+
+    tts_text: ClassVar[str | None] = None

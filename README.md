@@ -10,7 +10,7 @@
 
 Демо-роль в серверном режиме не подменяет авторизацию: выбор роли, кнопки демо-имитации, пауза и переключение ГТУ отключены, а действия идут через API с проверкой прав и доступных пользователю котельных.
 
-Для запуска всего проекта на Windows одним файлом добавлены `start.bat` (локальный запуск с PostgreSQL или `start.bat --docker` через Docker Compose) и `stop.bat` — см. раздел 3.4. Обзвон специалистов при аварии через АТС MikoPBX (Asterisk AMI/AJAM `Originate`, по умолчанию выключен) описан в разделе 16.
+Для запуска всего проекта на Windows одним файлом добавлены `start.bat` (локальный запуск с PostgreSQL или `start.bat --docker` через Docker Compose) и `stop.bat` — см. раздел 3.4. Обзвон специалистов при аварии через АТС MikoPBX (Asterisk AMI/AJAM `Originate`, по умолчанию выключен) и голосовая фраза из алерта через TTS-модуль MikoPBX «Студия фраз» (Piper) описаны в разделе 16.
 
 ## 1. Архитектура
 
@@ -205,6 +205,13 @@ python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"
 | `MIKO_PBX_FROM_NUMBERS` | `201` | один из указанных номеров АТС, от имени которого звонит backend (через запятую; выбирается детерминированно по получателю) |
 | `MIKO_PBX_ORIGINATE_MODE`, `MIKO_PBX_ORIGINATE_CONTEXT`, `MIKO_PBX_DIAL_PREFIX`, `MIKO_PBX_ANSWER_CONTEXT`, `MIKO_PBX_ANSWER_EXTEN` | `external`, `callback-originate`, пусто, `internal`, `hangup` | схема `Originate`: `external` — прямой вызов `Local/<dial_prefix><номер>@<context>/n` с переходом в `[outgoing]` (см. раздел 16); `internal` — документированная схема MikoPBX `Local/<номер АТС>@internal-originate` → `all_peers` |
 | `MIKO_PBX_TIMEOUT_SECONDS`, `MIKO_PBX_RING_TIMEOUT_SECONDS` | `8.0`, `30` | таймаут ответа AMI/AJAM и время дозвона (передаётся как `Timeout` в мс) |
+| `MIKO_PBX_TTS_ENABLED` | `false` | включить голосовую фразу из алерта (TTS): синтез через модуль MikoPBX «Студия фраз» (ModulePhraseStudio, Piper) и проигрывание после ответа абонента |
+| `MIKO_PBX_TTS_API_URL` | пусто | базовый URL REST API модуля; пусто → `<MIKO_PBX_SCHEME>://<MIKO_PBX_HOST>/pbxcore/api/v3/module-phrase-studio` |
+| `MIKO_PBX_TTS_TOKEN` | пусто | Bearer-токен модуля Phrase Studio; пусто → `MIKO_PBX_PASSWORD` (для AJAM; при AMI только localhost) |
+| `MIKO_PBX_TTS_VOICE_ID`, `MIKO_PBX_TTS_SAMPLE_RATE` | `ru_RU-irina-medium`, `telephony` | голос Piper и частота синтеза (`telephony` = 8 кГц, `native` = 22 кГц) |
+| `MIKO_PBX_TTS_VERIFY_TLS`, `MIKO_PBX_TTS_TIMEOUT_SECONDS` | `true`, `12.0` | проверка TLS и таймаут запроса синтеза |
+| `MIKO_PBX_TTS_CONTEXT`, `MIKO_PBX_TTS_PREFIX` | `voice_announce`, `alarm-tts-` | контекст dialplan MikoPBX, который проигрывает фразу после ответа, и префикс переменных канала (`alarm-tts-phrase_id`) |
+| `MIKO_PBX_TTS_MAX_LEN` | `400` | максимальная длина произносимой фразы (символов) |
 | `OPENSCADA_ADAPTER_ENABLED` | `false` | включение read-only адаптера OpenSCADA |
 | `OPENSCADA_BASE_URL`, `OPENSCADA_USERNAME`, `OPENSCADA_PASSWORD` | пусто | параметры OpenSCADA |
 
@@ -1120,7 +1127,13 @@ curl -s -X POST -H "Authorization: Bearer $USER_TOKEN" \
   - секреты (пароль AMI) и логин не попадают в сообщения, логи, аудит и API; длинные последовательности цифр (телефоны) в сообщениях и аудите маскируются (`***1234`).
 - **Доставка и повторы.** `attempt_delivery` сохраняет `last_message` (ответ адаптера) и при неуспехе использует общую экспоненциальную задержку (`NOTIFY_MAX_ATTEMPTS=4`, `NOTIFY_RETRY_BASE_SECONDS=30`); успешный `queued` не ретраится (повторный звонок тому же специалисту по тому же правилу ограничен `throttle_seconds=120`). `attempt_immediately` не трогает `miko_pbx`, пока `MIKO_PBX_ENABLED=false`; `process_due_deliveries` выбирает строки с `FOR UPDATE SKIP LOCKED` (PostgreSQL), чтобы фоновые проходы не дублировали звонки.
 - **Аудит.** На каждую попытку звонка пишется `notification.call` (`entity_type=notification_delivery`): канал, замаскированный получатель, `rule_id`, статус, номер попытки, сообщение адаптера (без тела аварии и секретов). Смотреть: `GET /api/v1/admin/audit-log?action=notification.call`.
-- **Наблюдение в UI/API.** `GET /api/v1/notification-deliveries?limit=100` (доступен ролям панели, фильтруется по доступным котельным) возвращает последние доставки и `call_status` (`enabled`, `configured`, `transport`). В серверном `/dashboard` раздел `#/notify` показывает журнал доставки с сервера и статус обзвона в подзаголовке; в автономном демо канал «Обзвон (MikoPBX)» — локальная имитация.
+- **TTS: фраза из алерта (модуль MikoPBX «Студия фраз» / Piper, `MIKO_PBX_TTS_ENABLED=true`).**
+  - Текст фразы собирается из самого алерта: «Объект. Заголовок. Сообщение» (без HTML и дублей заголовка в сообщении, длина ≤ `MIKO_PBX_TTS_MAX_LEN`). Слова «пароль», «секрет», «токен» в тексте алерта **не** заменяются на `***` (для `notification.requested` санитайзер outbox сохраняет `title`/`message`/`house_full` как есть).
+  - До `Originate` backend вызывает REST API модуля: `POST {base}/phrases` с `Authorization: Bearer <MIKO_PBX_TTS_TOKEN>` и телом `{"text": "<фраза>", "voice_id": "ru_RU-irina-medium", "sample_rate": "telephony"}` → `{"phrase_id": N, "cached": ...}` (`{base}` = `MIKO_PBX_TTS_API_URL` или `<схема>://<MIKO_PBX_HOST>/pbxcore/api/v3/module-phrase-studio`). Контракт взят из исходников `mikopbx/ModulePhraseStudio` (README.ru и `Lib/RestAPI/Phrases/*`).
+  - В `Originate` добавляются: `Context=<MIKO_PBX_TTS_CONTEXT>` (по умолчанию `voice_announce`), `Exten=alarm-tts-answer` (префикс `MIKO_PBX_TTS_PREFIX`), `Priority=1` и `Variable` с `alarm-tts-phrase_id=<N>,alarm-tts-voice=<голос>` (для `internal`-режима — в том же списке после `pt1c_cid=...`). После ответа абонента вызов попадает в `[voice_announce]`, где фраза проигрывается.
+  - Ошибки TTS (`ModulePhraseStudio` не установлен → 404, движок/голос не установлен → 409, неверный токен → 401, таймаут/сеть) дают `ok=False` и честное сообщение; звонок без фразы не инициируется (повтор по общей схеме `NOTIFY_MAX_ATTEMPTS`). При `MIKO_PBX_TTS_ENABLED=false` звонок идёт как раньше (без TTS, `Context=internal`, `Exten=hangup`).
+  - В `last_message` доставки после успешного цикла есть `TTS phrase #N` (или `(кэш)`), по-прежнему с пометкой «ответ абонента не подтверждён».
+- **Наблюдение в UI/API.** `GET /api/v1/notification-deliveries?limit=100` (доступен ролям панели, фильтруется по доступным котельным) возвращает последние доставки и `call_status` (`enabled`, `configured`, `transport`, `tts_enabled`, `tts_voice`, `tts_context`). В серверном `/dashboard` раздел `#/notify` показывает журнал доставки с сервера и статус обзвона в подзаголовке; в автономном демо канал «Обзвон (MikoPBX)» — локальная имитация.
 
 ### 16.3. Настройка MikoPBX и backend
 
@@ -1155,14 +1168,45 @@ MIKO_PBX_TIMEOUT_SECONDS=8.0
 MIKO_PBX_RING_TIMEOUT_SECONDS=30
 ```
 
-5. Перезапустите backend (`start.bat` / `start.bat --docker` / `uvicorn`/`celery`). В `/admin` заведите специалистов с ролью `SPECIALIST`, телефоном и флагом «Обзвон при аварии». В `/dashboard` (`#/notify`) проверьте, что правило «Обзвон специалистов при аварии» включено и содержит канал «Обзвон (MikoPBX)».
-6. Проверка: создайте аварию (например, через `scripts.simulate --house KT-001 --scenario KT-001:gas_pressure=alarm_high` или интеграционный пакет телеметрии с аварийным значением). Через `MIKO_PBX_RING_TIMEOUT_SECONDS + 1` в `GET /api/v1/notification-deliveries?channel=miko_pbx` появятся записи: `status=queued` и `last_message` с пометкой «ответ абонента не подтверждён» — это значит, что АТС приняла `Originate`; фактический дозвон/ответ проверяйте по CDR/журналу MikoPBX, backend его не подтверждает. Если АТС вернула ошибку/недоступна, запись перейдёт в `retrying`/`failed` с текстом причины.
+5. **TTS (по желанию для голосовой фразы).** В MikoPBX установите и включите модуль **«Студия фраз (TTS)»** (Модули → Маркетплейс → `ModulePhraseStudio`; требуется MikoPBX 2026.1.223+), дождитесь установки движка Piper и скачайте русский голос (например, `ru_RU-irina-medium`) на вкладке «Голоса». Создайте API-ключ MikoPBX (Система → API ключи) либо для AJAM используйте пароль AMI. Добавьте в `extensions.conf` (Кастомизация системных файлов) контекст, который генерирует и проигрывает фразу по `phrase_id` (имя файла — как его создаёт модуль в каталоге звуковых файлов MikoPBX; проверьте на своей АТС, какие скрипты/утилиты доступны из dialplan):
+
+```ini
+[voice_announce]
+exten => alarm-tts-answer,1,Answer()
+ same => n,Wait(0.5)
+ same => n,Set(PHRASE_ID=${alarm-tts-phrase_id})
+ same => n,Set(VOICE=${alarm-tts-voice})
+ ; генерация и проигрывание: вызов REST API ModulePhraseStudio (curl к localhost) + Playback(<файл по phrase_id>)
+ ; пример через AGI/System в вашей АТС:
+ ; System(curl -s -X POST -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \
+ ;   -d '{"text":"...","voice_id":"${VOICE}","sample_rate":"telephony"}' \
+ ;   http://127.0.0.1/pbxcore/api/v3/module-phrase-studio/phrases)
+ same => n,Playback(<файл фразы по PHRASE_ID>)
+ same => n,Hangup()
+```
+
+В `backend/.env` включите:
+
+```dotenv
+MIKO_PBX_TTS_ENABLED=true
+MIKO_PBX_TTS_API_URL=https://192.168.10.20/pbxcore/api/v3/module-phrase-studio   # или http://...
+MIKO_PBX_TTS_TOKEN=<Bearer-токен модуля; для AJAM допускается MIKO_PBX_PASSWORD>
+MIKO_PBX_TTS_VOICE_ID=ru_RU-irina-medium
+MIKO_PBX_TTS_SAMPLE_RATE=telephony
+MIKO_PBX_TTS_CONTEXT=voice_announce
+MIKO_PBX_TTS_VERIFY_TLS=true
+```
+
+> Важно: `POST .../phrases` принимает `text`, а не `phrase_id` — проигрывание по `phrase_id` требует на стороне dialplan либо curl к API модуля (как показано), либо заранее сгенерированного файла. Автоматическая привязка `phrase_id → файл` зависит от MikoPBX и в backend не зашита; проверьте на своей АТС. Если модуль недоступен, доставка получает ошибку и звонок без фразы не выполняется.
+
+6. Перезапустите backend (`start.bat` / `start.bat --docker` / `uvicorn`/`celery`). В `/admin` заведите специалистов с ролью `SPECIALIST`, телефоном и флагом «Обзвон при аварии». В `/dashboard` (`#/notify`) проверьте, что правило «Обзвон специалистов при аварии» включено и содержит канал «Обзвон (MikoPBX)».
+7. Проверка: создайте аварию (например, через `scripts.simulate --house KT-001 --scenario KT-001:gas_pressure=alarm_high` или интеграционный пакет телеметрии с аварийным значением). Через `MIKO_PBX_RING_TIMEOUT_SECONDS + 1` в `GET /api/v1/notification-deliveries?channel=miko_pbx` появятся записи: `status=queued` и `last_message` с пометкой «ответ абонента не подтверждён» — это значит, что АТС приняла `Originate`; фактический дозвон/ответ проверяйте по CDR/журналу MikoPBX, backend его не подтверждает. Если АТС вернула ошибку/недоступна, запись перейдёт в `retrying`/`failed` с текстом причины.
 
 ### 16.4. Ограничения и что не проверено
 
 - Реальная АТС MikoPBX в среде разработки отсутствовала: проверены только AJAM/AMI-протокол на mock-транспорте (HTTP mock и локальный TCP-сервер в unit-тестах), классификация ответов, фоновый проход с мок-AJAM, хранение статусов и UI/API. **Реальный звонок на телефон специалиста через MikoPBX не выполнялся.**
 - Прямой набор внешнего/мобильного номера зависит от исходящих маршрутов MikoPBX и выбранного шаблона `Originate`: в режиме `external` нужен кастомный контекст `[callback-originate]` (шаг 3), в режиме `internal` документированная схема сначала звонит на номер АТС из `MIKO_PBX_FROM_NUMBERS`, а затем набирает номер специалиста; поведение конкретной АТС нужно проверить на тестовом номере.
-- Голосовое сообщение с текстом аварии в звонке не проигрывается: backend только инициирует вызов (специалист видит входящий с номера АТС и перезванивает/реагирует). Для голосового оповещения потребуется настроить IVR/аудио на стороне АТС (в документации MikoPBX готового сценария «Originate → проиграть текст» нет).
+- Голосовое оповещение (TTS) реализовано через модуль MikoPBX **«Студия фраз» (ModulePhraseStudio, Piper)**: backend синтезирует фразу по REST API модуля (`POST /pbxcore/api/v3/module-phrase-studio/phrases`) и передаёт в `Originate` переменные `alarm-tts-phrase_id`/`alarm-tts-voice` и `Context=voice_announce`; контекст `[voice_announce]` на стороне MikoPBX должен сгенерировать звуковой файл из `phrase_id` через модуль и проиграть его (`Playback`). Конкретный вызов REST API модуля из dialplan (curl к localhost) и проигрывание на реальной АТС не проверялись — проверены только HTTP-контракт модуля (по исходникам `ModulePhraseStudio`), `Originate` на мок-транспорте и тесты backend. Если `MIKO_PBX_TTS_ENABLED=true`, а модуль/движок/голос не готовы — доставка получает ошибку (`retrying`/`failed`) и звонок без фразы не инициируется.
 - Подтверждение ответа абонента (CDR/AMI-события `OriginateResponse`/`Hangup`) не реализовано: статус `queued` означает только принятие команды АТС.
 - `ModuleAutoDialer` и REST API v3 для обзвона не используются (REST v3 не содержит вызова; модуль не входит в стандартную поставку).
 - В Docker Compose переменные `MIKO_PBX_*` передаются в контейнеры `api`/`worker` через `env_file: backend/.env`; при `MIKO_PBX_TRANSPORT=ami` контейнеру нужен сетевой доступ к порту 5038 АТС.

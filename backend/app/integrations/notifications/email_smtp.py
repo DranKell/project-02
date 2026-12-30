@@ -11,7 +11,7 @@ from app.integrations.notifications.base import NotificationChannel, SendResult
 class SmtpEmailChannel(NotificationChannel):
     channel = "email"
 
-    async def send(self, *, recipient: str, subject: str, body: str) -> SendResult:
+    async def send(self, *, recipient: str, subject: str, body: str, phrase_text: str | None = None) -> SendResult:
         s = get_settings()
         if not s.SMTP_HOST:
             return SendResult(ok=False, message="SMTP_HOST не задан: отправка e-mail недоступна")

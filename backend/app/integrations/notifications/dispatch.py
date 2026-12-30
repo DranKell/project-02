@@ -17,3 +17,13 @@ def get_channel(name: str) -> NotificationChannel | None:
 
 def set_channel(name: str, channel: NotificationChannel) -> None:
     CHANNELS[name] = channel
+
+
+async def send_with_phrase(channel: NotificationChannel, *, recipient: str, subject: str, body: str, phrase_text: str | None = None):
+    """Call channel.send; TTS-aware channels accept phrase_text, simple test doubles may not."""
+    if phrase_text is not None:
+        try:
+            return await channel.send(recipient=recipient, subject=subject, body=body, phrase_text=phrase_text)
+        except TypeError:
+            pass
+    return await channel.send(recipient=recipient, subject=subject, body=body)

@@ -118,6 +118,18 @@ class Settings(BaseSettings):
     MIKO_PBX_ANSWER_EXTEN: str = "hangup"
     MIKO_PBX_TIMEOUT_SECONDS: float = 8.0
     MIKO_PBX_RING_TIMEOUT_SECONDS: int = 30
+    # TTS announcement: the alert phrase ("title: message") is synthesized into a short voice file via the MikoPBX
+    # Phrase Studio module REST API (Piper TTS) and played in the call through a dialplan context (voice_announce).
+    MIKO_PBX_TTS_ENABLED: bool = False
+    MIKO_PBX_TTS_API_URL: str = ""  # e.g. https://192.168.1.10/pbxcore/api/v3/module-phrase-studio (empty -> https://<host>/pbxcore/api/v3/module-phrase-studio)
+    MIKO_PBX_TTS_TOKEN: str = ""  # optional Bearer token (empty -> MIKO_PBX_PASSWORD for AJAM, AMI only allows localhost otherwise)
+    MIKO_PBX_TTS_VOICE_ID: str = "ru_RU-irina-medium"
+    MIKO_PBX_TTS_SAMPLE_RATE: str = "telephony"  # telephony (8 kHz) | native (22 kHz)
+    MIKO_PBX_TTS_VERIFY_TLS: bool = True
+    MIKO_PBX_TTS_TIMEOUT_SECONDS: float = 12.0
+    MIKO_PBX_TTS_CONTEXT: str = "voice_announce"  # dialplan context that generates + plays pv(tts_<id>)
+    MIKO_PBX_TTS_PREFIX: str = "alarm-tts-"  # Asterisk variable prefix: title, message, house, phrase_id
+    MIKO_PBX_TTS_MAX_LEN: int = 400
 
     # OpenSCADA (read-only adapter; disabled without official documentation)
     OPENSCADA_ADAPTER_ENABLED: bool = False

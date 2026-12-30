@@ -93,12 +93,15 @@ def choose_from_number(recipient: str, numbers: list[str]) -> str:
     return numbers[digest[0] % len(numbers)]
 
 
-def build_originate_params(s, to: str, from_num: str) -> dict[str, str]:
+def build_originate_params(s, to: str, from_num: str, *, tts_phrase_id: int | None = None) -> dict[str, str]:
     """Build Asterisk Originate parameters (AMI header names, canonical casing).
 
     Dial strings use digits only (the leading + is stripped, like the MikoPBX callback FAQ does):
     MikoPBX outbound routes and the official callback context pattern work with plain digits.
-    """
+
+    When tts_phrase_id is given, the answered channel goes to the MIKO_PBX_TTS_CONTEXT dialplan context
+    (default voice_announce) which generates the phrase from the alarm-tts-* variables and plays it;
+    otherwise the legacy behaviour: switch to MIKO_PBX_ANSWER_CONTEXT (internal/hangup)."""
     mode = (s.MIKO_PBX_ORIGINATE_MODE or "external").strip().lower()
     dial_to = to.lstrip("+")
     params: dict[str, str] = {
@@ -124,6 +127,17 @@ def build_originate_params(s, to: str, from_num: str) -> dict[str, str]:
             "Context": s.MIKO_PBX_ANSWER_CONTEXT or "internal",
             "Exten": s.MIKO_PBX_ANSWER_EXTEN or "hangup",
         })
+    if tts_phrase_id is not None:
+        # After the callee answers, execute the TTS context (Label + Application/Data) instead of hanging up.
+        ctx = (s.MIKO_PBX_TTS_CONTEXT or "voice_announce").strip()
+        params["Context"] = ctx
+        params["Exten"] = (s.MIKO_PBX_TTS_PREFIX or "alarm-tts-") + "answer"
+        params["Priority"] = "1"
+        vars_tts = build_tts_variables(s, phrase_id=tts_phrase_id)
+        if params.get("Variable"):
+            params["Variable"] = params["Variable"] + "," + vars_tts
+        else:
+            params["Variable"] = vars_tts
     return params
 
 
@@ -149,6 +163,132 @@ def _safe_message(text: str) -> str:
     return _mask_digits(redact_text(str(text or "")))[:280]
 
 
+# ---------------- TTS (MikoPBX Phrase Studio module, Piper) ----------------
+
+def tts_enabled(s=None) -> bool:
+    s = s or get_settings()
+    return bool(getattr(s, "MIKO_PBX_ENABLED", False) and getattr(s, "MIKO_PBX_TTS_ENABLED", False))
+
+
+def tts_api_base(s=None) -> str:
+    """Base URL of the MikoPBX Phrase Studio REST API v3 (module-phrase-studio)."""
+    s = s or get_settings()
+    url = (s.MIKO_PBX_TTS_API_URL or "").strip().rstrip("/")
+    if url:
+        return url
+    host = (s.MIKO_PBX_HOST or "").strip()
+    scheme = "https" if (s.MIKO_PBX_SCHEME or "").strip().lower() == "https" else "http"
+    return f"{scheme}://{host}/pbxcore/api/v3/module-phrase-studio"
+
+
+def tts_token(s=None) -> str:
+    s = s or get_settings()
+    return (s.MIKO_PBX_TTS_TOKEN or s.MIKO_PBX_PASSWORD or "").strip()
+
+
+def tts_phrase_text(*, title: str = "", message: str = "", house: str = "", max_len: int | None = None) -> str:
+    """Build the spoken phrase from the alert: 'Объект. Заголовок. Сообщение' without markup and repetition."""
+    s = get_settings()
+    limit = int(max_len or s.MIKO_PBX_TTS_MAX_LEN or 400)
+    parts: list[str] = []
+    seen: set[str] = set()
+
+    def _clean(v: str) -> str:
+        v = re.sub(r"<[^>]+>", " ", str(v or ""))
+        v = re.sub(r"\s+", " ", v).strip(" .;:—-")
+        return v
+
+    for raw in (house, title, message):
+        c = _clean(raw)
+        if not c:
+            continue
+        low = c.lower()
+        if any(low == x or low in x for x in seen):
+            continue
+        seen.add(low)
+        parts.append(c)
+    text = ". ".join(parts)
+    if len(text) > limit:
+        cut = text[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,.;:-")
+        text = (cut or text[: limit - 1]) + "…"
+    return text.rstrip(".") + "."
+
+
+async def synthesize_tts_phrase(text: str, *, s=None, transport: httpx.AsyncBaseTransport | None = None) -> tuple[bool, dict]:
+    """Ask the MikoPBX Phrase Studio module (Piper TTS) to synthesize the phrase.
+
+    API: POST {base}/phrases {"text", "voice_id", "sample_rate"} with Authorization: Bearer <token>.
+    Returns (ok, info) where info has phrase_id, cached, message. Never raises."""
+    s = s or get_settings()
+    text = (text or "").strip()
+    if not text:
+        return False, {"message": "Пустой текст для TTS"}
+    base = tts_api_base(s)
+    token = tts_token(s)
+    voice = (s.MIKO_PBX_TTS_VOICE_ID or "ru_RU-irina-medium").strip()
+    payload = {"text": text, "voice_id": voice, "sample_rate": (s.MIKO_PBX_TTS_SAMPLE_RATE or "telephony").strip()}
+    headers = {"Accept": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    timeout = httpx.Timeout(max(1.0, float(s.MIKO_PBX_TTS_TIMEOUT_SECONDS)))
+    try:
+        async with httpx.AsyncClient(verify=bool(s.MIKO_PBX_TTS_VERIFY_TLS), timeout=timeout, follow_redirects=False, transport=transport) as client:
+            resp = await client.post(f"{base}/phrases", json=payload, headers=headers)
+    except httpx.TimeoutException:
+        return False, {"message": "MikoPBX TTS: таймаут синтеза"}
+    except httpx.HTTPError as exc:
+        return False, {"message": f"MikoPBX TTS недоступен: {type(exc).__name__}"}
+    if resp.status_code == 401:
+        return False, {"message": "MikoPBX TTS: неверный токен (ModulePhraseStudio)"}
+    if resp.status_code == 404:
+        return False, {"message": "MikoPBX TTS: модуль Студия фраз (ModulePhraseStudio) не установлен"}
+    if resp.status_code == 409:
+        return False, {"message": "MikoPBX TTS: движок Piper или голос не установлен"}
+    if resp.status_code >= 400:
+        return False, {"message": f"MikoPBX TTS: HTTP {resp.status_code}"}
+    try:
+        data = resp.json()
+    except Exception:  # noqa: BLE001
+        return False, {"message": "MikoPBX TTS: неожиданный ответ"}
+    # MikoPBX REST v3 wraps the result either as {...data: {...}} or directly in the body.
+    body = data.get("data") if isinstance(data, dict) and isinstance(data.get("data"), dict) else data
+    if not isinstance(body, dict) or not body.get("phrase_id"):
+        return False, {"message": "MikoPBX TTS: в ответе нет phrase_id"}
+    return True, {"phrase_id": int(body["phrase_id"]), "cached": bool(body.get("cached")), "message": str(body.get("message") or "ok")[:200]}
+
+
+def decode_ami_variables(value: str) -> dict[str, str]:
+    """Decode the comma-separated key=value list of an AMI/AJAM 'Variable:' header (['k1=v1,k2=v2', ...]) or a
+    single Variable parameter. See encode_variables for the escaping used by build_tts_variables."""
+    out: dict[str, str] = {}
+    if not value:
+        return out
+    for seg in str(value).split(","):
+        seg = seg.strip()
+        if not seg or "=" not in seg:
+            continue
+        key, val = seg.split("=", 1)
+        out[key.strip()] = _unescape_var_value(val)
+    return out
+
+
+def _unescape_var_value(val: str) -> str:
+    return val.replace("\\k", ",").replace("\\e", "=").replace("\\b", "\\")
+
+
+def escape_var_value(val: str) -> str:
+    """Make a value safe for a single AMI Variable:'s comma-separated key=value list (no CR/LF)."""
+    v = re.sub(r"[\r\n]+", " ", str(val or "")).strip()
+    return v.replace("\\", "\\b").replace(",", "\\k").replace("=", "\\e")
+
+
+def build_tts_variables(s, *, phrase_id: int | None, voice_id: str = "") -> str:
+    """Asterisk channel variables produced by Originate Variable: for the voice_announce context."""
+    prefix = s.MIKO_PBX_TTS_PREFIX or "alarm-tts-"
+    items = [f"{prefix}phrase_id={int(phrase_id or 0)}", f"{prefix}voice={escape_var_value(voice_id or (s.MIKO_PBX_TTS_VOICE_ID or ''))}"]
+    return ",".join(items)
+
+
 class MikoPbxCallChannel(NotificationChannel):
     channel = "miko_pbx"
 
@@ -156,7 +296,7 @@ class MikoPbxCallChannel(NotificationChannel):
         # Optional transport injection for tests; None uses the real network.
         self._http_transport = http_transport
 
-    async def send(self, *, recipient: str, subject: str, body: str) -> SendResult:
+    async def send(self, *, recipient: str, subject: str, body: str, phrase_text: str | None = None) -> SendResult:
         s = get_settings()
         problem = validate_config(s)
         if problem:
@@ -166,7 +306,18 @@ class MikoPbxCallChannel(NotificationChannel):
             return SendResult(ok=False, message="Некорректный номер специалиста для обзвона")
         numbers = s.mikopbx_from_number_list
         from_num = choose_from_number(to, numbers)
-        params = build_originate_params(s, to, from_num)
+        # TTS: synthesize the alert phrase on MikoPBX (Phrase Studio/Piper) and play it after the answer.
+        tts_phrase_id: int | None = None
+        tts_note = ""
+        if tts_enabled(s):
+            spoken = (phrase_text or "").strip() or tts_phrase_text(title=subject, message=body)
+            ok_tts, info = await synthesize_tts_phrase(spoken, s=s, transport=self._http_transport)
+            if not ok_tts:
+                # TTS is enabled: never silently call without the phrase — the admin asked for the spoken alert.
+                return SendResult(ok=False, message=_safe_message(f"{info.get('message') or 'MikoPBX TTS: ошибка синтеза'}"))
+            tts_phrase_id = int(info.get("phrase_id") or 0)
+            tts_note = f" TTS phrase #{tts_phrase_id}" + (" (кэш)" if info.get("cached") else "")
+        params = build_originate_params(s, to, from_num, tts_phrase_id=tts_phrase_id)
         transport = (s.MIKO_PBX_TRANSPORT or "").strip().lower()
         try:
             if transport == "ajam":
@@ -179,7 +330,7 @@ class MikoPbxCallChannel(NotificationChannel):
             return SendResult(
                 ok=True,
                 status="queued",
-                message=_safe_message(f"MikoPBX: Originate принят (номер АТС {_mask_digits(from_num)} → {_mask_digits(to)}); ответ абонента не подтверждён. {msg}"),
+                message=_safe_message(f"MikoPBX: Originate принят (номер АТС {_mask_digits(from_num)} → {_mask_digits(to)}); ответ абонента не подтверждён.{tts_note} {msg}"),
             )
         return SendResult(ok=False, message=_safe_message(msg or "MikoPBX отклонила Originate"))
 

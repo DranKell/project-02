@@ -123,7 +123,7 @@ async def test_alarm_call_fanout_only_active_specialists_and_delivery_log(client
     r_disp = await client.get("/api/v1/notification-deliveries", headers=disp["headers"])
     assert r_disp.status_code == 200
     j = r_disp.json()
-    assert j["call_status"] == {"enabled": False, "configured": False, "transport": ""}
+    assert j["call_status"] == {"enabled": False, "configured": False, "transport": "", "tts_enabled": False, "tts_voice": "", "tts_context": ""}
     assert len([x for x in j["items"] if x["channel"] == "miko_pbx"]) == 2
     assert all("body" in x and "last_message" in x for x in j["items"])
     # Observer without house access does not see house-bound deliveries
@@ -206,7 +206,7 @@ async def test_mikopbx_ajam_end_to_end_background_and_disabled_state(client, db,
         disp = await user_session(client, db, login="calls.e2e.disp", password="DispPass-12345", role="DISPATCHER", house_ids=[hid])
         r_del = await client.get("/api/v1/notification-deliveries?channel=miko_pbx", headers=disp["headers"])
         assert r_del.status_code == 200
-        assert r_del.json()["call_status"] == {"enabled": True, "configured": True, "transport": "ajam"}
+        assert r_del.json()["call_status"] == {"enabled": True, "configured": True, "transport": "ajam", "tts_enabled": False, "tts_voice": "", "tts_context": ""}
         assert "PbxSecret-987" not in r_del.text and "pbx.example.local" not in r_del.text
         # 2) Disabled by default: a new alarm creates a pending call record that is not attempted immediately,
         #    and the retry loop records an honest failure ("обзвон отключён") instead of success.
