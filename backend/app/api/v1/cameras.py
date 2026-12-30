@@ -1,18 +1,20 @@
-"""Dashboard cameras: list, short-lived playback token."""
+"""Dashboard cameras: list, short-lived playback token, token-protected simulated playback stream."""
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_user, user_house_scope
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from app.db.session import get_db
+from app.integrations.cameras.simulated import simulated_snapshot_svg
 from app.models.cameras import Camera
 from app.schemas.dashboard import CameraOut, PlaybackTokenOut
-from app.services.context import Principal
-from app.services.houses import assert_house_access
-from app.services.houses_view import camera_playback
+from app.services.context import Principal, utcnow
+from app.services.houses import accessible_house_ids, assert_house_access
+from app.services.houses_view import camera_playback, verify_playback_token
 
 router = APIRouter(prefix="/cameras", tags=["cameras"])
 
@@ -43,3 +45,51 @@ async def playback_token(camera_id: uuid.UUID, principal: Principal = Depends(ge
     await assert_house_access(db, principal, cam.house_id)
     res = await camera_playback(cam)
     return {"camera_id": res["camera_id"], "token": res["token"], "url": res["url"], "protocol": res["protocol"], "expires_in": res["expires_in"], "simulated": res["simulated"]}
+
+
+@router.get("/simulated-stream", summary="Симулированная трансляция камеры (только по краткоживущему playback-токену)")
+async def simulated_stream(
+    request: Request,
+    camera_id: uuid.UUID | None = Query(default=None, description="Идентификатор камеры (должен совпадать с токеном)"),
+    token: str | None = Query(default=None, description="Краткоживущий playback-токен из POST /cameras/{id}/playback-token"),
+    expires: int | None = Query(default=None, ge=0, description="Unix-время истечения ссылки"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Token-protected simulated camera frame (SVG). No real video server exists.
+
+    The playback token is a short-lived JWT (aud=camera-playback, sub=camera id). The stream endpoint works
+    without an interactive session (frames/hls-like polling), but only with a valid token: an expired, forged or
+    foreign-camera token is rejected (401). If a user bearer token is also present, the house scope is re-checked (403).
+    """
+    if not token:
+        raise UnauthorizedError("Требуется playback-токен камеры")
+    bound_camera = verify_playback_token(token)
+    if not bound_camera:
+        raise UnauthorizedError("Playback-токен недействителен или истёк")
+    if camera_id is not None and str(camera_id) != bound_camera:
+        raise ForbiddenError("Playback-токен выдан для другой камеры")
+    if expires is not None and expires < int(utcnow().timestamp()) - 1:
+        # The URL expiry parameter is an extra guard and can never extend the signed token lifetime.
+        raise UnauthorizedError("Ссылка воспроизведения истекла")
+    try:
+        cam_uuid = uuid.UUID(bound_camera)
+    except Exception:
+        raise UnauthorizedError("Playback-токен недействителен")
+    cam = await db.get(Camera, cam_uuid)
+    if cam is None:
+        raise NotFoundError("Камера не найдена")
+    if not (cam.is_simulated or cam.protocol == "simulator"):
+        raise NotFoundError("Симулированная трансляция доступна только для демо-камеры")
+    # Optional user session: if the caller is authenticated, the camera must be in the user's house scope.
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        try:
+            principal = await get_user(request, db)
+        except Exception:
+            principal = None
+        if principal is not None:
+            allowed = set(await accessible_house_ids(db, principal))
+            if cam.house_id not in allowed:
+                raise ForbiddenError("Нет доступа к камере")
+    svg = simulated_snapshot_svg(f"{cam.name} · демо-трансляция")
+    return Response(content=svg.encode("utf-8"), media_type="image/svg+xml", headers={"Cache-Control": "no-store", "X-Simulated": "true"})

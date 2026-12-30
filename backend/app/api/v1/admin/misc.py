@@ -4,11 +4,13 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_admin
 from app.core import security as sec
+from app.core.config import get_settings
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.db.session import get_db
 from app.integrations.cameras.capture import camera_connection
@@ -16,6 +18,7 @@ from app.integrations.cameras.gateway import adapter_for_camera
 from app.integrations.skud.factory import adapter_for_controller
 from app.models.accounts import AuditLog
 from app.models.cameras import Camera
+from app.models.notifications import NotificationRule
 from app.models.skud import AccessCard, AccessController, AccessGrant, AccessPoint, Person
 from app.models.telemetry import ParameterDefinition
 from app.schemas.admin import AccessCardCreate, AccessGrantCreate, AuditRecordOut, ParameterDefinitionCreate, PersonCreate, PersonUpdate, TestConnectionResponse
@@ -187,43 +190,145 @@ async def create_def(payload: ParameterDefinitionCreate, request: Request, admin
     return {"id": d.id, "code": d.code, "name": d.name, "unit": d.unit, "data_type": d.data_type, "default_decimals": d.default_decimals, "description": d.description}
 
 
+# ---------------- Notification rules ----------------
+def _rule_out(r: NotificationRule) -> dict:
+    return {"id": r.id, "code": r.code, "name": r.name, "event_type": r.event_type, "enabled": r.enabled, "channels": list(r.channels or []), "recipients": r.recipients, "template": r.template, "throttle_seconds": r.throttle_seconds, "updated_at": r.updated_at}
+
+
+@router.get("/notification-rules", summary="Правила уведомлений (админ-панель)")
+async def admin_list_rules(admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    rows = list((await db.execute(select(NotificationRule).order_by(NotificationRule.code))).scalars().all())
+    return [_rule_out(r) for r in rows]
+
+
+@router.patch("/notification-rules/{rule_id}", summary="Изменить правило уведомлений (админ-панель)")
+async def admin_patch_rule(rule_id: uuid.UUID, payload: dict, request: Request, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    from app.api.v1.dashboard import patch_rule_by_id
+
+    rule = await patch_rule_by_id(db, rule_id, payload, actor=admin, info=client_info(request))
+    await db.commit()
+    return _rule_out(rule)
+
+
 # ---------------- Connection tests ----------------
-@router.post("/cameras/{camera_id}/test-connection", response_model=TestConnectionResponse, summary="Проверить соединение с камерой (фоновая задача)")
-async def test_camera(camera_id: uuid.UUID, background_tasks: BackgroundTasks, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+# Both probes run as FastAPI background tasks (after the response is sent) with a hard timeout, so a slow or
+# unreachable gateway never blocks the admin panel. The response reports the current known state and the task id;
+# the result is stored in the database (camera.state / last_check_error / last_seen_at, controller.connection_state /
+# last_error / last_seen_at) and can be read with GET .../test-connection/status or the regular admin GETs."""
+# Results of the last explicit test per entity (best-effort in-process cache; the authoritative state is in the DB).
+_BACKGROUND_PROBE_RESULTS: dict[str, dict] = {}
+
+
+def _audit_actor(actor: Principal) -> Principal:
+    """Background tasks may run after the request session is closed: use only the actor's plain attributes."""
+    return Principal(id=actor.id, login=actor.login, full_name=actor.full_name, role=actor.role, realm=actor.realm, sid=actor.sid, jti=actor.jti, house_ids=[])
+
+
+async def _run_camera_test(camera_id: uuid.UUID, actor: Principal, info, ref: str) -> None:
+    from app.db.session import get_sessionmaker
+    from app.services.camera_health import test_camera_and_record
+
+    try:
+        async with get_sessionmaker()() as bg_db:
+            cam = await bg_db.get(Camera, camera_id)
+            if cam is None:
+                return
+            outcome = await test_camera_and_record(bg_db, cam, info=info, actor=_audit_actor(actor))
+            _BACKGROUND_PROBE_RESULTS[ref] = {"id": str(camera_id), "kind": "camera", "state": outcome.state, "message": outcome.message, "checked_at": utcnow().isoformat(), "simulated": outcome.simulated, "done": True}
+    except Exception as exc:  # noqa: BLE001 - the background task must always finish with a recorded result
+        _BACKGROUND_PROBE_RESULTS[ref] = {"id": str(camera_id), "kind": "camera", "state": "unknown", "message": f"Ошибка проверки: {type(exc).__name__}", "checked_at": utcnow().isoformat(), "simulated": False, "done": True}
+
+
+async def _run_controller_test(controller_id: uuid.UUID, actor: Principal, info, ref: str) -> None:
+    from app.db.session import get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as bg_db:
+            ctrl = await bg_db.get(AccessController, controller_id)
+            if ctrl is None:
+                return
+            adapter = adapter_for_controller(ctrl.adapter_type)
+            try:
+                state, message = await _probe_controller(adapter, ctrl)
+            except Exception as exc:  # noqa: BLE001 - the task must always leave a consistent state
+                state, message = "unknown", f"Ошибка проверки: {type(exc).__name__}"
+            before = {"connection_state": ctrl.connection_state, "last_error": ctrl.last_error}
+            ctrl.connection_state = state
+            ctrl.last_error = None if state == "online" else (message or "")[:255]
+            if state == "online":
+                ctrl.last_seen_at = utcnow()
+            simulated = bool(getattr(adapter, "simulated", False))
+            await write_audit(
+                bg_db, action="access_controller.test_connection", entity_type="access_controller", entity_id=ctrl.id, house_id=ctrl.house_id,
+                before=before, after={"connection_state": ctrl.connection_state, "last_error": ctrl.last_error, "message": (message or "")[:200], "simulated": simulated},
+                actor=_audit_actor(actor), info=info,
+            )
+            await bg_db.commit()
+            _BACKGROUND_PROBE_RESULTS[ref] = {"id": str(controller_id), "kind": "controller", "state": state, "message": message, "checked_at": utcnow().isoformat(), "simulated": simulated, "done": True}
+    except Exception as exc:  # noqa: BLE001 - the background task must always finish with a recorded result
+        _BACKGROUND_PROBE_RESULTS[ref] = {"id": str(controller_id), "kind": "controller", "state": "unknown", "message": f"Ошибка проверки: {type(exc).__name__}", "checked_at": utcnow().isoformat(), "simulated": False, "done": True}
+
+
+async def _probe_controller(adapter, ctrl: AccessController) -> tuple[str, str]:
+    """Health check of an access controller adapter with a hard timeout (SKUD_COMMAND_TIMEOUT_SECONDS)."""
+    import asyncio
+
+    s = get_settings()
+    timeout = max(0.05, float(s.SKUD_COMMAND_TIMEOUT_SECONDS))
+    try:
+        return await asyncio.wait_for(adapter.health(await controller_conn(ctrl)), timeout=timeout)
+    except (asyncio.TimeoutError, TimeoutError):
+        return "unknown", f"Таймаут проверки контроллера ({timeout:g} с)"
+
+
+@router.post("/cameras/{camera_id}/test-connection", response_model=TestConnectionResponse, status_code=202, summary="Проверить соединение с камерой (фоновая задача с таймаутом)")
+async def test_camera(camera_id: uuid.UUID, background_tasks: BackgroundTasks, request: Request, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
     cam = await db.get(Camera, camera_id)
     if cam is None:
         raise NotFoundError("Камера не найдена")
-    adapter = adapter_for_camera(cam)
-    conn = camera_connection(cam)
-    conn.setdefault("code", cam.code)
-    try:
-        res = await adapter.probe(conn)
-        cam.state = res.state
-        cam.last_check_error = None if res.state == "online" else res.message[:255]
-        if res.state == "online":
-            cam.last_seen_at = utcnow()
-        state, message, simulated = res.state, res.message, res.simulated
-    except Exception as exc:
-        cam.state = "unknown"
-        cam.last_check_error = type(exc).__name__
-        state, message, simulated = "unknown", f"Ошибка проверки: {type(exc).__name__}", False
-    await db.commit()
-    return {"id": cam.id, "state": state, "message": message, "checked_at": utcnow(), "simulated": simulated}
+    ref = uuid.uuid4().hex
+    info = client_info(request)
+    _BACKGROUND_PROBE_RESULTS[ref] = {"id": str(cam.id), "kind": "camera", "done": False}
+    background_tasks.add_task(_run_camera_test, cam.id, admin, info, ref)
+    return JSONResponse(status_code=202, content={"id": str(cam.id), "state": cam.state, "message": "Проверка запущена в фоне", "checked_at": utcnow().isoformat(), "simulated": bool(cam.is_simulated or cam.protocol == "simulator"), "task_id": ref, "pending": True}, headers={"X-Background-Task": ref})
 
 
-@router.post("/access-controllers/{controller_id}/test-connection", response_model=TestConnectionResponse, summary="Проверить соединение с контроллером СКУД")
-async def test_controller(controller_id: uuid.UUID, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+@router.get("/cameras/{camera_id}/test-connection/status", response_model=TestConnectionResponse, summary="Статус последней фоновой проверки камеры")
+async def test_camera_status(camera_id: uuid.UUID, task_id: str | None = None, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    cam = await db.get(Camera, camera_id)
+    if cam is None:
+        raise NotFoundError("Камера не найдена")
+    rec = _BACKGROUND_PROBE_RESULTS.get(task_id or "")
+    if rec is not None and rec.get("id") == str(cam.id):
+        if rec.get("done"):
+            return {"id": cam.id, "state": rec["state"], "message": rec["message"], "checked_at": rec["checked_at"], "simulated": rec["simulated"], "task_id": task_id, "pending": False}
+        return {"id": cam.id, "state": cam.state, "message": "Проверка выполняется…", "checked_at": utcnow(), "simulated": bool(cam.is_simulated or cam.protocol == "simulator"), "task_id": task_id, "pending": True}
+    return {"id": cam.id, "state": cam.state, "message": cam.last_check_error or "online", "checked_at": cam.last_health_check_at or utcnow(), "simulated": bool(cam.is_simulated or cam.protocol == "simulator"), "task_id": task_id, "pending": False}
+
+
+@router.post("/access-controllers/{controller_id}/test-connection", response_model=TestConnectionResponse, status_code=202, summary="Проверить соединение с контроллером СКУД (фоновая задача с таймаутом)")
+async def test_controller(controller_id: uuid.UUID, background_tasks: BackgroundTasks, request: Request, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
     ctrl = await db.get(AccessController, controller_id)
     if ctrl is None:
         raise NotFoundError("Контроллер не найден")
-    adapter = adapter_for_controller(ctrl.adapter_type)
-    state, message = await adapter.health(await controller_conn(ctrl))
-    ctrl.connection_state = state
-    ctrl.last_error = None if state == "online" else message[:255]
-    if state == "online":
-        ctrl.last_seen_at = utcnow()
-    await db.commit()
-    return {"id": ctrl.id, "state": state, "message": message, "checked_at": utcnow(), "simulated": bool(getattr(adapter, "simulated", False))}
+    ref = uuid.uuid4().hex
+    info = client_info(request)
+    _BACKGROUND_PROBE_RESULTS[ref] = {"id": str(ctrl.id), "kind": "controller", "done": False}
+    background_tasks.add_task(_run_controller_test, ctrl.id, admin, info, ref)
+    return JSONResponse(status_code=202, content={"id": str(ctrl.id), "state": ctrl.connection_state, "message": "Проверка запущена в фоне", "checked_at": utcnow().isoformat(), "simulated": ctrl.adapter_type == "simulator", "task_id": ref, "pending": True}, headers={"X-Background-Task": ref})
+
+
+@router.get("/access-controllers/{controller_id}/test-connection/status", response_model=TestConnectionResponse, summary="Статус последней проверки контроллера СКУД")
+async def test_controller_status(controller_id: uuid.UUID, task_id: str | None = None, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    ctrl = await db.get(AccessController, controller_id)
+    if ctrl is None:
+        raise NotFoundError("Контроллер не найден")
+    rec = _BACKGROUND_PROBE_RESULTS.get(task_id or "")
+    if rec is not None and rec.get("id") == str(ctrl.id):
+        if rec.get("done"):
+            return {"id": ctrl.id, "state": rec["state"], "message": rec["message"], "checked_at": rec["checked_at"], "simulated": rec["simulated"], "task_id": task_id, "pending": False}
+        return {"id": ctrl.id, "state": ctrl.connection_state, "message": "Проверка выполняется…", "checked_at": utcnow(), "simulated": ctrl.adapter_type == "simulator", "task_id": task_id, "pending": True}
+    return {"id": ctrl.id, "state": ctrl.connection_state, "message": ctrl.last_error or "online", "checked_at": utcnow(), "simulated": ctrl.adapter_type == "simulator", "task_id": task_id, "pending": False}
 
 
 # ---------------- Audit log (read-only, append-only) ----------------

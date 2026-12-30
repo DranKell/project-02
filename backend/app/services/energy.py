@@ -186,10 +186,19 @@ async def energy_summary(db: AsyncSession, house_ids: list[uuid.UUID], *, now: d
     }
 
 
+# Energy efficiency notification thresholds (same meaning as the dashboard "Энергоэффективность" rule):
+# specific gas consumption above SPECIFIC_GAS_LIMIT m3/Gcal or efficiency below MIN_EFFICIENCY_PCT.
+SPECIFIC_GAS_LIMIT = 130.0
+MIN_EFFICIENCY_PCT = 80.0
+
+
 async def build_energy_aggregates(db: AsyncSession, *, now: datetime | None = None) -> int:
     """Create energy aggregates for closed 10-minute buckets from the current telemetry and turbine state.
-    Real measured energy would come from integration batches; here the estimate is marked as calculated."""
+    Real measured energy would come from integration batches; here the estimate is marked as calculated.
+    For every boiler house with calculated energy data outside the efficiency target a notification is
+    requested through the outbox (rule event_type="energy", throttle is applied by the notification service)."""
     from app.core.config import get_settings
+    from app.services.outbox import enqueue_event
     from app.services.telemetry import floor_bucket
     s = get_settings()
     now = normalize_dt(now or utcnow())
@@ -212,5 +221,26 @@ async def build_energy_aggregates(db: AsyncSession, *, now: datetime | None = No
                 db.add(EnergyAggregate(house_id=house.id, boiler_id=b.id, bucket_start=bucket, electric_kwh=kw, thermal_gcal=data["thermal_power_gcalh"] * hours, gas_m3=data["gas_m3h"] * hours, turbine_kwh=(data["turbine"]["generation_kw"] * hours if data["turbine"] else 0.0), sample_count=1, source="calculated", bucket_start_key=bucket.isoformat()))
                 created += 1
             bucket += timedelta(seconds=interval)
+    await db.commit()
+    # Efficiency notifications: evaluated on the current calculated energy data (specific gas above the target or
+    # efficiency below the minimum, only with actual thermal power). The outbox + notification service applies
+    # the rule "energy" throttle; a single event per house is emitted per pass.
+    for house in houses:
+        data = await energy_data_for_house(db, house, now=now, source="calculated")
+        if data["thermal_power_gcalh"] <= 0:
+            continue
+        below_eff = data["efficiency_pct"] < MIN_EFFICIENCY_PCT
+        over_specific = data["specific_gas"] > SPECIFIC_GAS_LIMIT
+        if not (below_eff or over_specific):
+            continue
+        parts = []
+        if over_specific:
+            parts.append(f"удельный расход газа {data['specific_gas']:.1f} м³/Гкал выше цели {SPECIFIC_GAS_LIMIT:g}")
+        if below_eff:
+            parts.append(f"КПД {data['efficiency_pct']:.1f}% ниже {MIN_EFFICIENCY_PCT:g}%")
+        enqueue_event(db, "notification.requested", house.id, {
+            "event_type": "energy", "house_id": str(house.id), "house_full": house.short_name or house.name,
+            "title": "Энергоэффективность", "message": f"{house.name}: " + ", ".join(parts),
+        }, now)
     await db.commit()
     return created

@@ -24,7 +24,13 @@ def sanitize(obj, depth: int = 0):
     if depth > 8:
         return "..."
     if isinstance(obj, dict):
-        return {k: ("***" if SENSITIVE_KEY_RE.search(str(k)) else sanitize(v, depth + 1)) for k, v in obj.items()}
+        out = {}
+        for k, v in obj.items():
+            key = str(k)
+            # Whole-object redaction for credential/connection payloads; for row snapshots (state, last_error,
+            # connection_state) only credential-like keys are redacted so audit data stays readable and safe.
+            out[key] = "***" if SENSITIVE_KEY_RE.search(key) else sanitize(v, depth + 1)
+        return out
     if isinstance(obj, (list, tuple)):
         return [sanitize(v, depth + 1) for v in obj]
     if isinstance(obj, str):

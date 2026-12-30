@@ -54,16 +54,24 @@ async def attempt_immediately(db: AsyncSession, delivery) -> None:
     await attempt_delivery(db, delivery, channel_override=ch)
 
 
-async def run_background_once(db: AsyncSession, *, use_hub: bool = True, heavy: bool = True) -> dict:
-    """One background pass: publish the outbox, process deliveries, close expired locks, build aggregates."""
+async def run_background_once(db: AsyncSession, *, use_hub: bool = True, heavy: bool = True, healthchecks: bool = True) -> dict:
+    """One background pass: publish the outbox, process deliveries, close expired locks, check cameras, build aggregates."""
+    from app.services.camera_health import run_camera_healthchecks
     from app.services.energy import build_energy_aggregates
     from app.services.skud import auto_close_expired
     from app.services.telemetry import build_aggregates
     published = await publish_outbox(db, use_hub=use_hub)
     deliveries = await process_due_deliveries(db)
     closed = await auto_close_expired(db)
+    cameras = {"cameras_checked": 0, "cameras_failed": 0}
+    if healthchecks:
+        try:
+            cameras = await run_camera_healthchecks(db)
+        except Exception:
+            # A failing camera must never block notifications, locks or aggregates.
+            await db.rollback()
     aggs = eaggs = 0
     if heavy:
         aggs = await build_aggregates(db)
         eaggs = await build_energy_aggregates(db)
-    return {"outbox_published": published, "deliveries": deliveries, "locks_closed": closed, "aggregates": aggs, "energy_aggregates": eaggs}
+    return {"outbox_published": published, "deliveries": deliveries, "locks_closed": closed, "aggregates": aggs, "energy_aggregates": eaggs, **cameras}

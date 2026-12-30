@@ -103,6 +103,7 @@ if errorlevel 1 (
 )
 call "%RUN_ENV%"
 if /I "%FORCE_DEMO%"=="1" set "DEMO_MODE=true"
+if /I "%DEMO_MODE%"=="true" set "SIMULATOR_ENABLED=true"
 
 echo [4/8] Проверка PostgreSQL...
 %PY% -X utf8 scripts\bootstrap_local.py check-db --env-file "%ENV_FILE%"
@@ -218,6 +219,7 @@ if errorlevel 1 (
 )
 call "%RUN_ENV%"
 popd >nul
+if /I "%DEMO_MODE%"=="true" set "SIMULATOR_ENABLED=true"
 goto docker_up
 :docker_no_py
 if not exist "%ENV_FILE%" (

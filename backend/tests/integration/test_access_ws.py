@@ -426,5 +426,32 @@ async def test_notification_rules_permissions(client, db):
     assert (await client.patch(f"/api/v1/notification-rules/{rule['id']}", headers=sup["headers"], json={"unknown": 1})).status_code == 422
     # Admin cannot use dashboard rule endpoints with the admin token
     assert (await client.patch(f"/api/v1/notification-rules/{rule['id']}", headers=adm["headers"], json=payload)).status_code == 403
+    # Admin manages notification rules through the admin API (admin panel) with the same validation and audit
+    ra = await client.get("/api/v1/admin/notification-rules", headers=adm["headers"])
+    assert ra.status_code == 200 and len(ra.json()) == 5 and {x["code"] for x in ra.json()} == {"alarm", "call", "warn", "skud", "energy"}
+    # User tokens cannot access the admin rules API; anonymous -> 401
+    assert (await client.get("/api/v1/admin/notification-rules", headers=sup["headers"])).status_code == 403
+    assert (await client.get("/api/v1/admin/notification-rules", headers=disp["headers"])).status_code == 403
+    assert (await client.get("/api/v1/admin/notification-rules")).status_code == 401
+    assert (await client.patch(f"/api/v1/admin/notification-rules/{rule['id']}", json=payload)).status_code == 401
+    assert (await client.patch(f"/api/v1/admin/notification-rules/{rule['id']}", headers=disp["headers"], json=payload)).status_code == 403
+    # Validation is the same as in the dashboard API
+    assert (await client.patch(f"/api/v1/admin/notification-rules/{rule['id']}", headers=adm["headers"], json={"channels": ["sms"]})).status_code == 422
+    assert (await client.patch(f"/api/v1/admin/notification-rules/{rule['id']}", headers=adm["headers"], json={"unknown": 1})).status_code == 422
+    assert (await client.patch(f"/api/v1/admin/notification-rules/{rule['id']}", headers=adm["headers"], json={"enabled": "yes"})).status_code == 422
+    assert (await client.patch(f"/api/v1/admin/notification-rules/{rule['id']}", headers=adm["headers"], json={"throttle_seconds": "abc"})).status_code == 422
+    assert (await client.patch("/api/v1/admin/notification-rules/00000000-0000-0000-0000-000000000000", headers=adm["headers"], json={"enabled": False})).status_code == 404
+    rpa = await client.patch(f"/api/v1/admin/notification-rules/{rule['id']}", headers={**adm["headers"], "X-Correlation-ID": "corr-admin-rule"}, json={"enabled": True, "channels": ["email", "max"], "throttle_seconds": -5})
+    assert rpa.status_code == 200, rpa.text
+    jpa = rpa.json()
+    assert jpa["enabled"] is True and jpa["channels"] == ["email", "max"] and jpa["throttle_seconds"] == 0
+    au2 = list((await db.execute(select(AuditLog).where(AuditLog.action == "notification_rule.update").order_by(AuditLog.created_at.desc()))).scalars().all())
+    assert len(au2) >= 2
+    last = au2[0]
+    assert last.actor_login == "admin" and last.actor_role == "ADMIN" and last.entity_id == rule["id"]
+    assert last.correlation_id == "corr-admin-rule" and last.before_data["enabled"] is False and last.after_data["enabled"] is True
+    # The change is visible in the dashboard rules list too
+    rd = await client.get("/api/v1/notification-rules", headers=disp["headers"])
+    assert next(x for x in rd.json() if x["id"] == rule["id"])["channels"] == ["email", "max"]
     # Observer cannot view admin endpoints or the audit log
     assert (await client.get("/api/v1/admin/audit-log", headers=obs["headers"])).status_code == 403

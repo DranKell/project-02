@@ -135,11 +135,10 @@ async def notification_deliveries(limit: int = Query(100, ge=1, le=300), channel
     return {"items": await list_deliveries(db, house_ids=house_ids, limit=limit, channel=channel), "call_status": miko_pbx_public_status()}
 
 
-@router.patch("/notification-rules/{rule_id}", summary="Изменить правило уведомлений (только начальник смены)")
-async def patch_rule(rule_id: uuid.UUID, payload: dict, request: Request, principal: Principal = Depends(require_permission(Permission.MANAGE_NOTIFICATION_RULES)), db: AsyncSession = Depends(get_db)):
-    rule = await db.get(NotificationRule, rule_id)
-    if rule is None:
-        raise NotFoundError("Правило не найдено")
+def validate_rule_patch(payload: dict) -> dict:
+    """Validate a notification rule patch shared by the dashboard and the admin API."""
+    if not isinstance(payload, dict):
+        raise ValidationError("Ожидается JSON-объект")
     allowed = {"name", "enabled", "channels", "recipients", "template", "throttle_seconds"}
     unknown = set(payload) - allowed
     if unknown:
@@ -155,6 +154,21 @@ async def patch_rule(rule_id: uuid.UUID, payload: dict, request: Request, princi
             data["throttle_seconds"] = max(0, int(data["throttle_seconds"]))
         except Exception:
             raise ValidationError("throttle_seconds должен быть целым числом")
-    await update_rule(db, rule, data, actor=principal, info=client_info(request))
+    return data
+
+
+async def patch_rule_by_id(db: AsyncSession, rule_id: uuid.UUID, payload: dict, *, actor: Principal, info) -> NotificationRule:
+    """Apply a validated patch to a notification rule (audited). Does not commit."""
+    rule = await db.get(NotificationRule, rule_id)
+    if rule is None:
+        raise NotFoundError("Правило не найдено")
+    data = validate_rule_patch(payload)
+    await update_rule(db, rule, data, actor=actor, info=info)
+    return rule
+
+
+@router.patch("/notification-rules/{rule_id}", summary="Изменить правило уведомлений (только начальник смены)")
+async def patch_rule(rule_id: uuid.UUID, payload: dict, request: Request, principal: Principal = Depends(require_permission(Permission.MANAGE_NOTIFICATION_RULES)), db: AsyncSession = Depends(get_db)):
+    rule = await patch_rule_by_id(db, rule_id, payload, actor=principal, info=client_info(request))
     await db.commit()
     return _rule_out(rule)

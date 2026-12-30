@@ -25,9 +25,34 @@ def _jsonable(obj):
 
 
 def _clean(data) -> dict | None:
+    """Redact credentials/secrets in audit snapshots while keeping business fields (state, connection_state etc.)."""
     if data is None:
         return None
-    return sanitize(_jsonable(data))
+    return _sanitize_audit(_jsonable(data))
+
+
+def _sanitize_audit(obj, depth: int = 0):
+    if depth > 8:
+        return "..."
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            key = str(k)
+            low = key.lower()
+            # "connection" as a whole blob (camera/СКУД connection settings) is a secret container;
+            # "connection_state" and similar state fields are safe business data.
+            if low == "connection" or any(s in low for s in ("password", "passwd", "secret", "token", "cookie", "authorization", "card", "credentials", "rtsp")):
+                out[key] = "***"
+            else:
+                out[key] = _sanitize_audit(v, depth + 1)
+        return out
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_audit(v, depth + 1) for v in obj]
+    if isinstance(obj, str):
+        from app.core.logging import redact_text
+
+        return redact_text(obj)
+    return obj
 
 
 async def write_audit(

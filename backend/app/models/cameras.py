@@ -25,6 +25,10 @@ class Camera(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_simulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_check_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Background healthcheck state: consecutive failures and exponential backoff schedule.
+    health_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_health_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_health_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CameraSnapshot(UUIDPrimaryKeyMixin, Base):

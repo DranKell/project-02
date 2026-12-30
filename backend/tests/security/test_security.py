@@ -139,8 +139,11 @@ async def test_telemetry_keeps_working_when_video_gateway_fails(client, db):
     s.CAMERA_ADAPTER, s.CAMERA_GATEWAY_URL, s.CAMERA_CONNECTION_TIMEOUT_SECONDS = "media_mtx", "http://127.0.0.1:9", 0.5
     try:
         rt = await client.post(f"/api/v1/admin/cameras/{cam_id}/test-connection", headers=adm["headers"])
-        assert rt.status_code == 200
-        assert rt.json()["state"] in ("offline", "unknown") and rt.json()["simulated"] is False
+        assert rt.status_code == 202, rt.text
+        assert rt.json()["pending"] is True and rt.json()["task_id"]
+        rs = await client.get(f"/api/v1/admin/cameras/{cam_id}/test-connection/status", params={"task_id": rt.json()["task_id"]}, headers=adm["headers"])
+        assert rs.status_code == 200 and rs.json()["pending"] is False
+        assert rs.json()["state"] in ("offline", "unknown") and rs.json()["simulated"] is False
         # Telemetry for the house still works while the video gateway is down
         from app.services.telemetry import ingest_samples
         hd = (await client.get(f"/api/v1/admin/boiler-houses/{hid}", headers=adm["headers"])).json()
@@ -171,7 +174,7 @@ async def test_admin_panel_is_not_an_authorization_bypass(client, db):
     assert r.status_code == 200 and "role-select" not in r.text and "localStorage" not in r.text
     assert "Северная" not in r.text and "Вокзальная" not in r.text and "admin@example" not in r.text
     # Only the empty table bodies are present; no data rows come with the page
-    assert r.text.count("<tbody></tbody>") == 4 and r.text.count("<tr") == 4
+    assert r.text.count("<tbody></tbody>") == 5 and r.text.count("<tr") == 5
     # The admin page JavaScript sends the Bearer token with each admin API call; it never bypasses the API
     js = (await client.get("/static/admin/admin.js")).text
     assert "/admin/" in js and "Authorization" in js and "sessionStorage" not in js

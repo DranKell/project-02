@@ -310,8 +310,8 @@ stop.bat --docker          :: остановить контейнеры Docker C
 1. Находит Python 3.12+ (`py -3.12`, `python` или переменная `PYTHON_EXE`) и при необходимости ставит зависимости `pip install -e ".[dev]"`.
 2. Готовит `backend\.env` из `backend\.env.example`: генерирует `JWT_SECRET`, `CONNECTION_ENCRYPTION_KEY`, `ADMIN_PASSWORD`, выставляет `COOKIE_SECURE=false` для локального `http://127.0.0.1:8000`, `postgres`-пользователя в `DATABASE_URL` по умолчанию и `JOB_RUNNER=inprocess`. Для существующего `.env` уже заполненные секреты не перезаписываются.
 3. Проверяет PostgreSQL из `DATABASE_URL`. Если сервер не отвечает, пытается запустить службу Windows `postgresql-x64-16…19`; если БД из `DATABASE_URL` ещё нет — создаёт её через служебную БД `postgres` (`scripts/bootstrap_local.py ensure-db`). Для нестандартного порта/пользователя/пароля укажите свой `DATABASE_URL` в `backend\.env`.
-4. Применяет `alembic upgrade head` (включая `0002_specialists_call`), создаёт администратора (`scripts.seed_admin`) и при `DEMO_MODE=true` — демо-данные (`scripts.seed_demo`).
-5. Запускает `uvicorn app.main:app` на `127.0.0.1:8000` с `JOB_RUNNER=inprocess`: планировщик outbox/уведомлений/обзвона и симулятор (при `SIMULATOR_ENABLED=true`) работают внутри процесса API. Выводит адреса и логин/пароль администратора в консоль (пароль хранится в `backend\.env`, в Git не попадает) и открывает `/admin/login` (и `/dashboard` в демо-режиме).
+4. Применяет `alembic upgrade head` (включая `0002_specialists_call` и `0003_camera_health`), создаёт администратора (`scripts.seed_admin`) и при `DEMO_MODE=true` — демо-данные (`scripts.seed_demo`).
+5. Запускает `uvicorn app.main:app` на `127.0.0.1:8000` с `JOB_RUNNER=inprocess`: планировщик outbox/уведомлений/обзвона/healthcheck камер и симулятор (при `SIMULATOR_ENABLED=true`; `--demo` выставляет `DEMO_MODE=true` и `SIMULATOR_ENABLED=true`) работают внутри процесса API. Выводит адреса и логин/пароль администратора в консоль (пароль хранится в `backend\.env`, в Git не попадает) и открывает `/admin/login` (и `/dashboard` в демо-режиме).
 
 `start.bat --docker` проверяет `docker compose`, готовит `backend\.env`, поднимает `docker compose up -d --build`, ждёт `/health/live`, выполняет `alembic upgrade head`, `scripts.seed_admin` и (при `DEMO_MODE=true`) `scripts.seed_demo` в контейнере `api`.
 
@@ -383,7 +383,7 @@ ADMIN_LOGIN=admin ADMIN_PASSWORD='ЗаменитеНаДлинныйПароль
 |---|---|
 | `GET /docs` | Swagger UI |
 | `GET /redoc` | ReDoc |
-| `GET /openapi.json` | схема OpenAPI (105 операций в текущей сборке) |
+| `GET /openapi.json` | схема OpenAPI (актуальная сборка: 108 операций) |
 | `GET /health/live` | liveness: `200 {"status":"ok"}` |
 | `GET /health/ready` | готовность PostgreSQL и Redis; `200` или `503 {"status":"degraded",...}` |
 | `GET /` | редирект на `/login` |
@@ -408,6 +408,38 @@ ADMIN_LOGIN=admin ADMIN_PASSWORD='ЗаменитеНаДлинныйПароль
 ```
 
 Даты и время в API — UTC в ISO 8601; ответы содержат заголовок `X-Request-ID`.
+
+### 7.1. HTTP-заголовки безопасности
+
+Middleware `RequestContextMiddleware` добавляет к каждому HTTP-ответу (API, `/docs`, `/admin`, `/dashboard`, `/static`):
+
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
+- `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+- `Cross-Origin-Opener-Policy: same-origin`
+- `Strict-Transport-Security: max-age=31536000; includeSubDomains` — только для HTTPS-запросов (`https` напрямую или `X-Forwarded-Proto: https` от доверенного reverse proxy), чтобы локальный `http://127.0.0.1` не закреплялся в браузере. Длительность настраивается `HSTS_MAX_AGE_SECONDS` (по умолчанию 31536000).
+
+### 7.2. HTTPS за reverse proxy и mTLS (опция развёртывания)
+
+Backend сам TLS не завершает — HTTPS и сертификаты обеспечивает reverse proxy (nginx, Traefik, Caddy) перед `api:8000`:
+
+1. Прокси работает на 443 с валидным сертификатом, пересылает `Host`, `X-Forwarded-For`, `X-Forwarded-Proto: https`, а в `TRUSTED_HOSTS` и `CORS_ORIGINS` указывается реальный домен (и `COOKIE_SECURE=true` в `backend/.env`).
+2. Дополнительно к заголовкам backend прокси может выставлять свои `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options` (дубли не мешают — backend добавляет заголовок, только если его ещё нет).
+3. **mTLS** — новое требование/опция развёртывания: для mTLS клиентская проверка включается на reverse proxy (например, nginx `ssl_verify_client on; ssl_client_certificate ...; ssl_verify_depth 2;` или Traefik `clientAuth`), backend при этом не требует клиентский сертификат и продолжает принимать запросы только от прокси внутри сети. Для «трёх контуров»/интеграционного обмена mTLS рекомендуется включать с обеих сторон: клиентские сертификаты для источников телеметрии/СКУД и для доступа персонала. В репозитории mTLS по умолчанию не настроен (как и HTTPS) — это конфигурация развёртывания, а не код приложения; наличие/поведение прокси в тестах не проверялось (раздел 14.2).
+
+### 7.3. Фоновые проверки камер (healthcheck)
+
+`run_background_once` и Celery-задача `app.workers.tasks.camera_healthcheck` (расписание `camera-healthcheck` с интервалом `CAMERA_HEALTHCHECK_INTERVAL_SECONDS`, по умолчанию 30 с) проверяют камеры, у которых наступило `next_health_check_at`:
+
+- проверка адаптера ограничена таймаутом `CAMERA_CONNECTION_TIMEOUT_SECONDS`;
+- отказ или таймаут увеличивает `health_failures` и откладывает следующую попытку экспоненциально: `интервал × 2^(failures−1)`, но не более `интервал × 32`;
+- успех сбрасывает счётчик и возвращает базовый интервал;
+- изменение состояния (`camera.state`) пишется в аудит (`camera.healthcheck`) и событие `camera.status_changed`;
+- поля `health_failures`, `last_health_check_at`, `next_health_check_at` добавлены миграцией `0003_camera_health` (`down_revision=0002_specialists_call`).
+
+Ручные проверки соединения в админ-панели (`POST /api/v1/admin/cameras/{id}/test-connection` и `POST /api/v1/admin/access-controllers/{id}/test-connection`) выполняются фоновой задачей с таймаутом: ответ `202 Accepted` с `task_id` и `pending: true`, результат — `GET .../test-connection/status?task_id=...` либо в самом объекте (`state`/`connection_state`, `last_check_error`/`last_error`). Результат проверки пишется в аудит (`camera.test_connection` / `access_controller.test_connection`).
 
 ## 8. Аутентификация, роли и вход
 
@@ -540,6 +572,27 @@ curl -s -X PATCH -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: appli
 ```
 
 В админ-панели `/admin` таблица пользователей содержит столбцы «Телефон» и «Обзвон», а в модалке создания/редактирования появились роль «Специалист оповещения (SPECIALIST)», поле телефона и флажок «Обзвон при аварии»; блок доступных котельных для `SPECIALIST` скрыт. Полный телефон в аудит не пишется: общий санитайзер аудита маскирует длинные последовательности цифр (в аудите остаётся `+***` / `***NNNN`).
+
+### 9.3. Правила уведомлений в админ-панели
+
+Администратор управляет правилами уведомлений как из API, так и из админ-панели (вкладка «Правила уведомлений»): список, редактирование названия, получателей, шаблона, паузы `throttle_seconds`, включения и каналов `email`/`max`/`miko_pbx`.
+
+| Метод | Путь | Доступ |
+|---|---|---|
+| `GET` | `/api/v1/admin/notification-rules` | admin-токен (`ADMIN`) |
+| `PATCH` | `/api/v1/admin/notification-rules/{rule_id}` | admin-токен (`ADMIN`) |
+| `GET/PATCH` | `/api/v1/notification-rules`, `/api/v1/notification-rules/{rule_id}` | user-токен; изменять может только `SUPERVISOR` (`manage_notification_rules`) |
+
+```bash
+curl -s -H "Authorization: Bearer $ADMIN_TOKEN" http://localhost:8000/api/v1/admin/notification-rules
+
+# Переключить правило: каналы email+max, пауза 60 с
+curl -s -X PATCH -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"enabled":true,"channels":["email","max"],"throttle_seconds":60}' \
+  http://localhost:8000/api/v1/admin/notification-rules/<RULE_ID>
+```
+
+Валидация та же, что в пользовательском API (`422` на неизвестные поля, неизвестный канал, не-bool `enabled`, нецелый `throttle_seconds`), каждое изменение пишется в аудит (`notification_rule.update`) с `before`/`after` и актором-администратором. Пользовательский токен на admin-эндпоинтах получает `403`.
 
 ### 9.2. Полное создание котельной одним запросом `/full`
 
@@ -787,16 +840,22 @@ curl -i -X POST \
 Пример состояний точек доступа и камер (отдельные scopes):
 
 ```bash
-curl -s -X POST -H "X-Integration-Token: $SOURCE_TOKEN" -H "Content-Type: application/json" \
+curl -s -X POST -H "X-Integration-Token: $SOURCE_TOKEN" -H "Idempotency-Key: skud-state-001" -H "Content-Type: application/json" \
   -d '{"states":[{"access_point_code":"KP1","controller_code":"ACS-01","connection_state":"online","lock_state":"locked","door_state":"closed"}]}' \
   http://localhost:8000/api/v1/integrations/demo-source/skud/states
 # {"updated":1}
+# повтор с тем же ключом: {"updated":1,"replayed":true} — состояния повторно не применяются
 
-curl -s -X POST -H "X-Integration-Token: $SOURCE_TOKEN" -H "Content-Type: application/json" \
+curl -s -X POST -H "X-Integration-Token: $SOURCE_TOKEN" -H "Idempotency-Key: cam-state-001" -H "Content-Type: application/json" \
   -d '{"states":[{"camera_code":"CAM-B01","state":"online"}]}' \
   http://localhost:8000/api/v1/integrations/demo-source/camera/states
 # {"updated":1}
+# повтор с тем же ключом: {"updated":1,"replayed":true} — дубли CameraEvent не создаются
 ```
+
+`Idempotency-Key` для `skud/states` и `camera/states` необязателен (без него запросы работают как прежде). Изменения состояний точек доступа, контроллеров и камер из интеграции пишутся в журнал аудита (`access_point.state_update`, `access_controller.state_update`, `camera.state_update`, `access_event.ingest`) с безопасными `before`/`after` (без секретов и номеров карт) и `correlation_id`/`request_id`/IP запроса; `actor_role` = `SYSTEM`, `actor_login` = `system` (симулятор) или `integration:<source_code>` (события).
+
+Правила уведомлений `skud` и `energy` не «мёртвые»: отказ/аномалия СКУД и превышение удельного расхода газа/низкий КПД (порог 130 м³/Гкал и КПД < 80 %, расчёт по текущей телеметрии в `build_energy_aggregates`) создают событие `notification.requested`, которое из outbox превращается в доставки с учётом `throttle_seconds` правила.
 
 ## 11. Команда двери с `Idempotency-Key`
 
@@ -915,17 +974,21 @@ docker compose start api worker beat simulator
 - **Телеметрия реального источника** — предпочтительный проверенный путь: `POST /api/v1/integrations/{source_code}/telemetry/batch` (раздел 10) с ключом источника, привязанным к котельным, и `source_tag`, совпадающими с параметрами объектов.
 - **СКУД реального контроллера** — события через `POST .../skud/events`, состояния через `POST .../skud/states`; для реальных команд дверей адаптер должен быть настроен и включён `SKUD_REAL_COMMANDS_ENABLED=true`. Пока используется `SKUD_ADAPTER=perco`, `SKUD_PERCO_BASE_URL` и `adapter_type=perco`; адаптер **не содержит выдуманных URL PERCo**: без официальной документации API он возвращает `unknown`/`failed` и никогда не сообщает физический успех.
 - **OpenSCADA (read-only)** — `OPENSCADA_ADAPTER_ENABLED=true`, `OPENSCADA_BASE_URL`, `OPENSCADA_USERNAME`, `OPENSCADA_PASSWORD`. Адаптер умеет проверить доступность `OPENSCADA_BASE_URL` (`health`), но не выдумывает конечные точки чтения: `read()` вернёт ошибку «документированные конечные точки OpenSCADA не настроены», пока они не реализованы по официальной документации.
-- **Камеры (MediaMTX / go2rtc)** — `CAMERA_ADAPTER=media_mtx` или `go2rtc`, `CAMERA_GATEWAY_URL` (базовый URL шлюза). Адаптер проверяет `/v3/paths/list` (MediaMTX) или `/api/streams` (go2rtc), выдаёт краткоживущие ссылки воспроизведения WebRTC (без возврата `rtsp://` и секретов). Реальные RTSP-потоки в браузерном демо не проверялись. Снимки: `SNAPSHOT_STORAGE=local` с `SNAPSHOT_LOCAL_DIR` или S3-совместимое хранилище (`S3_*`).
+- **Камеры (MediaMTX / go2rtc)** — `CAMERA_ADAPTER=media_mtx` или `go2rtc`, `CAMERA_GATEWAY_URL` (базовый URL шлюза). Адаптер проверяет `/v3/paths/list` (MediaMTX) или `/api/streams` (go2rtc), выдаёт краткоживущие ссылки воспроизведения WebRTC (без возврата `rtsp://` и секретов): имя потока берётся из `connection["code"]` (код камеры), например `{CAMERA_GATEWAY_URL}/webrtc/CAM-B01` для MediaMTX или `{CAMERA_GATEWAY_URL}/api/webrtc?src=CAM-B01` для go2rtc. Демо-камеры получают ссылку `/api/v1/cameras/simulated-stream?...&token=...`, которая отдаёт SVG-кадр только по действующему playback-токену этой камеры. Проверка состояния камер выполняется в фоне (`camera_healthcheck`, таймаут + экспоненциальный backoff, раздел 7.3). Реальные RTSP-потоки в браузерном демо не проверялись. Снимки: `SNAPSHOT_STORAGE=local` с `SNAPSHOT_LOCAL_DIR` или S3-совместимое хранилище (`S3_*`).
 - **E-mail** — `EMAIL_ADAPTER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_USE_TLS`. При пустом `SMTP_HOST` доставка не выполняется и получает явный статус ошибки; реальный SMTP не проверялся.
 - **MAX** — `MAX_ADAPTER=disabled` по умолчанию. При `api` с `MAX_API_BASE_URL` и `MAX_API_TOKEN` адаптер всё равно не содержит выдуманных конечных точек и возвращает ошибку до появления официальной документации API; реальная отправка не проверялась.
 - **Обзвон MikoPBX** — `MIKO_PBX_ENABLED=false` по умолчанию. При включении: `MIKO_PBX_TRANSPORT=ajam|ami`, `MIKO_PBX_HOST`, `MIKO_PBX_USERNAME`, `MIKO_PBX_PASSWORD` (пользователь AMI MikoPBX с правом `originate`), `MIKO_PBX_FROM_NUMBERS` (один из указанных номеров АТС выбирается по получателю), `MIKO_PBX_ORIGINATE_MODE=external|internal`. Подробная настройка АТС, ограничения и что именно проверено — в разделе 16.
 - **Симуляторы** — `SIMULATOR_ENABLED=true`, `SIMULATOR_INTERVAL_SECONDS`, `scripts.simulate`, `SKUD_ADAPTER=simulator` (по умолчанию). Симулированные данные и команды помечаются `simulated=true`/`X-Simulated: true`.
+- **Reverse proxy, HTTPS и mTLS (опция развёртывания)** — backend работает по HTTP внутри сети за nginx/Traefik/Caddy; прокси завершает TLS, пересылает `X-Forwarded-Proto: https` (тогда backend добавляет HSTS, раздел 7.1) и при необходимости требует клиентские сертификаты (mTLS: `ssl_verify_client on` + `ssl_client_certificate` в nginx или `clientAuth` в Traefik). В backend отдельной настройки mTLS нет; `COOKIE_SECURE=true` и реальные `TRUSTED_HOSTS`/`CORS_ORIGINS` задаются в `backend/.env`. Настроенный HTTPS/mTLS-прокси не проверялся в среде разработки (см. ниже).
+
+**Правила уведомлений по умолчанию:** в серверной БД пять правил — `alarm` (аварии, e-mail), `call` (обзвон специалистов MikoPBX при аварии), `warn` (предупреждения, e-mail), `skud` (отказ/аномалии СКУД, e-mail), `energy` (энергоэффективность: удельный расход газа > 130 м³/Гкал или КПД < 80 %, e-mail). В автономном демо `index.html` (без сервера) показываются **4** правила (`alarm`, `warn`, `door`, `energy`) — без серверного обзвона MikoPBX; `door` там заменяет серверное `skud`.
 
 ### 14.2. Проверено и не проверено
 
 **Проверено в ходе разработки:**
 
-- PostgreSQL 19: миграции `0001_initial` → `0002_specialists_call`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (**93 passed**) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
+- PostgreSQL 19: миграции `0001_initial` → `0002_specialists_call` → `0003_camera_health`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (**102 passed**) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
+- Закрытие 11 пунктов аудита (новые тесты в `tests/integration/test_audit_fixes.py` и `tests/security/test_security.py`): админ-API и вкладка правил уведомлений; рабочие правила `skud`/`energy` (доставка через outbox с throttle); фоновый healthcheck камер с таймаутом и экспоненциальным backoff (`0003_camera_health`); `test-connection` камер и контроллеров как фоновая задача (202 + `/test-connection/status`) с таймаутом и аудитом; воспроизведение камер (`simulated-stream` только по подписанному playback-токену, `GatewayCameraAdapter` использует код потока); идемпотентность `skud/states` и `camera/states` по `Idempotency-Key` (`replayed: true`, без дублей `CameraEvent`); `reports/shift/pdf` закрыт авторизацией и scope; `start.bat --demo` включает `SIMULATOR_ENABLED=true`; аудит интеграционных изменений состояний (`access_event.ingest`, `access_point.state_update`, `access_controller.state_update`, `camera.state_update`) с безопасными `before`/`after`; заголовки безопасности и HSTS для HTTPS; обновлён README (mTLS, заголовки, 5 правил vs 4 в автономном демо).
 - REST API и входы admin/user, раздельные cookie, роли и ограничения доступа к объектам, идемпотентность телеметрии/СКУД/команд дверей, аудит без секретов.
 - Обзвон MikoPBX: адаптер AJAM/AMI проверен unit-тестами с mock HTTP и локальным TCP-сервером (реальная АТС не использовалась), фоновый проход `run_background_once` с мок-AJAM, запись `queued` («вызов инициирован, ответ не подтверждён»), отключённое по умолчанию состояние (`MIKO_PBX_ENABLED=false`) даёт честную ошибку/ожидание, а не успех; специалисты `SPECIALIST` и журнал доставки проверены интеграционными тестами и CDP smoke (админка: столбцы «Телефон»/«Обзвон», роль `SPECIALIST` в модалке; `/dashboard`: 5 правил, чекбокс «Обзвон (MikoPBX)», журнал доставки с сервера).
 - `start.bat --migrate-only` и локальный запуск `start.bat --demo --no-open` на Windows (PostgreSQL 19, порт 55432): API `/health/live` 200, `/openapi.json` — 106 операций; автономный `file://` по-прежнему показывает 12 карточек и 4 правила с новым чекбоксом обзвона.
@@ -937,7 +1000,7 @@ docker compose start api worker beat simulator
 - Docker Compose целиком (`docker compose up --build`, сервисы worker/beat/simulator) — Docker Compose не был установлен в среде разработки; конфигурация подготовлена, но в реальном Compose-стенде не запускалась.
 - Реальный PERCo (контроллер, API, команды дверей), реальный OpenSCADA (источник телеметрии), реальный MAX, реальный SMTP-сервер.
 - Реальный видеошлюз MediaMTX/go2rtc, RTSP-камеры и S3-хранилище снимков; воспроизведение WebRTC в браузере.
-- HTTPS-прокси, `COOKIE_SECURE=true` на реальном домене, production-нагрузка и реальные интеграционные ключи заказчика.
+- HTTPS-прокси и mTLS (nginx/Traefik/Caddy с сертификатами), `COOKIE_SECURE=true` на реальном домене, production-нагрузка и реальные интеграционные ключи заказчика; заголовки безопасности и HSTS проверены только на уровне ASGI-приложения (unit/интеграционные тесты).
 - Реальная АТС MikoPBX (AJAM/AMI, `Originate` на внешний номер, дозвон и ответ абонента, CDR, сценарий с `internal-originate`): проверялись только протокол на mock-транспорте и логика backend; реальный звонок не выполнялся.
 - Ветка `start.bat --docker` в реальном Docker Compose (в среде разработки Docker Compose не установлен).
 
@@ -1018,7 +1081,8 @@ curl -s -X POST -H "Authorization: Bearer $USER_TOKEN" \
 - `#/archive` — демонстрационная ретроспектива, формируемая в браузере; серверные `GET /api/v1/houses/{id}/telemetry` и `/telemetry/export` доступны в API, но UI-архив их не использует (в интерфейсе есть пометка об этом).
 - Погода — как и в автономном демо, запрашивается браузером у Open-Meteo; серверный backend погоду не проксирует.
 - CSV-экспорт и сменный отчёт формируются в браузере; серверные `GET /api/v1/reports/shift`, `/reports/shift/export`, `/energy/export`, `/events/export`, `/skud/export`, `/houses/{id}/telemetry/export` существуют в API. `GET /api/v1/reports/shift/pdf` возвращает информационный ответ (PDF — печатью браузера).
-- Вкладка камер получает список и состояния камер из `/houses/{id}`; видеопотоки в демо-стенде имитируются в браузере. Серверный API воспроизведения (`/api/v1/cameras`, `POST /api/v1/cameras/{id}/playback-token`) и интеграционный приём состояний камер реализованы, но реальный видеошлюз не проверялся.
+- Вкладка камер получает список и состояния камер из `/houses/{id}`; видеопотоки в демо-стенде имитируются в браузере. Серверный API воспроизведения (`/api/v1/cameras`, `POST /api/v1/cameras/{id}/playback-token`) и интеграционный приём состояний камер реализованы, но реальный видеошлюз не проверялся. Для демо-камеры `playback-token` возвращает `url` вида `/api/v1/cameras/simulated-stream?camera_id=...&expires=...&token=...` — SVG-кадр отдаётся только с действующим playback-токеном этой камеры (`401`/`403` иначе); реальная камера получает WebRTC-ссылку шлюза с именем потока = код камеры (`connection["code"]`) и никогда не `rtsp://`.
+- `GET /api/v1/reports/shift/pdf` требует пользовательский токен (как и остальные отчёты) и учитывает scope по котельным: без токена `401`, админ-токен `403`, чужая котельная `403`.
 - ГТУ: сервер отдаёт состояние, в серверном UI управление заблокировано (в API нет команды управления ГТУ).
 - Уведомления email/MAX и обзвон MikoPBX зависят от внешних адаптеров (разделы 14 и 16); тестовая кнопка в серверном UI не отправляет реальное сообщение и не инициирует звонок. В автономном демо (`file://`) канал «Обзвон (MikoPBX)» — локальная имитация (запись в журнал браузера), реальные звонки выполняет только backend.
 

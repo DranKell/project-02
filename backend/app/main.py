@@ -26,8 +26,26 @@ from app.web.routes import router as web_router
 logger = logging.getLogger("boiler_house.api")
 
 
+def _security_headers(https: bool, s) -> list[tuple[bytes, bytes]]:
+    """HTTP response security headers applied to every response (API, docs and web pages).
+
+    HSTS is sent only for HTTPS requests (direct TLS or X-Forwarded-Proto: https from a trusted reverse proxy)
+    so that local http:// development is not pinned in browsers."""
+    headers = [
+        (b"x-content-type-options", b"nosniff"),
+        (b"x-frame-options", b"DENY"),
+        (b"referrer-policy", b"strict-origin-when-cross-origin"),
+        (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+        (b"cross-origin-opener-policy", b"same-origin"),
+        (b"content-security-policy", b"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"),
+    ]
+    if https:
+        headers.append((b"strict-transport-security", f"max-age={int(s.HSTS_MAX_AGE_SECONDS)}; includeSubDomains".encode("latin-1")))
+    return headers
+
+
 class RequestContextMiddleware:
-    """Pure ASGI middleware: request id, body size limit, access log with sanitized path."""
+    """Pure ASGI middleware: request id, body size limit, security headers, access log with sanitized path."""
 
     def __init__(self, app):
         self.app = app
@@ -45,6 +63,8 @@ class RequestContextMiddleware:
             resp = JSONResponse(status_code=413, content=error_envelope("PAYLOAD_TOO_LARGE", f"Тело запроса больше {s.MAX_BODY_BYTES} байт", [], rid))
             resp.headers["X-Request-ID"] = rid
             return await resp(scope, receive, send)
+        https = scope.get("scheme") == "https" or headers.get("x-forwarded-proto", "").split(",")[0].strip().lower() == "https"
+        sec_headers = _security_headers(https, s)
         start = time.perf_counter()
         status_holder = {"status": 500}
 
@@ -52,7 +72,11 @@ class RequestContextMiddleware:
             if message["type"] == "http.response.start":
                 status_holder["status"] = message["status"]
                 hdrs = list(message.get("headers", []))
+                existing = {k.lower() for k, _ in hdrs}
                 hdrs.append((b"x-request-id", rid.encode("latin-1")))
+                for k, v in sec_headers:
+                    if k not in existing:
+                        hdrs.append((k, v))
                 message["headers"] = hdrs
             await send(message)
 

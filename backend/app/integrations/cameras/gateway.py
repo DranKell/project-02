@@ -40,7 +40,9 @@ class GatewayCameraAdapter(CameraAdapter):
     async def playback(self, connection: dict, *, ttl_seconds: int) -> PlaybackInfo:
         if not self.configured:
             raise RuntimeError("CAMERA_GATEWAY_URL не задан")
-        stream = connection.get("stream") or connection.get("path") or "cam"
+        # Stream path in MediaMTX/go2rtc is the configured stream name or the camera code (never the raw RTSP URL).
+        stream = connection.get("stream") or connection.get("code") or connection.get("path") or "cam"
+        stream = str(stream).strip().strip("/") or "cam"
         # The gateway issues short-lived playback links; we never return rtsp://.
         if self.kind == "go2rtc":
             return PlaybackInfo(url=f"{self.base_url}/api/webrtc?src={stream}", protocol="webrtc", simulated=False)
@@ -56,9 +58,17 @@ class SimulatedCameraAdapter(CameraAdapter):
     async def probe(self, connection: dict) -> CameraProbeResult:
         return CameraProbeResult(state="online", message="симулятор камеры", simulated=True)
 
-    async def playback(self, connection: dict, *, ttl_seconds: int) -> PlaybackInfo:
-        # Short-lived simulated playback link. No real video server exists.
-        return PlaybackInfo(url=f"/api/v1/cameras/simulated-stream?expires={int(ttl_seconds)}", protocol="hls", simulated=True)
+    async def playback(self, connection: dict, *, ttl_seconds: int, token: str = "", camera_id: str = "") -> PlaybackInfo:
+        # Short-lived simulated playback link bound to the camera playback token. No real video server exists.
+        import time
+
+        params = []
+        if camera_id:
+            params.append(f"camera_id={camera_id}")
+        params.append(f"expires={int(time.time()) + int(ttl_seconds)}")
+        if token:
+            params.append(f"token={token}")
+        return PlaybackInfo(url=f"/api/v1/cameras/simulated-stream?{'&'.join(params)}", protocol="hls", simulated=True)
 
     async def snapshot(self, connection: dict, *, timeout: float) -> bytes | None:
         name = connection.get("name") or connection.get("code") or "Камера"

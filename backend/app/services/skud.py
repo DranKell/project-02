@@ -80,8 +80,11 @@ async def _find_person_by_card(db: AsyncSession, card_number: str | None) -> uui
     return card.person_id if card else None
 
 
-async def ingest_access_events(db: AsyncSession, *, source_code: str, house_id: uuid.UUID, controller: AccessController, events: list[dict], now: datetime | None = None) -> dict:
-    """Ingest access events. Duplicate external identifiers are ignored; visits and presence derive from valid events."""
+async def ingest_access_events(db: AsyncSession, *, source_code: str, house_id: uuid.UUID, controller: AccessController, events: list[dict], now: datetime | None = None, info: ClientInfo | None = None) -> dict:
+    """Ingest access events. Duplicate external identifiers are ignored; visits and presence derive from valid events.
+
+    Every accepted access event is written to the append-only audit log with a safe snapshot (no card numbers,
+    raw payload or secrets)."""
     now = normalize_dt(now or utcnow())
     accepted = 0
     duplicates = 0
@@ -90,6 +93,8 @@ async def ingest_access_events(db: AsyncSession, *, source_code: str, house_id: 
     adapter = adapter_for_controller(controller.adapter_type)
     sim_default = controller.adapter_type == "simulator"
     points_cache: dict[str, AccessPoint] = {}
+    house = await db.get(BoilerHouse, house_id)
+    house_full = (house.short_name or house.name) if house else ""
     for ev in events:
         ext_id = ev["external_event_id"]
         existing = (await db.execute(select(AccessEvent).where(AccessEvent.controller_id == controller.id, AccessEvent.external_event_id == ext_id).limit(1))).scalar_one_or_none()
@@ -144,6 +149,30 @@ async def ingest_access_events(db: AsyncSession, *, source_code: str, house_id: 
         if present_delta is not None:
             inside = await count_inside(db, house_id)
             enqueue_event(db, "presence.changed", house_id, {"inside": inside, "delta": present_delta, "person_id": str(person_id)}, now)
+        await write_audit(
+            db, action="access_event.ingest", entity_type="access_event", entity_id=ae.id, house_id=house_id,
+            after={
+                "controller_id": str(controller.id), "access_point_id": str(point.id), "access_point_code": point.code,
+                "external_event_id": ext_id, "direction": direction, "result": result, "method": ae.method,
+                "person_id": str(person_id) if person_id else None, "event_ts": event_ts.isoformat(),
+                "is_anomaly": ae.is_anomaly, "anomaly_note": ae.anomaly_note, "simulated": ae.simulated,
+                "source": "simulator" if sim_default else "integration",
+            },
+            actor_login="system" if sim_default else f"integration:{source_code}", actor_role="SYSTEM",
+            info=info, created_at=now,
+        )
+        # Access control notifications: denied pass or an anomaly (exit without an open visit)
+        if result != "granted" or ae.is_anomaly:
+            if result != "granted":
+                title = "Отказ в доступе СКУД"
+                message = f"Точка «{point.name}»: отказ в доступе ({ae.method})" + (f", причина: {ae.cause}" if ae.cause else "")
+            else:
+                title = "Аномалия СКУД"
+                message = f"Точка «{point.name}»: {anomaly_note}"
+            enqueue_event(db, "notification.requested", house_id, {
+                "event_type": "skud", "house_id": str(house_id), "house_full": house_full,
+                "title": title, "message": message,
+            }, now)
         accepted += 1
         results.append({"external_event_id": ext_id, "status": "accepted", "event_id": str(ae.id), "visit_delta": present_delta, "anomaly": anomaly_note})
     await db.commit()
@@ -161,7 +190,11 @@ async def presence(db: AsyncSession, house_id: uuid.UUID) -> dict:
     return {"house_id": house_id, "inside": len(rows), "people": [{"person_id": str(v.person_id), "full_name": p.full_name, "position": p.position, "entered_at": normalize_dt(v.entered_at).isoformat(), "visit_id": str(v.id)} for v, p in rows]}
 
 
-async def apply_states(db: AsyncSession, *, house_id: uuid.UUID, controller: AccessController | None, states: list[dict], now: datetime | None = None) -> dict:
+async def apply_states(db: AsyncSession, *, house_id: uuid.UUID, controller: AccessController | None, states: list[dict], now: datetime | None = None, info: ClientInfo | None = None, actor_login: str | None = None) -> dict:
+    """Apply access point/controller states from an integration or the simulator.
+
+    Audit: every state change of an access point or controller is written to the audit log (append-only) with
+    safe before/after snapshots (no connection secrets or card numbers)."""
     now = normalize_dt(now or utcnow())
     updated = 0
     for st in states:
@@ -170,6 +203,10 @@ async def apply_states(db: AsyncSession, *, house_id: uuid.UUID, controller: Acc
             point = await _resolve_point(db, house_id, point_code=st.get("access_point_code"), point_id=st.get("access_point_id"), controller_id=controller.id if controller else None)
         except NotFoundError:
             continue
+        p_before = {
+            "connection_state": point.connection_state, "lock_state": point.lock_state,
+            "door_state": point.door_state, "lock_until": normalize_dt(point.lock_until).isoformat() if point.lock_until else None,
+        }
         old = (point.connection_state, point.lock_state, point.door_state)
         if st.get("connection_state") is not None:
             point.connection_state = st["connection_state"]
@@ -180,13 +217,33 @@ async def apply_states(db: AsyncSession, *, house_id: uuid.UUID, controller: Acc
         if "lock_until" in st:
             point.lock_until = normalize_dt(st.get("lock_until"))
         ctrl = await db.get(AccessController, point.controller_id)
+        c_before = None
+        ctrl_changed = False
         if ctrl is not None:
+            c_before = {"connection_state": ctrl.connection_state, "last_seen_at": normalize_dt(ctrl.last_seen_at).isoformat() if ctrl.last_seen_at else None}
+            prev_ctrl_state = ctrl.connection_state
             if st.get("connection_state") is not None:
                 ctrl.connection_state = st["connection_state"]
                 ctrl.last_seen_at = now
             if point.connection_state == "online":
                 ctrl.last_seen_at = now
+            ctrl_changed = ctrl.connection_state != prev_ctrl_state
         updated += 1
+        p_after = {
+            "connection_state": point.connection_state, "lock_state": point.lock_state,
+            "door_state": point.door_state, "lock_until": normalize_dt(point.lock_until).isoformat() if point.lock_until else None,
+        }
+        if p_before != p_after:
+            await write_audit(
+                db, action="access_point.state_update", entity_type="access_point", entity_id=point.id, house_id=house_id,
+                before=p_before, after=p_after, actor_login="system", actor_role="SYSTEM", info=info, created_at=now,
+            )
+        if ctrl is not None and ctrl_changed:
+            await write_audit(
+                db, action="access_controller.state_update", entity_type="access_controller", entity_id=ctrl.id, house_id=house_id,
+                before=c_before, after={"connection_state": ctrl.connection_state, "last_seen_at": normalize_dt(ctrl.last_seen_at).isoformat() if ctrl.last_seen_at else None},
+                actor_login="system", actor_role="SYSTEM", info=info, created_at=now,
+            )
         if old[1] != point.lock_state or old[2] != point.door_state or old[0] != point.connection_state:
             enqueue_event(db, "skud.door_state_changed", house_id, {
                 "access_point_id": str(point.id), "connection_state": point.connection_state,

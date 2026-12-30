@@ -70,6 +70,7 @@
       if (b.dataset.tab === 'users') loadUsers();
       if (b.dataset.tab === 'houses') loadHouses();
       if (b.dataset.tab === 'people') loadPeople();
+      if (b.dataset.tab === 'rules') loadRules();
       if (b.dataset.tab === 'audit') loadAudit();
     });
   });
@@ -208,6 +209,74 @@
     try { await api('POST', '/admin/people', { full_name: name.trim(), position: pos, organization: org }); toast('Человек создан', 'ok'); loadPeople(); } catch (e) { toast(e.message, 'bad'); }
   });
 
+  // ---------- NOTIFICATION RULES ----------
+  var RULE_CHANNELS = ['email', 'max', 'miko_pbx'];
+  var RULE_CHANNEL_LABELS = { email: 'E-mail', max: 'MAX', miko_pbx: 'MikoPBX' };
+  var RULE_DEFAULT_RECIPIENTS = {
+    alarm: 'dispatcher@example.local; supervisor@example.local',
+    call: '',
+    warn: 'dispatcher@example.local',
+    skud: 'security@example.local',
+    energy: 'energy@example.local'
+  };
+  var rulesCache = [];
+  async function loadRules() {
+    hideErr($('#rules-err'));
+    try {
+      rulesCache = await api('GET', '/admin/notification-rules');
+      var tb = $('#rules-table tbody'); tb.innerHTML = '';
+      rulesCache.forEach(function (r) {
+        var tr = document.createElement('tr');
+        var chans = (r.channels || []).map(function (c) { return '<span class="chip">' + esc(RULE_CHANNEL_LABELS[c] || c) + '</span>'; }).join(' ') || '<span class="muted">—</span>';
+        tr.innerHTML = '<td><b>' + esc(r.code) + '</b></td><td><span class="chip">' + esc(r.event_type) + '</span></td><td>' + esc(r.name) + '</td><td>' + (r.enabled ? '<span class="chip ok">включено</span>' : '<span class="chip bad">выключено</span>') + '</td><td>' + chans + '</td><td>' + (r.recipients ? esc(r.recipients) : '<span class="muted">—</span>') + '</td><td>' + esc(r.throttle_seconds) + '</td><td><button class="btn sm">Изменить</button></td>';
+        tr.querySelector('button').addEventListener('click', function () { openRuleModal(r); });
+        tb.appendChild(tr);
+      });
+      if (!rulesCache.length) tb.innerHTML = '<tr><td colspan="8" class="muted">Правила не найдены</td></tr>';
+    } catch (e) { showErr($('#rules-err'), e); }
+  }
+  $('#rules-refresh').addEventListener('click', loadRules);
+  function openRuleModal(r) {
+    hideErr($('#rule-err'));
+    $('#r-id').value = r.id; $('#r-code').value = r.code;
+    $('#rule-modal-title').textContent = 'Правило: ' + r.name;
+    $('#r-name').value = r.name || '';
+    $('#r-event').value = r.event_type || '';
+    $('#r-recipients').value = r.recipients || '';
+    $('#r-throttle').value = r.throttle_seconds == null ? 0 : r.throttle_seconds;
+    $('#r-enabled').checked = !!r.enabled;
+    $('#r-template').value = r.template || '';
+    var ch = r.channels || [];
+    RULE_CHANNELS.forEach(function (c) { $('#r-ch-' + c).checked = ch.indexOf(c) >= 0; });
+    var hasDefault = Object.prototype.hasOwnProperty.call(RULE_DEFAULT_RECIPIENTS, r.code);
+    var defBox = $('#r-default-recipients');
+    defBox.checked = false; defBox.parentElement.style.display = hasDefault ? '' : 'none';
+    $('#rule-modal').classList.remove('hidden');
+  }
+  $('#rule-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault(); hideErr($('#rule-err'));
+    var code = $('#r-code').value;
+    var channels = RULE_CHANNELS.filter(function (c) { return $('#r-ch-' + c).checked; });
+    var thr = parseInt($('#r-throttle').value, 10);
+    if (isNaN(thr) || thr < 0) { showErr($('#rule-err'), { message: 'Пауза должна быть целым числом не меньше 0' }); return; }
+    var recipients = $('#r-recipients').value.trim();
+    if ($('#r-default-recipients').checked && Object.prototype.hasOwnProperty.call(RULE_DEFAULT_RECIPIENTS, code)) recipients = RULE_DEFAULT_RECIPIENTS[code];
+    var tpl = $('#r-template').value.trim();
+    var body = {
+      name: $('#r-name').value.trim(),
+      enabled: $('#r-enabled').checked,
+      channels: channels,
+      recipients: recipients,
+      template: tpl || '{title}: {message} · {house}',
+      throttle_seconds: thr
+    };
+    try {
+      await api('PATCH', '/admin/notification-rules/' + $('#r-id').value, body);
+      $('#rule-modal').classList.add('hidden');
+      toast('Правило сохранено', 'ok'); loadRules();
+    } catch (e) { showErr($('#rule-err'), e); }
+  });
+
   // ---------- AUDIT ----------
   async function loadAudit() {
     var ent = $('#audit-entity').value, q = $('#audit-q').value.trim();
@@ -268,8 +337,31 @@
         $$('[data-f]', box).forEach(function (inp) { var v = inp.value.trim(); body[inp.dataset.f] = (inp.type === 'number') ? (v === '' ? null : Number(v)) : v; });
         try { await api('PATCH', '/admin/boiler-houses/' + id, body, { headers: { 'If-Match': '"' + h.version + '"' } }); toast('Котельная сохранена', 'ok'); openHouse(id); loadHouses(); } catch (e) { toast(e.message, 'bad'); }
       });
-      $$('[data-test-ctrl]', box).forEach(function (b) { b.addEventListener('click', async function () { try { var r = await api('POST', '/admin/access-controllers/' + b.dataset.testCtrl + '/test-connection'); toast('Контроллер: ' + r.state + ' — ' + r.message + (r.simulated ? ' (симулятор)' : ''), r.state === 'online' ? 'ok' : 'bad'); openHouse(id); } catch (e) { toast(e.message, 'bad'); } }); });
-      $$('[data-test-cam]', box).forEach(function (b) { b.addEventListener('click', async function () { try { var r = await api('POST', '/admin/cameras/' + b.dataset.testCam + '/test-connection'); toast('Камера: ' + r.state + ' — ' + r.message, r.state === 'online' ? 'ok' : 'bad'); openHouse(id); } catch (e) { toast(e.message, 'bad'); } }); });
+      // Background connection tests: POST starts a task (202), the result is polled via the entity's status URL.
+      async function runBgTest(houseId, startPath, statusPath, id, label) {
+        try {
+          var started = await api('POST', startPath);
+          var taskId = started.task_id || '';
+          toast(label + ': проверка запущена в фоне…', '');
+          var tries = 0;
+          while (tries < 60) {
+            await new Promise(function (r) { setTimeout(r, tries < 4 ? 250 : 700); });
+            tries += 1;
+            var st = null;
+            try { st = await api('GET', statusPath + id + '/test-connection/status' + (taskId ? '?task_id=' + encodeURIComponent(taskId) : '')); } catch (e) {}
+            if (!st) continue;
+            if (!st.pending) {
+              toast(label + ': ' + st.state + ' — ' + st.message + (st.simulated ? ' (симулятор)' : ''), st.state === 'online' ? 'ok' : 'bad');
+              openHouse(houseId);
+              return;
+            }
+          }
+          toast(label + ': проверка выполняется, обновите карточку позже', '');
+          openHouse(houseId);
+        } catch (e) { toast(e.message, 'bad'); }
+      }
+      $$('[data-test-ctrl]', box).forEach(function (b) { b.addEventListener('click', function () { runBgTest(id, '/admin/access-controllers/' + b.dataset.testCtrl + '/test-connection', '/admin/access-controllers/', b.dataset.testCtrl, 'Контроллер'); }); });
+      $$('[data-test-cam]', box).forEach(function (b) { b.addEventListener('click', function () { runBgTest(id, '/admin/cameras/' + b.dataset.testCam + '/test-connection', '/admin/cameras/', b.dataset.testCam, 'Камера'); }); });
       // inline save buttons for child tables
       $$('[data-save-child]', box).forEach(function (btn) {
         btn.addEventListener('click', async function () {

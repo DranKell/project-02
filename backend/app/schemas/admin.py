@@ -412,6 +412,9 @@ class TestConnectionResponse(BaseModel):
     message: str
     checked_at: datetime
     simulated: bool = False
+    # 202 + pending=True while the probe runs in a background task; the result is picked up by polling the status.
+    task_id: str | None = None
+    pending: bool = False
 
 
 class AuditRecordOut(ORMModel):

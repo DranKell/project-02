@@ -52,9 +52,11 @@ async def shift_report_export(tz: str | None = None, house_id: uuid.UUID | None 
     return Response(content=shift_report_csv(rep), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="shift-report.csv"'})
 
 
-@router.get("/reports/shift/pdf", summary="PDF отчёт (формирует фронтенд через печать)")
-async def shift_report_pdf():
-    return {"detail": "PDF формируется в браузере через печать текущего документа (window.print)."}
+@router.get("/reports/shift/pdf", summary="PDF отчёт (формирует фронтенд через печать; требуется вход)")
+async def shift_report_pdf(house_id: uuid.UUID | None = None, principal: Principal = Depends(get_user), house_ids: list[uuid.UUID] = Depends(user_house_scope), db: AsyncSession = Depends(get_db)):
+    # Same access rules as the other report endpoints: a user session and the house scope are required.
+    scope = await _scope(principal, house_ids, db, house_id)
+    return {"detail": "PDF формируется в браузере через печать текущего документа (window.print).", "houses": [str(x) for x in scope]}
 
 
 @router.get("/events/export", summary="Экспорт журнала событий в CSV")

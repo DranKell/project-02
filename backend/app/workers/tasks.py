@@ -48,6 +48,15 @@ def build_aggregates():
     return _run(_with_db(go))
 
 
+@celery_app.task(name="app.workers.tasks.camera_healthcheck")
+def camera_healthcheck():
+    from app.services.camera_health import run_camera_healthchecks
+
+    async def go(db):
+        return await run_camera_healthchecks(db)
+    return _run(_with_db(go))
+
+
 @celery_app.task(name="app.workers.tasks.apply_retention")
 def apply_retention():
     from app.services.telemetry import apply_retention as _ar

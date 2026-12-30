@@ -19,7 +19,7 @@ from app.models.integrations import IdempotencyRecord
 from app.models.skud import AccessController
 from app.schemas.skud import CameraStatesBatch, SkudEventsBatch, SkudStatesBatch, TelemetryBatchIn
 from app.services.audit import write_audit
-from app.services.context import normalize_dt, utcnow
+from app.services.context import client_info, normalize_dt, utcnow
 from app.services.outbox import enqueue_event
 from app.services.skud import apply_states, ingest_access_events
 from app.services.telemetry import ingest_samples
@@ -145,9 +145,10 @@ async def skud_events(source_code: str, request: Request, idempotency_key: str |
             totals["results"].append({"external_event_id": d["external_event_id"], "status": "rejected", "error": "HOUSE_NOT_BOUND"})
             continue
         by_ctrl.setdefault(ctrl.id, []).append(d)
+    info = client_info(request)
     for cid, evs in by_ctrl.items():
         ctrl = await db.get(AccessController, cid)
-        res = await ingest_access_events(db, source_code=source_code, house_id=ctrl.house_id, controller=ctrl, events=evs)
+        res = await ingest_access_events(db, source_code=source_code, house_id=ctrl.house_id, controller=ctrl, events=evs, info=info)
         totals["accepted"] += res["accepted"]
         totals["duplicates"] += res["duplicates"]
         totals["anomalies"] += res["anomalies"]
@@ -159,16 +160,20 @@ async def skud_events(source_code: str, request: Request, idempotency_key: str |
     return totals
 
 
-@router.post("/{source_code}/skud/states", summary="Приём состояний точек доступа (connection/lock/door отдельно)")
-async def skud_states(source_code: str, request: Request, db: AsyncSession = Depends(get_db)):
+@router.post("/{source_code}/skud/states", summary="Приём состояний точек доступа (connection/lock/door отдельно; идемпотентно по Idempotency-Key)")
+async def skud_states(source_code: str, request: Request, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"), db: AsyncSession = Depends(get_db)):
     s = get_settings()
     body = await _bounded_json(request, s.MAX_BODY_BYTES)
     cred = await _auth_source(request, db, source_code, SCOPE_FOR["skud_states"])
+    cached = await _idem(db, source_code, "skud_states", idempotency_key)
+    if cached is not None:
+        return {**cached, "replayed": True}
     try:
         payload = SkudStatesBatch.model_validate_json(body)
     except Exception as exc:
         raise AppError(f"Некорректный пакет состояний: {exc}", status_code=422, code="VALIDATION_ERROR")
     bound = await _bound_house_ids(db, cred)
+    info = client_info(request)
     total = 0
     for hid in bound:
         ctrls = list((await db.execute(select(AccessController).where(AccessController.house_id == hid))).scalars().all())
@@ -176,21 +181,28 @@ async def skud_states(source_code: str, request: Request, db: AsyncSession = Dep
             continue
         states = [x.model_dump() for x in payload.states if not x.controller_code or any(c.code == x.controller_code for c in ctrls)]
         if states:
-            res = await apply_states(db, house_id=hid, controller=ctrls[0], states=states)
+            res = await apply_states(db, house_id=hid, controller=ctrls[0], states=states, info=info)
             total += res["updated"]
-    return {"updated": total}
+    result = {"updated": total}
+    await _store_idem(db, source_code, "skud_states", idempotency_key, result)
+    await db.commit()
+    return result
 
 
-@router.post("/{source_code}/camera/states", summary="Приём состояний камер")
-async def camera_states(source_code: str, request: Request, db: AsyncSession = Depends(get_db)):
+@router.post("/{source_code}/camera/states", summary="Приём состояний камер (идемпотентно по Idempotency-Key)")
+async def camera_states(source_code: str, request: Request, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"), db: AsyncSession = Depends(get_db)):
     s = get_settings()
     body = await _bounded_json(request, s.MAX_BODY_BYTES)
     cred = await _auth_source(request, db, source_code, SCOPE_FOR["camera_states"])
+    cached = await _idem(db, source_code, "camera_states", idempotency_key)
+    if cached is not None:
+        return {**cached, "replayed": True}
     try:
         payload = CameraStatesBatch.model_validate_json(body)
     except Exception as exc:
         raise AppError(f"Некорректный пакет состояний камер: {exc}", status_code=422, code="VALIDATION_ERROR")
     bound = await _bound_house_ids(db, cred)
+    info = client_info(request)
     updated = 0
     now = utcnow()
     for st in payload.states:
@@ -202,6 +214,7 @@ async def camera_states(source_code: str, request: Request, db: AsyncSession = D
         cam = (await db.execute(stmt.order_by(Camera.code).limit(1))).scalar_one_or_none()
         if cam is None:
             continue
+        before = {"state": cam.state, "last_check_error": cam.last_check_error, "last_seen_at": normalize_dt(cam.last_seen_at).isoformat() if cam.last_seen_at else None}
         old = cam.state
         cam.state = st.state
         cam.last_check_error = st.error[:255] if st.error else None
@@ -209,7 +222,15 @@ async def camera_states(source_code: str, request: Request, db: AsyncSession = D
             cam.last_seen_at = normalize_dt(st.last_seen_at) or now
         db.add(CameraEvent(house_id=cam.house_id, camera_id=cam.id, state=st.state, occurred_at=st.last_seen_at or now, message=st.error or "", simulated=cam.is_simulated))
         updated += 1
+        after = {"state": cam.state, "last_check_error": cam.last_check_error, "last_seen_at": normalize_dt(cam.last_seen_at).isoformat() if cam.last_seen_at else None}
+        if before != after:
+            await write_audit(
+                db, action="camera.state_update", entity_type="camera", entity_id=cam.id, house_id=cam.house_id,
+                before=before, after=after, actor_login="system", actor_role="SYSTEM", info=info, created_at=now,
+            )
         if old != cam.state:
             enqueue_event(db, "camera.status_changed", cam.house_id, {"camera_id": str(cam.id), "code": cam.code, "state": cam.state, "simulated": cam.is_simulated}, now)
+    result = {"updated": updated}
+    await _store_idem(db, source_code, "camera_states", idempotency_key, result)
     await db.commit()
-    return {"updated": updated}
+    return result

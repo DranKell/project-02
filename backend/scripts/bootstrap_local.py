@@ -87,6 +87,9 @@ def prepare(env_file: Path, example_file: Path, *, demo: bool, out_bat: Path | N
         updates["COOKIE_SECURE"] = "false"
     if demo and env.get("DEMO_MODE", "").lower() != "true":
         updates["DEMO_MODE"] = "true"
+    if demo and env.get("SIMULATOR_ENABLED", "").lower() != "true":
+        # --demo starts the telemetry/СКУД simulator (and demo cameras) so /dashboard shows live demo data.
+        updates["SIMULATOR_ENABLED"] = "true"
     if _needs_value(env.get("ADMIN_LOGIN")):
         updates["ADMIN_LOGIN"] = "admin"
     if _needs_value(env.get("ADMIN_PASSWORD")):
@@ -205,6 +208,7 @@ def summary(env_file: Path) -> int:
     print(f"PG_TARGET={target[0] + ':' + str(target[1]) if target else '?'}")
     print(f"JOB_RUNNER={env.get('JOB_RUNNER', 'inprocess')}")
     print(f"DEMO_MODE={env.get('DEMO_MODE', 'false')}")
+    print(f"SIMULATOR_ENABLED={env.get('SIMULATOR_ENABLED', 'false')}")
     print(f"MIKO_PBX_ENABLED={env.get('MIKO_PBX_ENABLED', 'false')}")
     print(f"APP_PG_HOST={env.get('APP_PG_HOST', '')}")
     return 0

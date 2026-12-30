@@ -25,7 +25,7 @@ class CameraAdapter(ABC):
         """Check the camera through the video gateway. Use a timeout and never raise for a connection problem."""
 
     @abstractmethod
-    async def playback(self, connection: dict, *, ttl_seconds: int) -> PlaybackInfo:
+    async def playback(self, connection: dict, *, ttl_seconds: int, token: str = "", camera_id: str = "") -> PlaybackInfo:
         """Return a short-lived playback URL. Never return the raw RTSP URL of the camera."""
 
     @abstractmethod

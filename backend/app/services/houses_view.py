@@ -177,14 +177,16 @@ async def camera_playback(cam: Camera) -> dict:
     adapter = adapter_for_camera(cam)
     conn = camera_connection(cam)
     conn.setdefault("code", cam.code)
+    conn.setdefault("name", cam.name)
+    token = _sign_playback_token(str(cam.id), s.CAMERA_PLAYBACK_TOKEN_TTL_SECONDS)
     try:
-        info = await adapter.playback(conn, ttl_seconds=s.CAMERA_PLAYBACK_TOKEN_TTL_SECONDS)
+        info = await adapter.playback(conn, ttl_seconds=s.CAMERA_PLAYBACK_TOKEN_TTL_SECONDS, token=token, camera_id=str(cam.id))
         url, protocol, simulated = info.url, info.protocol, info.simulated
     except Exception as exc:
         return {"camera_id": cam.id, "token": "", "url": "", "protocol": "webauth", "expires_in": 0, "simulated": False, "error": str(exc)[:200]}
-    token = _sign_playback_token(str(cam.id), s.CAMERA_PLAYBACK_TOKEN_TTL_SECONDS)
-    if not simulated and not url.startswith("http"):
-        url = url
+    # Never return the raw RTSP URL or credentials of the camera, even if an adapter misbehaves.
+    if url.lower().startswith("rtsp://"):
+        return {"camera_id": cam.id, "token": "", "url": "", "protocol": "webauth", "expires_in": 0, "simulated": False, "error": "Воспроизведение RTSP напрямую недоступно: укажите видеошлюз"}
     return {"camera_id": cam.id, "token": token, "url": url, "protocol": protocol, "expires_in": s.CAMERA_PLAYBACK_TOKEN_TTL_SECONDS, "simulated": simulated}
 
 
@@ -198,12 +200,14 @@ def _sign_playback_token(camera_id: str, ttl: int) -> str:
 
 
 def verify_playback_token(token: str) -> str | None:
+    """Return the camera id bound to a valid, unexpired playback token (aud=camera-playback), else None."""
     import jwt
     from app.core.config import get_settings
     s = get_settings()
     try:
         claims = jwt.decode(token, s.JWT_SECRET, algorithms=[s.JWT_ALGORITHM], audience="camera-playback")
-        return claims.get("sub")
+        sub = claims.get("sub")
+        return str(sub) if sub else None
     except Exception:
         return None
 

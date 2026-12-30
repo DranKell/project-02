@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_TTL_SECONDS: int = 12 * 3600
     WS_TICKET_TTL_SECONDS: int = 30
     COOKIE_SECURE: bool = True
+    # HSTS max-age sent only for HTTPS requests (direct TLS or X-Forwarded-Proto: https behind a trusted proxy).
+    HSTS_MAX_AGE_SECONDS: int = 31536000
     REFRESH_COOKIE_ADMIN: str = "bh_admin_refresh"
     REFRESH_COOKIE_USER: str = "bh_user_refresh"
     REFRESH_PATH_ADMIN: str = "/api/v1/auth/admin"

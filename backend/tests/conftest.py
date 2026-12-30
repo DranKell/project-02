@@ -147,8 +147,40 @@ async def client(clean_db):
     from app.main import build_app
 
     app = build_app()
+    from starlette.background import BackgroundTask as _STBackgroundTask
+
+    class _BgASGITransport(ASGITransport):
+        """ASGITransport that runs FastAPI BackgroundTasks after the response, like a real server does."""
+
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            self._pending_bg = None
+
+        async def __call__(self, scope, receive, send):
+            async def send_wrapper(message):
+                if message["type"] == "http.response.body" and not message.get("more_body", False):
+                    task = message.get("background")
+                    if isinstance(task, _STBackgroundTask):
+                        self._pending_bg = task
+                await send(message)
+
+            await super().__call__(scope, receive, send_wrapper)
+
+        async def handle_async_request(self, request):
+            self._pending_bg = None
+            resp = await super().handle_async_request(request)
+            try:
+                # Read the body into memory and close the original response so the background task can run after it.
+                await resp.aread()
+                await resp.aclose()
+            finally:
+                task, self._pending_bg = self._pending_bg, None
+                if task is not None:
+                    await task()
+            return resp
+
     # Lifespan is not started by ASGITransport by default; background behavior is exercised explicitly in tests.
-    transport = ASGITransport(app=app)
+    transport = _BgASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as c:
         yield c
 
