@@ -84,6 +84,19 @@ class Settings(BaseSettings):
     SKUD_COMMAND_TIMEOUT_SECONDS: float = 8.0
     SKUD_PERCO_BASE_URL: str = ""
     SKUD_WEBHOOK_SECRET: str = ""
+    # Remote door opening restrictions (section 11 of README):
+    # - only a user on shift/duty by the schedule may open a door (403 DOOR_NOT_ON_DUTY otherwise);
+    # - in quiet hours an explicit confirmation flag and a detailed reason are required (409 DOOR_OPEN_QUIET_HOURS);
+    # - per-user rate limit of remote openings (429 DOOR_OPEN_RATE_LIMITED).
+    # Quiet-hours and rate limits are for the production configuration: enabled in .env.example, off by default in
+    # the library settings so local scenarios are not tied to the wall clock; tests and real installations enable them.
+    DOOR_OPEN_REQUIRE_ON_DUTY: bool = True
+    DOOR_OPEN_QUIET_HOURS_ENABLED: bool = False
+    DOOR_OPEN_QUIET_START: str = "23:00"
+    DOOR_OPEN_QUIET_END: str = "07:00"
+    DOOR_OPEN_QUIET_MIN_REASON_LENGTH: int = 15
+    DOOR_OPEN_RATE_LIMIT_COUNT: int = 0
+    DOOR_OPEN_RATE_LIMIT_WINDOW_SECONDS: int = 600
 
     # Notifications
     EMAIL_ADAPTER: str = "smtp"

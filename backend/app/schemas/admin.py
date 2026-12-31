@@ -40,6 +40,12 @@ class UserCreateRequest(StrictModel):
     alarm_call_enabled: bool = False
     # Escalation ring for alarm calling (SPECIALIST): "main" — first ring, "backup" — second ring, ...
     call_level: str = Field(default="main", max_length=32)
+    # Whether the employee has a work schedule (смены/дежурства): when false, remote door opening is not
+    # restricted by time (no schedule is maintained for this employee, section 11).
+    has_schedule: bool = False
+    # Access group for remote door opening: when both the employee and an access point have a group set,
+    # a mismatch is rejected (403 DOOR_ACCESS_GROUP_FORBIDDEN); empty = no group restriction.
+    access_group: str = Field(default="", max_length=64)
 
     @model_validator(mode="after")
     def _password_required(self):
@@ -55,6 +61,8 @@ class UserUpdateRequest(StrictModel):
     phone: str | None = Field(default=None, max_length=32)
     alarm_call_enabled: bool | None = None
     call_level: str | None = Field(default=None, max_length=32)
+    has_schedule: bool | None = None
+    access_group: str | None = Field(default=None, max_length=64)
 
 
 class PasswordResetRequest(StrictModel):
@@ -74,6 +82,8 @@ class UserOut(ORMModel):
     phone: str | None = None
     alarm_call_enabled: bool = False
     call_level: str = "main"
+    has_schedule: bool = False
+    access_group: str = ""
     last_login_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
@@ -194,6 +204,9 @@ class AccessControllerUpdate(StrictModel):
     connection: AccessControllerConnection | None = None
 
 
+HHMM_RE = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+
+
 class AccessPointCreate(StrictModel):
     code: str = Field(pattern=CODE_RE.pattern, max_length=32)
     name: str = Field(min_length=1, max_length=255)
@@ -202,6 +215,20 @@ class AccessPointCreate(StrictModel):
     remote_open_enabled: bool = False
     default_open_seconds: int = Field(default=5, ge=1, le=30)
     sort_order: int = 0
+    # Remote opening restrictions (section 11): group, explicit block, allowed window in SHIFT_TIMEZONE.
+    access_group: str = Field(default="", max_length=64)
+    remote_open_blocked: bool = False
+    remote_open_window_start: str | None = Field(default=None, pattern=HHMM_RE)
+    remote_open_window_end: str | None = Field(default=None, pattern=HHMM_RE)
+
+    @model_validator(mode="after")
+    def _window_pair(self):
+        a, b = self.remote_open_window_start, self.remote_open_window_end
+        if (a is None) != (b is None):
+            raise ValueError("Укажите обе границы окна удалённого открытия (или ни одной)")
+        if a is not None and b is not None and a == b:
+            raise ValueError("Начало и конец окна не могут совпадать")
+        return self
 
 
 class AccessPointUpdate(StrictModel):
@@ -211,6 +238,17 @@ class AccessPointUpdate(StrictModel):
     remote_open_enabled: bool | None = None
     default_open_seconds: int | None = Field(default=None, ge=1, le=30)
     sort_order: int | None = None
+    access_group: str | None = Field(default=None, max_length=64)
+    remote_open_blocked: bool | None = None
+    remote_open_window_start: str | None = Field(default=None, pattern=HHMM_RE)
+    remote_open_window_end: str | None = Field(default=None, pattern=HHMM_RE)
+
+    @model_validator(mode="after")
+    def _window_pair(self):
+        a, b = self.remote_open_window_start, self.remote_open_window_end
+        if a is not None and b is not None and a == b:
+            raise ValueError("Начало и конец окна не могут совпадать")
+        return self
 
 
 class SkudBlock(StrictModel):

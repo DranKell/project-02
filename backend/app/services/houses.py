@@ -173,6 +173,8 @@ async def create_house_full(db: AsyncSession, payload: BoilerHouseFullCreate, *,
                     connection_state=controller.connection_state, lock_state="locked" if sc.adapter_type == "simulator" else "unknown",
                     door_state="closed" if sc.adapter_type == "simulator" else "unknown",
                     sort_order=ap.sort_order or i, is_simulated=sc.adapter_type == "simulator",
+                    access_group=ap.access_group or "", remote_open_blocked=bool(ap.remote_open_blocked),
+                    remote_open_window_start=ap.remote_open_window_start, remote_open_window_end=ap.remote_open_window_end,
                 )
                 db.add(point)
                 await db.flush()

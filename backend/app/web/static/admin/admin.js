@@ -143,6 +143,8 @@
     $('#u-phone').value = u && u.phone ? u.phone : '';
     $('#u-call').checked = !!(u && u.alarm_call_enabled);
     $('#u-call-level').value = u && u.call_level ? u.call_level : 'main';
+    if ($('#u-has-schedule')) $('#u-has-schedule').checked = !!(u && u.has_schedule);
+    if ($('#u-access-group')) $('#u-access-group').value = u && u.access_group ? u.access_group : '';
     $('#user-modal-title').textContent = u ? 'Пользователь: ' + u.login : 'Новый пользователь';
     $('#u-access-box').style.display = (currentRole === 'ADMIN' || currentRole === 'SPECIALIST') ? 'none' : '';
     loadHouseChecks(u ? u.house_ids : []);
@@ -167,8 +169,10 @@
     if (callFlag && !phone) throw { message: 'Для обзвона укажите номер телефона специалиста' };
     try {
       var saved;
+      var hasSched = $('#u-has-schedule') ? $('#u-has-schedule').checked : false;
+      var accessGroup = $('#u-access-group') ? $('#u-access-group').value.trim() : '';
       if (!id) {
-        var body = { login: $('#u-login').value.trim(), full_name: $('#u-fullname').value.trim(), role: role, is_active: true, phone: phone, alarm_call_enabled: callFlag, call_level: callLevel };
+        var body = { login: $('#u-login').value.trim(), full_name: $('#u-fullname').value.trim(), role: role, is_active: true, phone: phone, alarm_call_enabled: callFlag, call_level: callLevel, has_schedule: hasSched, access_group: accessGroup };
         var pw = $('#u-password').value;
         if (role !== 'SPECIALIST') {
           if (pw.length < 8) throw { message: 'Пароль должен содержать не менее 8 символов' };
@@ -179,7 +183,7 @@
         }
         saved = await api('POST', '/admin/users', body);
       } else {
-        saved = await api('PATCH', '/admin/users/' + id, { full_name: $('#u-fullname').value.trim(), role: role, phone: phone, alarm_call_enabled: callFlag, call_level: callLevel });
+        saved = await api('PATCH', '/admin/users/' + id, { full_name: $('#u-fullname').value.trim(), role: role, phone: phone, alarm_call_enabled: callFlag, call_level: callLevel, has_schedule: hasSched, access_group: accessGroup });
       }
       if (role !== 'ADMIN' && role !== 'SPECIALIST') await api('PUT', '/admin/users/' + saved.id + '/house-access', { house_ids: houses });
       $('#user-modal').classList.add('hidden');
@@ -630,7 +634,7 @@
       html += dynTable('Котлы', h.boilers, ['code', 'name', 'model', 'nominal_thermal_power_mw', 'nominal_electric_power_kw', 'load_share'], { code: 'Код', name: 'Название', model: 'Модель', nominal_thermal_power_mw: 'Мощн. тепл., МВт', nominal_electric_power_kw: 'Мощн. эл., кВт', load_share: 'Доля нагрузки' });
       html += dynTable('Параметры', h.parameters, ['code', 'name', 'unit', 'source_tag', 'min_value', 'warn_low', 'warn_high', 'alarm_low', 'alarm_high', 'max_value', 'base_value'], { code: 'Код', name: 'Название', unit: 'Ед.', source_tag: 'Тег', min_value: 'min', warn_low: 'warn_low', warn_high: 'warn_high', alarm_low: 'alarm_low', alarm_high: 'alarm_high', max_value: 'max', base_value: 'base' }, '/parameters');
       html += dynTable('Камеры', h.cameras.map(function (c) { return { code: c.code, name: c.name, location: c.location, protocol: c.protocol, sort_order: c.sort_order }; }), ['code', 'name', 'location', 'protocol'], { code: 'Код', name: 'Название', location: 'Расположение', protocol: 'Протокол' });
-      html += dynTable('Точки доступа', h.access_points.map(function (a) { return { code: a.code, name: a.name, kind: a.kind, location: a.location, remote_open_enabled: a.remote_open_enabled ? 'true' : 'false', default_open_seconds: a.default_open_seconds, connection_state: a.connection_state, lock_state: a.lock_state, door_state: a.door_state }; }), ['code', 'name', 'kind', 'location', 'remote_open_enabled', 'default_open_seconds'], { code: 'Код', name: 'Название', kind: 'Тип', location: 'Расположение', remote_open_enabled: 'Удал. откр. (true/false)', default_open_seconds: 'Сек. откр.' }, '/access-points');
+      html += dynTable('Точки доступа', h.access_points.map(function (a) { return { code: a.code, name: a.name, kind: a.kind, location: a.location, remote_open_enabled: !!a.remote_open_enabled, default_open_seconds: a.default_open_seconds, access_group: a.access_group || '', remote_open_blocked: !!a.remote_open_blocked, remote_open_window_start: a.remote_open_window_start || '', remote_open_window_end: a.remote_open_window_end || '', connection_state: a.connection_state, lock_state: a.lock_state, door_state: a.door_state }; }), ['code', 'name', 'kind', 'location', 'remote_open_enabled', 'default_open_seconds', 'access_group', 'remote_open_blocked', 'remote_open_window_start', 'remote_open_window_end', 'connection_state', 'lock_state', 'door_state'], { code: 'Код', name: 'Название', kind: 'Тип', location: 'Расположение', remote_open_enabled: 'Удал. откр.', default_open_seconds: 'Сек. откр.', access_group: 'Группа удал. откр.', remote_open_blocked: 'Запрет удал. откр.', remote_open_window_start: 'Окно с (ЧЧ:ММ)', remote_open_window_end: 'Окно до (ЧЧ:ММ)', connection_state: 'Связь', lock_state: 'Замок', door_state: 'Дверь' }, '/access-points');
       html += '<div class="detail-card"><h4>Контроллер СКУД и проверка соединения</h4>' + (h.access_controllers.length ? h.access_controllers.map(function (c) { return '<div class="rowbtns" style="margin-bottom:6px"><span class="chip">' + esc(c.code) + '</span> ' + esc(c.vendor) + ' · ' + esc(c.adapter_type) + ' · <span class="chip ' + (c.connection_state === 'online' ? 'ok' : c.connection_state === 'unknown' ? 'warn' : 'bad') + '">' + esc(c.connection_state) + '</span> <button class="btn sm" data-test-ctrl="' + c.id + '">Проверить соединение</button></div>'; }).join('') : '<span class="muted">Контроллер не настроен</span>') + '</div>';
       html += '<div class="detail-card"><h4>Камеры: состояние</h4>' + (h.cameras.length ? h.cameras.map(function (c) { return '<div class="rowbtns" style="margin-bottom:6px"><span class="chip">' + esc(c.code) + '</span> ' + esc(c.name) + ' · <span class="chip ' + (c.state === 'online' ? 'ok' : c.state === 'unknown' ? 'warn' : 'bad') + '">' + esc(c.state) + '</span> ' + (c.is_simulated ? '<span class="chip warn">симулятор</span>' : '') + ' <button class="btn sm" data-test-cam="' + c.id + '">Проверить соединение</button></div>'; }).join('') : '<span class="muted">Камер нет</span>') + '</div>';
       box.innerHTML = html;
@@ -674,8 +678,15 @@
             var f = inp.dataset.k; if (!f) return; var v = inp.value.trim();
             if (inp.type === 'number') body[f] = v === '' ? null : Number(v);
             else if (inp.tagName === 'SELECT' && (v === 'true' || v === 'false')) body[f] = v === 'true';
+            else if (f === 'remote_open_window_start' || f === 'remote_open_window_end') body[f] = v === '' ? null : v;
             else body[f] = v;
           });
+          if (path === '/access-points') {
+            // Окно удалённого открытия задаётся парой: границы либо обе пустые, либо обе заполнены.
+            var ws = body.remote_open_window_start, we = body.remote_open_window_end;
+            if ((ws == null) !== (we == null)) { toast('Укажите обе границы окна удалённого открытия (ЧЧ:ММ) или оставьте обе пустыми', 'bad'); return; }
+            if (ws == null && we == null) { delete body.remote_open_window_start; delete body.remote_open_window_end; }
+          }
           try {
             if (path) await api('PATCH', '/admin/boiler-houses/' + id + path + '/' + encodeURIComponent(code), body, { headers: { 'If-Match': '"' + h.version + '"' } });
             else await api('PATCH', '/admin/boiler-houses/' + id + '/' + kind + '/' + encodeURIComponent(code), body, { headers: { 'If-Match': '"' + h.version + '"' } });
@@ -692,8 +703,9 @@
       html += '<tr>' + cols.map(function (c) {
         var v = r[c];
         var editable = typeof v !== 'boolean' && !['connection_state', 'lock_state', 'door_state', 'simulated'].includes(c);
+        if (c === 'remote_open_enabled' || c === 'remote_open_blocked') return '<td><select data-k="' + c + '"><option value="true"' + (v ? ' selected' : '') + '>да</option><option value="false"' + (!v ? ' selected' : '') + '>нет</option></select></td>';
+        if (c === 'remote_open_window_start' || c === 'remote_open_window_end') return '<td><input data-k="' + c + '" value="' + esc(v || '') + '" placeholder="ЧЧ:ММ" maxlength="5" style="min-width:64px"></td>';
         if (editable && !(c === 'code')) return '<td><input data-k="' + c + '" value="' + esc(v == null ? '' : v) + '"' + (typeof v === 'number' ? ' type="number" step="any"' : '') + ' style="min-width:90px"></td>';
-        if (c === 'remote_open_enabled') return '<td><select data-k="' + c + '"><option value="true"' + (v ? ' selected' : '') + '>да</option><option value="false"' + (!v ? ' selected' : '') + '>нет</option></select></td>';
         return '<td>' + esc(v == null ? '—' : String(v)) + (c === 'protocol' ? '' : '') + '</td>';
       }).join('') + '<td><button class="btn sm" data-save-child="' + (path === '/parameters' ? 'parameters' : (path === '/access-points' ? 'access-points' : 'cameras')) + '" data-code="' + esc(r.code) + '"' + (path ? ' data-path="' + path + '"' : '') + '>Сохранить</button></td></tr>';
     });
@@ -705,7 +717,7 @@
     boilers: function () { return '<label>Код<input data-k="code" value="B0' + ($$('[data-kind="boilers"] .dyn-row').length + 1) + '"></label><label>Название<input data-k="name" value="Котёл №' + ($$('[data-kind="boilers"] .dyn-row').length + 1) + '"></label><label>Модель<input data-k="model" value="Указать модель"></label><label>Серийный номер<input data-k="serial_number" value="SN-00' + ($$('[data-kind="boilers"] .dyn-row').length + 1) + '"></label><label>Мощность тепл., МВт<input data-k="nominal_thermal_power_mw" type="number" step="any" value="2.5"></label><label>Мощность эл., кВт<input data-k="nominal_electric_power_kw" type="number" step="any" value="45"></label><label>Доля нагрузки<input data-k="load_share" type="number" step="any" value="0"></label>'; },
     parameters: function () { return '<label>Код<input data-k="code" value=""></label><label>Название<input data-k="name" value=""></label><label>Ед.<input data-k="unit" value=""></label><label>Тег источника<input data-k="source_tag" value=""></label><label>min<input data-k="min_value" type="number" step="any"></label><label>warn_low<input data-k="warn_low" type="number" step="any"></label><label>warn_high<input data-k="warn_high" type="number" step="any"></label><label>alarm_low<input data-k="alarm_low" type="number" step="any"></label><label>alarm_high<input data-k="alarm_high" type="number" step="any"></label><label>max<input data-k="max_value" type="number" step="any"></label><label>base<input data-k="base_value" type="number" step="any" value="0"></label><label>Котёл (код)<input data-k="boiler_code" value=""></label><label>Порядок<input data-k="sort_order" type="number" step="1" value="10"></label>'; },
     cameras: function () { return '<label>Код<input data-k="code" value="CAM-0' + ($$('[data-kind="cameras"] .dyn-row').length + 1) + '"></label><label>Название<input data-k="name" value="Камера"></label><label>Расположение<input data-k="location" value="Котельный зал"></label><label>Протокол<select data-k="protocol"><option>rtsp</option><option>onvif</option><option>hls</option><option>webrtc</option><option>simulator</option></select></label><label>URL<input data-k="url" value="rtsp://192.168.10.51:554/Streaming/Channels/101"></label><label>Логин<input data-k="username" value="CHANGE_ME"></label><label>Пароль<input data-k="password" type="password" value="CHANGE_ME"></label><label>Порядок<input data-k="sort_order" type="number" step="1" value="10"></label>'; },
-    access_points: function () { return '<label>Код<input data-k="code" value="KP' + ($$('[data-kind="access_points"] .dyn-row').length + 1) + '"></label><label>Название<input data-k="name" value="КПП · вход"></label><label>Тип<select data-k="kind"><option value="turnstile">turnstile</option><option value="door">door</option><option value="gate">gate</option></select></label><label>Расположение<input data-k="location" value="Центральный вход"></label><label>Удал. открытие<select data-k="remote_open_enabled"><option value="true">да</option><option value="false">нет</option></select></label><label>Сек. открытия<input data-k="default_open_seconds" type="number" min="1" max="30" value="5"></label>'; },
+    access_points: function () { return '<label>Код<input data-k="code" value="KP' + ($$('[data-kind="access_points"] .dyn-row').length + 1) + '"></label><label>Название<input data-k="name" value="КПП · вход"></label><label>Тип<select data-k="kind"><option value="turnstile">turnstile</option><option value="door">door</option><option value="gate">gate</option></select></label><label>Расположение<input data-k="location" value="Центральный вход"></label><label>Удал. открытие<select data-k="remote_open_enabled"><option value="true">да</option><option value="false">нет</option></select></label><label>Сек. открытия<input data-k="default_open_seconds" type="number" min="1" max="30" value="5"></label><label>Группа доступа<input data-k="access_group" value="" maxlength="64"></label><label>Запрет удал. открытия<select data-k="remote_open_blocked"><option value="false">нет</option><option value="true">да</option></select></label><label>Окно с (ЧЧ:ММ)<input data-k="remote_open_window_start" value="" placeholder=""></label><label>Окно до (ЧЧ:ММ)<input data-k="remote_open_window_end" value="" placeholder=""></label>'; },
   };
   function addDynRow(kind) {
     var box = $('.dyn[data-kind="' + kind + '"] .dyn-list');

@@ -30,7 +30,7 @@ FastAPI (backend/app)
   └─ /api/v1/…         → единый конверт ошибок {error:{code,message,details,request_id}}
 
 PostgreSQL 16+ (в Docker Compose) / 19 (локальная проверка)
-  ├─ SQLAlchemy 2 async + asyncpg, Alembic (0001_initial → 0007_shift_handover)
+  ├─ SQLAlchemy 2 async + asyncpg, Alembic (0001_initial → 0008_door_limits)
   ├─ transactional outbox → WebSocket-события и уведомления
   └─ журнал аудита append-only (триггер в PostgreSQL)
 
@@ -185,6 +185,12 @@ python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"
 |---|---|---|
 | `SKUD_ADAPTER` | `simulator` | `simulator` / `perco` / `none` |
 | `SKUD_REAL_COMMANDS_ENABLED` | `false` | разрешение реальных команд дверей; по умолчанию выключено |
+| `DOOR_OPEN_REQUIRE_ON_DUTY` | `true` | удалённое открытие только сотруднику на смене/дежурстве по графику (для сотрудников с признаком «ведётся график» или с записями в графике); `false` — отключить проверку |
+| `DOOR_OPEN_QUIET_HOURS_ENABLED` | `true` в `.env.example` (в настройках по умолчанию `false`) | тихое окно удалённого открытия: нужны `confirm_quiet_hours=true` и подробная причина |
+| `DOOR_OPEN_QUIET_START` / `DOOR_OPEN_QUIET_END` | `23:00` / `07:00` | границы тихого окна в `SHIFT_TIMEZONE` (через полночь) |
+| `DOOR_OPEN_QUIET_MIN_REASON_LENGTH` | `15` | минимальная длина причины открытия в тихое окно |
+| `DOOR_OPEN_RATE_LIMIT_COUNT` | `5` | лимит удалённых открытий на сотрудника за окно (`0` — без лимита; в настройках по умолчанию `0`) |
+| `DOOR_OPEN_RATE_LIMIT_WINDOW_SECONDS` | `600` | скользящее окно лимита, секунд |
 | `SKUD_COMMAND_TIMEOUT_SECONDS` | `8.0` | ожидание подтверждения контроллера |
 | `SKUD_PERCO_BASE_URL` | пусто | базовый URL адаптера PERCo (при наличии документированного API) |
 | `SKUD_WEBHOOK_SECRET` | пусто | секрет webhook-контроллера |
@@ -336,7 +342,7 @@ stop.bat --docker          :: остановить контейнеры Docker C
 
 `start.bat --docker` проверяет `docker compose`, готовит `backend\.env`, поднимает `docker compose up -d --build`, ждёт `/health/live`, выполняет `alembic upgrade head`, `scripts.seed_admin` и (при `DEMO_MODE=true`) `scripts.seed_demo` в контейнере `api`.
 
-> В среде разработки `start.bat --migrate-only` и полный локальный запуск `start.bat --demo --no-open` проверены на Windows с PostgreSQL 19 (порт 55432, `DATABASE_URL` из `backend\.env`): API ответил на `/health/live`, `/openapi.json` содержит 129 операций (актуальная сборка; 103 пути), браузерный smoke — см. раздел 12. Ветка `--docker` проверена только статически: Docker Compose в среде разработки не установлен.
+> В среде разработки `start.bat --migrate-only` и полный локальный запуск `start.bat --demo --no-open` проверены на Windows с PostgreSQL 19 (порт 55432, `DATABASE_URL` из `backend\.env`): API ответил на `/health/live`, `/openapi.json` содержит 130 операций (актуальная сборка; 104 пути), браузерный smoke — см. раздел 12. Ветка `--docker` проверена только статически: Docker Compose в среде разработки не установлен.
 
 ## 4. Миграции базы данных
 
@@ -404,7 +410,7 @@ ADMIN_LOGIN=admin ADMIN_PASSWORD='ЗаменитеНаДлинныйПароль
 |---|---|
 | `GET /docs` | Swagger UI |
 | `GET /redoc` | ReDoc |
-| `GET /openapi.json` | схема OpenAPI (актуальная сборка: 129 операций) |
+| `GET /openapi.json` | схема OpenAPI (актуальная сборка: 130 операций) |
 | `GET /health/live` | liveness: `200 {"status":"ok"}` |
 | `GET /health/ready` | готовность PostgreSQL и Redis; `200` или `503 {"status":"degraded",...}` |
 | `GET /` | редирект на `/login` |
@@ -988,6 +994,21 @@ curl -i -X POST \
 - Аудит: `GET /api/v1/admin/audit-log?entity_type=door_command` (или `?action=skud.door_command`) — фиксируются инициатор, причина, команда, состояние, `simulated`, `lock_state`/`door_state`, `early_close`; неверный пароль пишется как `skud.command_stepup_failed`. Пароль и номера карт не попадают в аудит и raw-payload.
 - Безопасность реальных команд: при `SKUD_REAL_COMMANDS_ENABLED=false` реальная точка получает `409 REAL_COMMANDS_DISABLED`; при offline/unknown контроллере — `409 CONTROLLER_OFFLINE`. Неподтверждённая команда никогда не считается успехом: `failed`/`cancelled` не меняют последнее известное состояние замка, `timeout` переводит `lock_state`/`door_state` в `unknown` и сбрасывает `lock_until`. Только подтверждённое `succeeded` с `lock_state=unlocked` разблокирует замок; для симулятора автозакрытие выполняет планировщик по `lock_until`.
 
+### 11.1. Ограничения удалённого открытия двери
+
+Кроме проверки прав (`OPERATE_ACCESS_POINTS`), пароля и подтверждения (`confirm=true`), сервер проверяет **до создания команды** (миграция `0008_door_limits`):
+
+| Уровень | Настройка | Поведение и код ошибки |
+|---|---|---|
+| Точка доступа: запрет | `access_points.remote_open_blocked` (API/SQL/админка) | `409 DOOR_OPEN_BLOCKED` — открытие запрещено настройками точки |
+| Точка доступа: окно | `remote_open_window_start`/`remote_open_window_end` (`ЧЧ:ММ`, `SHIFT_TIMEZONE`, через полночь) | `409 DOOR_OPEN_OUTSIDE_WINDOW` — вне окна; окно задаётся парой, совпадающие границы и «одна граница без второй» — `422` |
+| Группа доступа | `access_points.access_group` + `users.access_group` | `403 DOOR_ACCESS_GROUP_FORBIDDEN`, если у точки и сотрудника заданы разные группы; пустая группа — без ограничения |
+| График смен | `DOOR_OPEN_REQUIRE_ON_DUTY` (по умолчанию `true`) | открывать может только сотрудник на смене/дежурстве по графику (`ScheduleEntry` для его котельной или все объекты) → иначе `403 DOOR_NOT_ON_DUTY`. Правило действует для сотрудников с признаком «ведётся график смен» (`users.has_schedule=true`, чекбокс в форме пользователя) или у которых уже есть записи в графике; сотрудникам, которым график не ведётся, время не ограничивает. `OBSERVER`/`ADMIN` не входят в контур диспетчеров |
+| Тихое окно | `DOOR_OPEN_QUIET_HOURS_ENABLED` (в `.env.example` `true`, в библиотечных настройках по умолчанию `false`), `DOOR_OPEN_QUIET_START`/`END` = `23:00`–`07:00`, `DOOR_OPEN_QUIET_MIN_REASON_LENGTH=15` | без `confirm_quiet_hours=true` → `409 DOOR_OPEN_QUIET_HOURS`; с подтверждением, но причиной короче 15 символов → `422 DOOR_OPEN_QUIET_REASON_TOO_SHORT` |
+| Лимит частоты | `DOOR_OPEN_RATE_LIMIT_COUNT=5` за `DOOR_OPEN_RATE_LIMIT_WINDOW_SECONDS=600` (на сотрудника; `0` — без лимита) | `429 DOOR_OPEN_RATE_LIMITED` с `retry_after_seconds` в `details`; считается по БД (таблица `door_commands`, команды `open`), переживает перезапуск и работает при нескольких API-процессах; `remote-close` в лимит не входит |
+
+Все отклонённые попытки (кроме отключённого `remote_open_enabled` и тихих окон/групп до записи) фиксируются в аудите `skud.door_open_blocked` (действие, код, причина, точка, группа, идемпотентный ключ; пароль не пишется) и не создают `DoorCommand`. В серверном UI окно удалённого открытия запрашивает `GET /api/v1/skud/door-limits` (публичные параметры ограничений + статус сотрудника: на смене/дежурстве ли он, актив ли тихое окно), показывает подсказку и при активном тихом окне — чекбокс подтверждения и требование подробной причины; сервер всё равно проверяет каждое условие сам. Админка настраивает `access_group`, `remote_open_blocked` и окно на точке, `has_schedule` и `access_group` у пользователя. Проверено интеграционными тестами `test_door_limits.py`; реальный контроллер СКУД не проверялся.
+
 ## 12. Тесты
 
 Тесты находятся в `backend/tests`:
@@ -1001,6 +1022,7 @@ curl -i -X POST \
 - `integration/test_schedule.py` — график смен и дежурств: CRUD, фильтры, `/now`, перевод наивного/aware времени через `SHIFT_TIMEZONE` в UTC, валидация периода/пользователя/котельной, пересечения записей одного сотрудника (`409`), уникальность дежурного в пределах scope (`house_id`/«все объекты»), права администратора (`401`), аудит `schedule.create/update/delete` без телефонов, приоритет дежурного/сменного в `call_order` первого круга, последующие круги по `call_level`, fallback `*all*`;
 - `integration/test_alarm_repeats.py` — повторы по активной неподтверждённой аварии (первичное уведомление + 3 повтора, отсутствие дублей, остановка по лимиту `max_repeats`, квитирование одиночное и пакетное с отменой звонков, восстановление и понижение до `warn` с `close_reason`, повторная эскалация `warn → alarm`), per-alarm троттлинг (второе правило не подавляется), тихое окно через полночь в `SHIFT_TIMEZONE`, отложенная отправка после окна, аварии и тестовые отправки не откладываются, аудит `alarm.repeat`/`notification.call_closed`/`notification.quiet_deferred` без телефонов и секретов;
 - `integration/test_shifts.py` — приём и передача смены: `GET /shifts/current`, `POST /shifts` (`accept`/`handover`, чек-лист с обязательной отметкой, получатель, заметки), запрет второй записи в той же смене (`409` с `entity_id` в `details`), отчёт о передаче (`Report kind=shift`), JSON и CSV отчёта, RBAC (`OBSERVER` — `403` на `POST`, чужая котельная — `403`), передача по всем объектам разом, итоги смены с активной аварией и заметкой, аудит `shift.accept`/`shift.handover` без секретов, админ-журнал `/admin/shifts` (`401` без токена, `403` для пользовательского токена, `404` для неизвестной записи);
+- `integration/test_door_limits.py` — ограничения удалённого открытия: запрет на точке (`409 DOOR_OPEN_BLOCKED`), окно точки (вне окна `409 DOOR_OPEN_OUTSIDE_WINDOW`, парные границы, `422` на одну границу/равные), группа доступа (`403 DOOR_ACCESS_GROUP_FORBIDDEN`, совпадение групп), график (без смены `403 DOOR_NOT_ON_DUTY`, запись на смену/дежурство разрешает, чужая котельная не считается, сотрудник без графика не ограничен, `/skud/door-limits`), тихое окно (`409 DOOR_OPEN_QUIET_HOURS`, короткая причина `422`, с подтверждением и подробной причиной разрешено), лимит частоты (`429 DOOR_OPEN_RATE_LIMITED` с `retry_after_seconds`, персональный для каждого, `remote-close` не считается), аудит `skud.door_open_blocked` без пароля;
 - `integration/test_acceptance_live.py` — приёмочный тест через реальный процесс uvicorn (порт 18091): админ-вход, `/full`, пользователи и роли, симулятор, WebSocket, сохранность после перезапуска.
 
 Интеграционные тесты используют PostgreSQL, а не SQLite-замену. `TEST_DATABASE_URL` должен указывать на отдельную тестовую БД: `conftest.py` пересоздаёт схему `public` и накатывает Alembic. Не направляйте тесты на production-БД.
@@ -1026,7 +1048,7 @@ pytest
 pytest tests/integration/test_acceptance_live.py
 ```
 
-В среде разработки последний полный прогон на PostgreSQL 19 дал **124 passed** (включая live-тест, тесты последовательного обзвона/подтверждения ответа, TTS, графика смен, повторов и тихого окна, приёма и передачи смены). Для проверки миграций отдельно: `alembic upgrade head` и `alembic current` (миграции `0001_initial` → `0007_shift_handover` проверены на PostgreSQL 19, включая `downgrade 0006_alarm_repeats` и повторный `upgrade head`).
+В среде разработки последний полный прогон на PostgreSQL 19 дал **126 passed** (включая live-тест, тесты последовательного обзвона/подтверждения ответа, TTS, графика смен, повторов и тихого окна, приёма и передачи смены, ограничений удалённого открытия дверей). Для проверки миграций отдельно: `alembic upgrade head` и `alembic current` (миграции `0001_initial` → `0008_door_limits` проверены на PostgreSQL 19, включая `downgrade 0007_shift_handover`/`0006_alarm_repeats` и повторный `upgrade head`).
 
 > В `docker-compose.yml` порт PostgreSQL не опубликован на хост. Для тестов с PostgreSQL из Compose опубликуйте порт `5432` в локальной конфигурации или запускайте тесты против отдельного локального PostgreSQL, как в примере выше.
 
@@ -1076,15 +1098,16 @@ docker compose start api worker beat simulator
 
 **Проверено в ходе разработки:**
 
-- PostgreSQL 19: миграции `0001_initial` → `0002_specialists_call` → `0003_camera_health` → `0004_call_confirm` → `0005_schedule` → `0006_alarm_repeats` → `0007_shift_handover`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (**124 passed**) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
+- PostgreSQL 19: миграции `0001_initial` → `0002_specialists_call` → `0003_camera_health` → `0004_call_confirm` → `0005_schedule` → `0006_alarm_repeats` → `0007_shift_handover` → `0008_door_limits`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (**126 passed**) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
 - Последовательный обзвон и подтверждение ответа (миграция `0004_call_confirm`): звонки идут строго по одному на аварию, круг эскалации из `NOTIFY_CALL_ESCALATION`, таймаут `NOTIFY_CALL_STEP_SECONDS` → `no_answer`, ответ по AMI-событиям (`OriginateResponse`/`Hangup`/`answer`) → `answered` и отмена остальных номеров (`skipped`), исчерпание → `exhausted`, журнал `/api/v1/admin/alarm-calls`; проверено интеграционными тестами на PostgreSQL и local TCP/HTTP-моках AMI/AJAM, **реальная АТС и реальные AMI-события не проверялись** (раздел 16.4).
 - График смен и дежурств (миграция `0005_schedule`): модель `ScheduleEntry`, API `/api/v1/admin/schedule` + `/now`, вкладка «График смен» в `/admin`, проверка пересечений записей сотрудника и единственности дежурного в scope, приоритет дежурного/сменного в первом круге обзвона, `call_order` в `NotificationDelivery`, аудит без персональных данных — проверено интеграционными тестами `test_schedule.py`.
 - Повторы по необработанным авариям и тихое окно (миграция `0006_alarm_repeats`): поля повторов в `alarms`, `notification_deliveries.alarm_id`/`repeat_index`, `alarm_calls.close_reason`; `services/alarm_repeats.py` и `services/quiet_hours.py`; остановка повторов и обзвона при квитировании (включая пакетное), восстановлении, понижении до `warn`, по лимиту; отложенная отправка некритичных уведомлений `warn`/`skud`/`energy` до конца тихого окна (окно через полночь в `SHIFT_TIMEZONE`), аварии и тестовые отправки не откладываются; аудит без телефонов и текста — проверено интеграционными тестами `test_alarm_repeats.py` на PostgreSQL 19.
 - Приём и передача смены (миграция `0007_shift_handover`): модель `ShiftHandover`, API `/api/v1/shifts` (`/current`, `POST`, журнал, запись, JSON и CSV отчёта о передаче) и `/api/v1/admin/shifts`; серверные чек-листы, запрет повторной записи в ту же смену (`409`), сменный отчёт `Report(kind=shift, state=handover)` со сводкой (объекты, активные аварии, действия, заметки), RBAC (`DISPATCHER`/`SUPERVISOR` — запись, `OBSERVER` — только просмотр), панель «Приём и передача смены» на странице «Сменный отчёт» серверного UI и вкладка «Смены» в админ-панели, аудит `shift.accept`/`shift.handover` — проверено интеграционными тестами `test_shifts.py` на PostgreSQL 19.
+- Ограничения удалённого открытия двери (миграция `0008_door_limits`): запрет/окно/группа точки доступа, признак «ведётся график» и группа сотрудника, проверка «на смене/дежурстве» по `ScheduleEntry`, тихое окно с подтверждением и подробной причиной, лимит частоты открытий на сотрудника (по БД); `GET /api/v1/skud/door-limits`, коды `DOOR_OPEN_BLOCKED`, `DOOR_OPEN_OUTSIDE_WINDOW`, `DOOR_ACCESS_GROUP_FORBIDDEN`, `DOOR_NOT_ON_DUTY`, `DOOR_OPEN_QUIET_HOURS`, `DOOR_OPEN_QUIET_REASON_TOO_SHORT`, `DOOR_OPEN_RATE_LIMITED`, аудит `skud.door_open_blocked`; UI-подсказки и чекбокс подтверждения в окне открытия, поля в админке — проверено интеграционными тестами `test_door_limits.py` на PostgreSQL 19.
 - Закрытие 11 пунктов аудита (новые тесты в `tests/integration/test_audit_fixes.py` и `tests/security/test_security.py`): админ-API и вкладка правил уведомлений; рабочие правила `skud`/`energy` (доставка через outbox с throttle); фоновый healthcheck камер с таймаутом и экспоненциальным backoff (`0003_camera_health`); `test-connection` камер и контроллеров как фоновая задача (202 + `/test-connection/status`) с таймаутом и аудитом; воспроизведение камер (`simulated-stream` только по подписанному playback-токену, `GatewayCameraAdapter` использует код потока); идемпотентность `skud/states` и `camera/states` по `Idempotency-Key` (`replayed: true`, без дублей `CameraEvent`); `reports/shift/pdf` закрыт авторизацией и scope; `start.bat --demo` включает `SIMULATOR_ENABLED=true`; аудит интеграционных изменений состояний (`access_event.ingest`, `access_point.state_update`, `access_controller.state_update`, `camera.state_update`) с безопасными `before`/`after`; заголовки безопасности и HSTS для HTTPS; обновлён README (mTLS, заголовки, 5 правил vs 4 в автономном демо).
 - REST API и входы admin/user, раздельные cookie, роли и ограничения доступа к объектам, идемпотентность телеметрии/СКУД/команд дверей, аудит без секретов.
 - Обзвон MikoPBX: адаптер AJAM/AMI проверен unit-тестами с mock HTTP и локальным TCP-сервером (реальная АТС не использовалась), фоновый проход `run_background_once` с мок-AJAM, запись `queued` («вызов инициирован, ответ не подтверждён»), отключённое по умолчанию состояние (`MIKO_PBX_ENABLED=false`) даёт честную ошибку/ожидание, а не успех; специалисты `SPECIALIST` и журнал доставки проверены интеграционными тестами и CDP smoke (админка: столбцы «Телефон»/«Обзвон», роль `SPECIALIST` в модалке; `/dashboard`: 5 правил, чекбокс «Обзвон (MikoPBX)», журнал доставки с сервера).
-- `start.bat --migrate-only` и локальный запуск `start.bat --demo --no-open` на Windows (PostgreSQL 19, порт 55432): API `/health/live` 200, `/openapi.json` — 129 операций (актуальная сборка); автономный `file://` по-прежнему показывает 12 карточек и 4 правила с новым чекбоксом обзвона.
+- `start.bat --migrate-only` и локальный запуск `start.bat --demo --no-open` на Windows (PostgreSQL 19, порт 55432): API `/health/live` 200, `/openapi.json` — 130 операций (актуальная сборка); автономный `file://` по-прежнему показывает 12 карточек и 4 правила с новым чекбоксом обзвона.
 - Серверный режим `dashboard.html` (генерируется из `index.html`) в headless Chrome (CDP): загрузка `/dashboard`, вход `demo.dispatcher`/`demo.observer`, карточки/разделы/вкладки, СКУД-модалка, заметки, аварии и квитирование, снимок, автозакрытие двери, скрытие демо-элементов, отсутствие токенов в `localStorage`/`sessionStorage`; автономный `file://` режим — 12 карточек без ошибок консоли.
 - Интеграционный API с реальными HTTP-запросами (в автотестах), JWT/refresh-ротация, WS-тикеты и закрытие `4401`.
 

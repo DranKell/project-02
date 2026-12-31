@@ -45,6 +45,11 @@ class AccessPoint(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     lock_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_simulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    # Remote door opening restrictions (section 11): access group, explicit prohibition and allowed time window.
+    access_group: Mapped[str] = mapped_column(String(64), nullable=False, default="", server_default="")
+    remote_open_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    remote_open_window_start: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    remote_open_window_end: Mapped[str | None] = mapped_column(String(5), nullable=True)
 
 
 class Person(UUIDPrimaryKeyMixin, TimestampMixin, Base):

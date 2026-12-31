@@ -23,6 +23,10 @@ class AccessPointOut(ORMModel):
     door_state: str
     lock_until: datetime | None = None
     simulated: bool = Field(validation_alias=AliasChoices("simulated", "is_simulated"))
+    access_group: str = ""
+    remote_open_blocked: bool = False
+    remote_open_window_start: str | None = None
+    remote_open_window_end: str | None = None
 
 
 class AccessEventOut(ORMModel):
@@ -75,6 +79,8 @@ class DoorCommandRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
     password: str = Field(min_length=1, max_length=256)
     open_seconds: int | None = Field(default=None, ge=1, le=30)
+    # Quiet hours (23:00-07:00 in SHIFT_TIMEZONE): the dispatcher explicitly confirms the emergency opening.
+    confirm_quiet_hours: bool = False
 
 
 class DoorCommandOut(ORMModel):

@@ -2476,7 +2476,8 @@ body.kiosk .srv-user, body.kiosk .srv-logout, body.kiosk #btn-srv-sync{display:n
     <p class="modal-desc" id="skud-modal-desc"></p>
     <div class="modal-info" id="skud-modal-info"></div>
     <div class="server-only" id="skud-modal-fields">
-      <label class="modal-field"><span>Причина команды (обязательно, не менее 3 символов)</span><textarea id="skud-modal-reason" maxlength="500" placeholder="Например: доставка запчастей, прибытие бригады подрядчика"></textarea></label>
+      <label class="modal-field"><span id="skud-modal-reason-label">Причина команды (обязательно, не менее 3 символов)</span><textarea id="skud-modal-reason" maxlength="500" placeholder="Например: доставка запчастей, прибытие бригады подрядчика"></textarea></label>
+      <label class="modal-field" id="skud-modal-quiet-field" hidden><span id="skud-modal-quiet-label">Тихое окно: подтверждение экстренного открытия</span><label style="display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12.5px;color:#fcd34d"><input type="checkbox" id="skud-modal-quiet-confirm"> Подтверждаю необходимость открытия в тихое окно (причина — не менее 15 символов)</label></label>
       <label class="modal-field"><span>Подтверждение паролем текущей учётной записи</span><input id="skud-modal-password" type="password" maxlength="256" autocomplete="current-password" placeholder="Текущий пароль"></label>
     </div>
     <div class="modal-warn" id="skud-modal-warn"></div>
@@ -9441,6 +9442,7 @@ const SRV = {
   syncFailures: 0, rooms: {}, refreshPromise: null, lastSyncAt: 0
 };
 let SHIFT = { data: null, loadedAt: 0, loading: false, viewingReport: null };
+let DOOR_LIMITS = { data: null, loadedAt: 0, loading: false };
 const ROLE_MAP = { ADMIN: 'supervisor', SUPERVISOR: 'supervisor', DISPATCHER: 'dispatcher', OBSERVER: 'observer' };
 const ROLE_LABELS = { ADMIN: 'Администратор', SUPERVISOR: 'Начальник смены', DISPATCHER: 'Диспетчер', OBSERVER: 'Наблюдатель' };
 const srvHouseByAp = new Map();
@@ -11135,6 +11137,31 @@ async function srvLogAddNote() {
   } finally { if (btn) btn.disabled = !role().canNote; }
 }
 
+async function srvLoadDoorLimits(force) {
+  if (!SERVER_MODE || DOOR_LIMITS.loading) return DOOR_LIMITS.data;
+  if (!force && DOOR_LIMITS.data && Date.now() - DOOR_LIMITS.loadedAt < 30000) return DOOR_LIMITS.data;
+  DOOR_LIMITS.loading = true;
+  try {
+    DOOR_LIMITS.data = await srvHttp('GET', '/skud/door-limits');
+    DOOR_LIMITS.loadedAt = Date.now();
+  } catch (e) { /* ограничения не критичны для открытия окна: сервер проверит их при команде */ }
+  finally { DOOR_LIMITS.loading = false; }
+  return DOOR_LIMITS.data;
+}
+function doorLimitsHint(h) {
+  const dl = DOOR_LIMITS.data; if (!dl || !h) return '';
+  const bits = [];
+  const u = dl.user || {};
+  if (dl.require_on_duty) {
+    if (u.schedule_enforced && !(u.on_duty_house_ids || []).includes(h.id)) bits.push('вы не на смене/дежурстве по графику — сервер отклонит открытие (403)');
+    else if (u.schedule_enforced) bits.push('вы на смене/дежурстве');
+  }
+  const qh = dl.quiet_hours || {};
+  if (qh.enabled && qh.active) bits.push(`тихое окно ${qh.start}–${qh.end}: нужно отдельное подтверждение и причина не менее ${qh.min_reason_length} символов`);
+  const rl = dl.rate_limit || {};
+  if (rl.count > 0) bits.push(`лимит: не более ${rl.count} открытий за ${Math.round((rl.window_seconds || 600) / 60)} мин`);
+  return bits.length ? `<div class="modal-note">${esc(bits.join(' · '))}</div>` : '';
+}
 function openSkudConfirmServer(houseId, doorIdx, trigger) {
   if (!canDo('canDoor', 'Удалённое открытие двери')) return;
   const h = houseById(houseId), def = SKUD_DOORS[doorIdx];
@@ -11151,32 +11178,50 @@ function openSkudConfirmServer(houseId, doorIdx, trigger) {
   }
   const bd = $('#skud-modal');
   if (!bd) return;
-  skud.modal = { houseId, doorIdx, trigger: trigger || document.activeElement, mode: 'server', busy: false, ap: d.ap };
+  const ap = d.ap;
+  skud.modal = { houseId, doorIdx, trigger: trigger || document.activeElement, mode: 'server', busy: false, ap };
   const ic = $('#skud-modal-icon');
   if (ic) ic.innerHTML = SKUD_SVG_REMOTE_CMD;
   $('#skud-modal-title').textContent = 'Удалённое открытие двери';
   $('#skud-modal-sub').textContent = `${h.name} · ${def.name}`;
-  const sec = d.ap.default_open_seconds || 5;
+  const sec = ap.default_open_seconds || 5;
   $('#skud-modal-desc').innerHTML = `Сервер отправит команду на точку доступа <b>«${esc(def.short)}»</b>. При подтверждении контроллера замок будет разблокирован на <b>${sec} с</b>; при отсутствии подтверждения состояние станет «неизвестно».`;
-  const ro = d.ap.remote_open_enabled ? 'разрешено' : 'запрещено';
+  const ro = ap.remote_open_enabled ? (ap.remote_open_blocked ? 'запрещено настройками точки' : 'разрешено') : 'запрещено';
+  const winTxt = ap.remote_open_window_start && ap.remote_open_window_end ? `${ap.remote_open_window_start}–${ap.remote_open_window_end}` : '';
   $('#skud-modal-info').innerHTML =
     `<div class="mi-row"><span>Объект</span><b>${esc(h.name)}</b></div>` +
     `<div class="mi-row"><span>Адрес</span><b>${esc(h.address)}</b></div>` +
-    `<div class="mi-row"><span>Пост доступа</span><b>${esc(d.ap.name || def.name)} <span class="obs-tag">${esc(d.ap.code || def.key)}</span></b></div>` +
-    `<div class="mi-row"><span>Контроллер</span><b>${esc(d.ap.connection_state || 'unknown')} · ${d.ap.simulated ? 'симулятор' : 'реальный'}</b></div>` +
-    `<div class="mi-row"><span>Удалённое открытие</span><b>${ro}</b></div>` +
+    `<div class="mi-row"><span>Пост доступа</span><b>${esc(ap.name || def.name)} <span class="obs-tag">${esc(ap.code || def.key)}</span></b></div>` +
+    `<div class="mi-row"><span>Контроллер</span><b>${esc(ap.connection_state || 'unknown')} · ${ap.simulated ? 'симулятор' : 'реальный'}</b></div>` +
+    `<div class="mi-row"><span>Удалённое открытие</span><b>${ro}${winTxt ? ' · окно ' + esc(winTxt) : ''}${ap.access_group ? ' · группа «' + esc(ap.access_group) + '»' : ''}</b></div>` +
     `<div class="mi-row"><span>Текущее состояние</span><b>${lockChipHtml(d.state, null, null)}</b></div>` +
-    `<div class="mi-row"><span>Инициатор</span><b>${esc(SRV.user ? (SRV.user.full_name || SRV.user.login) : roleLabel())}</b></div>`;
-  $('#skud-modal-warn').innerHTML = `<b>Серверная команда.</b> Требуются причина и подтверждение паролем. Каждая команда фиксируется в журнале действий и аудите; при <b>${d.ap.simulated ? 'симуляторе' : 'реальном контроллере'}</b> успех засчитывается только после подтверждения.`;
+    `<div class="mi-row"><span>Инициатор</span><b>${esc(SRV.user ? (SRV.user.full_name || SRV.user.login) : roleLabel())}</b></div>` +
+    (DOOR_LIMITS.data ? '' : `<div class="mi-row"><span>Ограничения</span><b class="obs-tag">загрузка…</b></div>`);
+  $('#skud-modal-warn').innerHTML = `<b>Серверная команда.</b> Требуются причина и подтверждение паролем. Каждая команда фиксируется в журнале действий и аудите; при <b>${ap.simulated ? 'симуляторе' : 'реальном контроллере'}</b> успех засчитывается только после подтверждения.` + doorLimitsHint(h);
   const rz = $('#skud-modal-reason'), pw = $('#skud-modal-password'), err = $('#skud-modal-err');
   if (rz) rz.value = ''; if (pw) pw.value = '';
   if (err) { err.hidden = true; err.textContent = ''; }
+  const qf = $('#skud-modal-quiet-field'), qc = $('#skud-modal-quiet-confirm'), ql = $('#skud-modal-quiet-label'), rlab = $('#skud-modal-reason-label');
+  const qh = (DOOR_LIMITS.data && DOOR_LIMITS.data.quiet_hours) || {};
+  if (qf) qf.hidden = !(qh.enabled && qh.active);
+  if (qc) qc.checked = false;
+  if (ql) ql.textContent = `Тихое окно ${qh.start || '23:00'}–${qh.end || '07:00'}: подтверждение экстренного открытия (причина — не менее ${qh.min_reason_length || 15} символов)`;
+  if (rlab) rlab.textContent = (qh.enabled && qh.active) ? `Причина команды (в тихое окно — не менее ${qh.min_reason_length || 15} символов)` : 'Причина команды (обязательно, не менее 3 символов)';
   const cf = $('#skud-modal-confirm');
   if (cf) { cf.className = 'btn btn-warn'; cf.disabled = false; cf.textContent = `Открыть дверь на ${sec} с`; }
   bd.hidden = false;
   // Повторно открываемое окно после режима закрытия могло оставить другую подпись; поля уже очищены.
   document.body.classList.add('modal-open');
   requestAnimationFrame(() => { const c = $('#skud-modal-reason'); if (c) c.focus(); });
+  // Ограничения подгружаем в фоне и уточняем подсказку в окне.
+  srvLoadDoorLimits(true).then(dl => {
+    if (!dl || !skud.modal || skud.modal.mode !== 'server' || skud.modal.doorIdx !== doorIdx || skud.modal.houseId !== houseId) return;
+    const qh2 = dl.quiet_hours || {};
+    if (qf) qf.hidden = !(qh2.enabled && qh2.active);
+    if (ql) ql.textContent = `Тихое окно ${qh2.start || '23:00'}–${qh2.end || '07:00'}: подтверждение экстренного открытия (причина — не менее ${qh2.min_reason_length || 15} символов)`;
+    if (rlab) rlab.textContent = (qh2.enabled && qh2.active) ? `Причина команды (в тихое окно — не менее ${qh2.min_reason_length || 15} символов)` : 'Причина команды (обязательно, не менее 3 символов)';
+    $('#skud-modal-warn').innerHTML = `<b>Серверная команда.</b> Требуются причина и подтверждение паролем. Каждая команда фиксируется в журнале действий и аудите; при <b>${ap.simulated ? 'симуляторе' : 'реальном контроллере'}</b> успех засчитывается только после подтверждения.` + doorLimitsHint(h);
+  }).catch(() => {});
 }
 async function confirmSkudOpenServer() {
   const m = skud.modal;
@@ -11188,7 +11233,17 @@ async function confirmSkudOpenServer() {
   const reasonEl = $('#skud-modal-reason'), pwEl = $('#skud-modal-password'), errEl = $('#skud-modal-err');
   const reason = reasonEl ? reasonEl.value.trim() : '', password = pwEl ? pwEl.value : '';
   const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.hidden = false; } };
-  if (reason.length < 3) { showErr('Укажите причину команды (не менее 3 символов).'); if (reasonEl) reasonEl.focus(); return; }
+  const qcEl = $('#skud-modal-quiet-confirm'), qfEl = $('#skud-modal-quiet-field');
+  const qh = (DOOR_LIMITS.data && DOOR_LIMITS.data.quiet_hours) || {};
+  const quietActive = !!(qh.enabled && qh.active);
+  const quietConfirmed = !!(qcEl && qcEl.checked);
+  const minReason = quietActive ? Math.max(3, qh.min_reason_length || 15) : 3;
+  if (reason.length < minReason) {
+    showErr(quietActive ? `В тихое окно укажите подробную причину открытия (не менее ${minReason} символов).` : 'Укажите причину команды (не менее 3 символов).');
+    if (reasonEl) reasonEl.focus();
+    return;
+  }
+  if (quietActive && !quietConfirmed) { showErr('В тихое окно подтвердите необходимость экстренного открытия (флажок подтверждения).'); if (qcEl) qcEl.focus(); return; }
   if (!password) { showErr('Введите текущий пароль для подтверждения команды.'); if (pwEl) pwEl.focus(); return; }
   if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
   m.busy = true;
@@ -11200,7 +11255,7 @@ async function confirmSkudOpenServer() {
   try {
     const res = await srvHttp('POST', '/skud/access-points/' + encodeURIComponent(ap.id) + '/remote-open', {
       headers: { 'Idempotency-Key': idem },
-      body: { confirm: true, reason, password, open_seconds: ap.default_open_seconds || 5 }
+      body: { confirm: true, reason, password, open_seconds: ap.default_open_seconds || 5, confirm_quiet_hours: quietActive && quietConfirmed }
     });
     // Пароль больше не нужен
     if (pwEl) pwEl.value = '';

@@ -304,6 +304,9 @@ async def create_door_command(db: AsyncSession, *, principal: Principal, point_i
         raise ForbiddenError("Нет доступа к котельной")
     if command == "open" and not point.remote_open_enabled:
         raise ForbiddenError("Удалённое открытие для этой точки доступа отключено")
+    if command == "open":
+        # Restrictions of remote door opening (section 11): point block/window/group, on-duty schedule, quiet hours, rate limit.
+        await _check_open_restrictions(db, principal=principal, point=point, reason=reason, payload=payload, info=info, now=now, idempotency_key=idempotency_key)
     controller = await db.get(AccessController, point.controller_id)
     if controller is None:
         raise NotFoundError("Контроллер СКУД не найден")
@@ -382,6 +385,55 @@ async def _principal_house_set(db: AsyncSession, principal: Principal) -> set[uu
     if principal.realm != "user":
         return set()
     return set(await user_house_ids(db, principal.id))
+
+
+async def _audit_door_blocked(db: AsyncSession, *, principal, db_idempotency: str, point: AccessPoint, payload: dict, reason: str, code: str, message: str, info: ClientInfo | None, now) -> None:
+    """Audit a blocked remote opening attempt (no secrets) and commit it before the caller raises."""
+    try:
+        await write_audit(
+            db, action="skud.door_open_blocked", entity_type="access_point", entity_id=point.id, house_id=point.house_id,
+            after={"command": "open", "code": code, "message": message[:200], "reason": reason[:200], "actor": principal.full_name or principal.login,
+                   "point": point.code, "access_group": point.access_group or None, "idempotency_key": db_idempotency[:64],
+                   "confirm_quiet_hours": bool(payload.get("confirm_quiet_hours"))},
+            actor=principal, info=info, created_at=now,
+        )
+        await db.commit()
+    except Exception:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+
+
+async def _check_open_restrictions(db: AsyncSession, *, principal: Principal, point: AccessPoint, reason: str, payload: dict, info: ClientInfo | None, now, idempotency_key: str = "") -> None:
+    """Server-side restrictions before creating a remote-open command (section 11)."""
+    from app.services import door_limits as dl
+
+    async def blocked(code: str, message: str, exc: AppError) -> None:
+        await _audit_door_blocked(db, principal=principal, db_idempotency=str(idempotency_key or ""), point=point, payload=payload, reason=reason, code=code, message=message, info=info, now=now)
+        raise exc
+
+    s = get_settings()
+    if bool(point.remote_open_blocked):
+        await blocked("DOOR_OPEN_BLOCKED", "Удалённое открытие этой точки доступа запрещено настройками точки", AppError("Удалённое открытие этой точки доступа запрещено настройками точки", status_code=409, code="DOOR_OPEN_BLOCKED", details=[{"access_point_id": str(point.id), "point": point.code}]))
+    if point.remote_open_window_start and point.remote_open_window_end:
+        if not dl.in_window(now, point.remote_open_window_start, point.remote_open_window_end, s.SHIFT_TIMEZONE):
+            msg = f"Удалённое открытие точки разрешено только с {point.remote_open_window_start} до {point.remote_open_window_end} ({s.SHIFT_TIMEZONE})"
+            await blocked("DOOR_OPEN_OUTSIDE_WINDOW", msg, AppError(msg, status_code=409, code="DOOR_OPEN_OUTSIDE_WINDOW", details=[{"access_point_id": str(point.id), "window": f"{point.remote_open_window_start}-{point.remote_open_window_end}", "timezone": s.SHIFT_TIMEZONE}]))
+    # The user must be allowed to work with this access group (if both the user and the point have a group set).
+    user = await db.get(User, principal.id) if principal.id else None
+    user_group = ((getattr(user, "access_group", "") or "") if user is not None else "").strip()
+    if point.access_group and user_group and user_group != point.access_group:
+        msg = "Нет доступа к группе точек доступа этой двери"
+        await blocked("DOOR_ACCESS_GROUP_FORBIDDEN", msg, AppError(msg, status_code=403, code="DOOR_ACCESS_GROUP_FORBIDDEN", details=[{"access_point_id": str(point.id)}]))
+    # Restrictions by schedule (on duty), quiet hours and rate limit.
+    try:
+        await dl.door_open_blocked(
+            db, principal=principal, user_id=principal.id, house_id=point.house_id, reason=reason,
+            quiet_confirmed=bool(payload.get("confirm_quiet_hours")), now=now, user=user,
+        )
+    except AppError as exc:
+        await blocked(exc.code, exc.message, exc)
 
 
 async def finalize_command(db: AsyncSession, cmd: DoorCommand, point: AccessPoint, controller: AccessController, result: CommandResult, *, info: ClientInfo | None = None, principal: Principal | None = None) -> None:

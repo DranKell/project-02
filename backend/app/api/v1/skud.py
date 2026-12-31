@@ -15,8 +15,44 @@ from app.schemas.skud import AccessEventOut, AccessPointOut, DoorCommandOut, Doo
 from app.services.context import Principal, client_info, utcnow
 from app.services.houses import assert_house_access
 from app.services.skud import create_door_command, presence, skud_summary
+from app.core.config import get_settings
 
 router = APIRouter(prefix="/skud", tags=["skud"])
+
+
+@router.get("/door-limits", summary="Ограничения удалённого открытия дверей (график, тихое окно, лимит)")
+async def door_limits(principal: Principal = Depends(get_user), db: AsyncSession = Depends(get_db)):
+    """Public (no secrets) description of remote door opening restrictions: schedule requirement,
+    quiet-hours window, rate limit and the current on-duty state of the user for their houses."""
+    from app.services import door_limits as dl
+
+    now = utcnow()
+    s = get_settings()
+    data = dl.door_limits_public_status(now=now, s=s)
+    from app.models.accounts import User
+    from app.models.schedule import ScheduleEntry
+
+    user = await db.get(User, principal.id)
+    data["user"] = {"id": str(principal.id), "role": principal.role, "has_schedule": bool(getattr(user, "has_schedule", False)), "access_group": (getattr(user, "access_group", "") or "") if user else ""}
+    # Which houses the user is on duty/shift for right now.
+    houses_on_duty: list[str] = []
+    if data["require_on_duty"] and user is not None:
+        has_entries = bool((await db.execute(select(ScheduleEntry.id).where(ScheduleEntry.user_id == user.id).limit(1))).scalar_one_or_none())
+        if data["user"]["has_schedule"] or has_entries:
+            from app.services.auth import user_house_ids
+
+            for hid in await user_house_ids(db, user.id):
+                if await dl.on_duty(db, user.id, hid, now) is not None:
+                    houses_on_duty.append(str(hid))
+            data["user"]["on_duty_house_ids"] = houses_on_duty
+            data["user"]["schedule_enforced"] = True
+        else:
+            data["user"]["on_duty_house_ids"] = None
+            data["user"]["schedule_enforced"] = False
+    else:
+        data["user"]["schedule_enforced"] = False
+        data["user"]["on_duty_house_ids"] = None
+    return data
 
 
 @router.get("/summary", response_model=SkudSummaryOut, summary="Сводка СКУД по доступным объектам")
@@ -34,7 +70,7 @@ async def list_points(house_id: uuid.UUID | None = None, principal: Principal = 
     if not scope:
         return []
     rows = list((await db.execute(select(AccessPoint).where(AccessPoint.house_id.in_(scope)).order_by(AccessPoint.house_id, AccessPoint.sort_order, AccessPoint.code))).scalars().all())
-    return [{"id": a.id, "house_id": a.house_id, "controller_id": a.controller_id, "code": a.code, "name": a.name, "kind": a.kind, "location": a.location, "remote_open_enabled": a.remote_open_enabled, "default_open_seconds": a.default_open_seconds, "connection_state": a.connection_state, "lock_state": a.lock_state, "door_state": a.door_state, "lock_until": a.lock_until, "simulated": a.is_simulated} for a in rows]
+    return [{"id": a.id, "house_id": a.house_id, "controller_id": a.controller_id, "code": a.code, "name": a.name, "kind": a.kind, "location": a.location, "remote_open_enabled": a.remote_open_enabled, "default_open_seconds": a.default_open_seconds, "connection_state": a.connection_state, "lock_state": a.lock_state, "door_state": a.door_state, "lock_until": a.lock_until, "simulated": a.is_simulated, "access_group": a.access_group or "", "remote_open_blocked": bool(a.remote_open_blocked), "remote_open_window_start": a.remote_open_window_start, "remote_open_window_end": a.remote_open_window_end} for a in rows]
 
 
 @router.get("/access-points/{point_id}", response_model=AccessPointOut, summary="Точка доступа")
@@ -43,7 +79,7 @@ async def get_point(point_id: uuid.UUID, principal: Principal = Depends(get_user
     if ap is None:
         raise NotFoundError("Точка доступа не найдена")
     await assert_house_access(db, principal, ap.house_id)
-    return {"id": ap.id, "house_id": ap.house_id, "controller_id": ap.controller_id, "code": ap.code, "name": ap.name, "kind": ap.kind, "location": ap.location, "remote_open_enabled": ap.remote_open_enabled, "default_open_seconds": ap.default_open_seconds, "connection_state": ap.connection_state, "lock_state": ap.lock_state, "door_state": ap.door_state, "lock_until": ap.lock_until, "simulated": ap.is_simulated}
+    return {"id": ap.id, "house_id": ap.house_id, "controller_id": ap.controller_id, "code": ap.code, "name": ap.name, "kind": ap.kind, "location": ap.location, "remote_open_enabled": ap.remote_open_enabled, "default_open_seconds": ap.default_open_seconds, "connection_state": ap.connection_state, "lock_state": ap.lock_state, "door_state": ap.door_state, "lock_until": ap.lock_until, "simulated": ap.is_simulated, "access_group": ap.access_group or "", "remote_open_blocked": bool(ap.remote_open_blocked), "remote_open_window_start": ap.remote_open_window_start, "remote_open_window_end": ap.remote_open_window_end}
 
 
 @router.get("/events", response_model=list[AccessEventOut], summary="События доступа")

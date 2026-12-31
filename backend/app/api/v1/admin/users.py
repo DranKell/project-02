@@ -21,6 +21,10 @@ from app.services.context import Principal, client_info
 router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
 
+def _clean_access_group(value: str | None) -> str:
+    return str(value or "").strip()[:64]
+
+
 def _clean_phone(value: str | None) -> str | None:
     """Normalize an optional phone; reject non-empty garbage instead of silently dropping it."""
     if value is None:
@@ -39,6 +43,7 @@ async def _user_out(db: AsyncSession, user: User) -> dict:
     return {
         "id": user.id, "login": user.login, "full_name": user.full_name, "role": user.role, "is_active": user.is_active,
         "phone": user.phone, "alarm_call_enabled": bool(user.alarm_call_enabled), "call_level": getattr(user, "call_level", None) or "main",
+        "has_schedule": bool(getattr(user, "has_schedule", False)), "access_group": getattr(user, "access_group", "") or "",
         "last_login_at": user.last_login_at, "created_at": user.created_at, "updated_at": user.updated_at, "house_ids": house_ids,
     }
 
@@ -72,10 +77,11 @@ async def create_user(payload: UserCreateRequest, request: Request, admin: Princ
         login=payload.login, password_hash=sec.hash_password(raw_password), full_name=payload.full_name, role=payload.role,
         is_active=payload.is_active, phone=phone, alarm_call_enabled=bool(payload.alarm_call_enabled),
         call_level=(payload.call_level or "main").strip().lower()[:32] or "main",
+        has_schedule=bool(payload.has_schedule), access_group=_clean_access_group(payload.access_group),
     )
     db.add(user)
     await db.flush()
-    await write_audit(db, action="user.create", entity_type="user", entity_id=user.id, after={"login": user.login, "full_name": user.full_name, "role": user.role, "is_active": user.is_active, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled, "call_level": getattr(user, "call_level", None) or "main"}, actor=admin, info=client_info(request))
+    await write_audit(db, action="user.create", entity_type="user", entity_id=user.id, after={"login": user.login, "full_name": user.full_name, "role": user.role, "is_active": user.is_active, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled, "call_level": getattr(user, "call_level", None) or "main", "has_schedule": user.has_schedule, "access_group": user.access_group}, actor=admin, info=client_info(request))
     await db.commit()
     return await _user_out(db, user)
 
@@ -94,7 +100,7 @@ async def update_user(user_id: uuid.UUID, payload: UserUpdateRequest, request: R
     if user is None:
         raise NotFoundError("Пользователь не найден")
     info = client_info(request)
-    before = {"full_name": user.full_name, "role": user.role, "is_active": user.is_active, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled, "call_level": getattr(user, "call_level", None) or "main"}
+    before = {"full_name": user.full_name, "role": user.role, "is_active": user.is_active, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled, "call_level": getattr(user, "call_level", None) or "main", "has_schedule": bool(getattr(user, "has_schedule", False)), "access_group": getattr(user, "access_group", "") or ""}
     role_changed = payload.role is not None and payload.role != user.role
     if role_changed:
         if user.id == admin.id:
@@ -112,6 +118,10 @@ async def update_user(user_id: uuid.UUID, payload: UserUpdateRequest, request: R
         user.alarm_call_enabled = bool(payload.alarm_call_enabled)
     if payload.call_level is not None:
         user.call_level = (payload.call_level or "main").strip().lower()[:32] or "main"
+    if payload.has_schedule is not None:
+        user.has_schedule = bool(payload.has_schedule)
+    if payload.access_group is not None:
+        user.access_group = _clean_access_group(payload.access_group)
     if user.alarm_call_enabled and not user.phone:
         raise ValidationError("Для обзвона укажите номер телефона специалиста")
     if payload.is_active is not None and payload.is_active != user.is_active:
@@ -121,7 +131,7 @@ async def update_user(user_id: uuid.UUID, payload: UserUpdateRequest, request: R
         if not payload.is_active:
             await auth_svc.revoke_user_sessions(db, user.id, "deactivated")
     await db.flush()
-    after = {"full_name": user.full_name, "role": user.role, "is_active": user.is_active, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled, "call_level": getattr(user, "call_level", None) or "main"}
+    after = {"full_name": user.full_name, "role": user.role, "is_active": user.is_active, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled, "call_level": getattr(user, "call_level", None) or "main", "has_schedule": bool(getattr(user, "has_schedule", False)), "access_group": getattr(user, "access_group", "") or ""}
     await write_audit(db, action="user.update", entity_type="user", entity_id=user.id, before=before, after=after, actor=admin, info=info)
     if role_changed:
         await write_audit(db, action="user.role_change", entity_type="user", entity_id=user.id, before={"role": before["role"]}, after={"role": user.role}, actor=admin, info=info)

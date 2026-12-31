@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
@@ -26,6 +26,11 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     alarm_call_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Escalation ring for alarm calling of SPECIALIST users: main (first ring), backup (second ring), ...
     call_level: Mapped[str] = mapped_column(String(32), nullable=False, default="main")
+    # Is there a schedule entry for this user at all: when the schedule is maintained, an employee who is not on
+    # shift/duty cannot open doors remotely (section 11); an employee with an empty schedule is not restricted by time.
+    has_schedule: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # Access group for remote door opening (empty = no group restriction; filled = must match the point's group).
+    access_group: Mapped[str] = mapped_column(String(64), nullable=False, default="", server_default="")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 

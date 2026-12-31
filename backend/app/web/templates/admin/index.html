@@ -103,6 +103,8 @@
       <label>Телефон для обзвона<input id="u-phone" maxlength="32" placeholder="+7 900 000-00-00 (для специалиста обязательно)"></label>
       <label class="inline" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="u-call"> Обзвон при аварии</label>
       <label>Уровень обзвона (call_level)<input id="u-call-level" list="u-call-levels" maxlength="32" placeholder="main / backup"></label>
+      <label>Группа доступа удалённого открытия<input id="u-access-group" maxlength="64" placeholder="пусто — без ограничения по группе"></label>
+      <label class="inline" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="u-has-schedule"> Ведётся график смен (удалённое открытие только на смене/дежурстве)</label>
     </div>
     <datalist id="u-call-levels"><option value="main"></option><option value="backup"></option></datalist>
     <fieldset id="u-access-box"><legend>Доступные котельные</legend><div id="u-houses" class="checks"></div></fieldset>

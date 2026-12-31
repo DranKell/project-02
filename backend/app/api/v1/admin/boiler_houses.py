@@ -55,7 +55,7 @@ def _controller_dict(c: AccessController) -> dict:
 
 
 def _ap_dict(a: AccessPoint) -> dict:
-    return {"id": a.id, "house_id": a.house_id, "controller_id": a.controller_id, "code": a.code, "name": a.name, "kind": a.kind, "location": a.location, "remote_open_enabled": a.remote_open_enabled, "default_open_seconds": a.default_open_seconds, "connection_state": a.connection_state, "lock_state": a.lock_state, "door_state": a.door_state, "sort_order": a.sort_order, "simulated": a.is_simulated}
+    return {"id": a.id, "house_id": a.house_id, "controller_id": a.controller_id, "code": a.code, "name": a.name, "kind": a.kind, "location": a.location, "remote_open_enabled": a.remote_open_enabled, "default_open_seconds": a.default_open_seconds, "connection_state": a.connection_state, "lock_state": a.lock_state, "door_state": a.door_state, "sort_order": a.sort_order, "simulated": a.is_simulated, "access_group": a.access_group or "", "remote_open_blocked": bool(a.remote_open_blocked), "remote_open_window_start": a.remote_open_window_start, "remote_open_window_end": a.remote_open_window_end}
 
 
 def _turbine_dict(t: Turbine) -> dict:
@@ -427,7 +427,7 @@ async def create_point(house_id: uuid.UUID, payload: AccessPointCreate, request:
     if dup is not None:
         raise ValidationError("Дублирующийся код точки доступа", [{"loc": ["code"], "msg": payload.code, "type": "duplicate_code"}])
     sim = ctrl.adapter_type == "simulator"
-    ap = AccessPoint(house_id=house_id, controller_id=ctrl.id, code=payload.code, name=payload.name, kind=payload.kind, location=payload.location, remote_open_enabled=payload.remote_open_enabled, default_open_seconds=payload.default_open_seconds, connection_state="online" if sim else "unknown", lock_state="locked" if sim else "unknown", door_state="closed" if sim else "unknown", sort_order=payload.sort_order, is_simulated=sim)
+    ap = AccessPoint(house_id=house_id, controller_id=ctrl.id, code=payload.code, name=payload.name, kind=payload.kind, location=payload.location, remote_open_enabled=payload.remote_open_enabled, default_open_seconds=payload.default_open_seconds, connection_state="online" if sim else "unknown", lock_state="locked" if sim else "unknown", door_state="closed" if sim else "unknown", sort_order=payload.sort_order, is_simulated=sim, access_group=payload.access_group or "", remote_open_blocked=bool(payload.remote_open_blocked), remote_open_window_start=payload.remote_open_window_start, remote_open_window_end=payload.remote_open_window_end)
     db.add(ap)
     await db.flush()
     await bump_version(db, h, None)
@@ -453,7 +453,21 @@ async def update_point(house_id: uuid.UUID, point_id: str, payload: AccessPointU
     h = await get_house_or_404(db, house_id)
     a = await _child_point(db, house_id, point_id)
     before = _ap_dict(a)
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    # A window is stored in pairs: setting a boundary requires the other one (either in the same request or
+    # already stored); clearing both boundaries is done by sending null for each.
+    has_ws, has_we = "remote_open_window_start" in data, "remote_open_window_end" in data
+    ws = data.get("remote_open_window_start", a.remote_open_window_start)
+    we = data.get("remote_open_window_end", a.remote_open_window_end)
+    if has_ws != has_we:
+        if (ws is None and has_ws and we is None) or (we is None and has_we and ws is None):
+            data["remote_open_window_start"] = None
+            data["remote_open_window_end"] = None
+        elif (has_ws and we is None) or (has_we and ws is None):
+            raise ValidationError("Укажите обе границы окна удалённого открытия (или очистите обе)")
+    if ws is not None and we is not None and ws == we:
+        raise ValidationError("Начало и конец окна не могут совпадать")
+    for k, v in data.items():
         setattr(a, k, v)
     await db.flush()
     await bump_version(db, h, _parse_if_match(if_match))
