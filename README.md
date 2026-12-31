@@ -23,14 +23,14 @@
 
 FastAPI (backend/app)
   ├─ /api/v1/auth/admin/*, /api/v1/auth/user/*  → раздельные входы, refresh-cookie, access JWT в памяти
-  ├─ /api/v1/houses, /alarms, /skud, /energy, /reports, /telemetry, /cameras, /notification-rules, /notification-deliveries
+  ├─ /api/v1/houses, /alarms, /skud, /energy, /reports, /shifts, /telemetry, /cameras, /notification-rules, /notification-deliveries
   ├─ /api/v1/admin/*   → пользователи (включая SPECIALIST — специалистов оповещения), котельные, подключения, люди/карты, аудит
   ├─ /api/v1/integrations/{source_code}/* → приём телеметрии и событий СКУД по ключу источника
   ├─ /api/v1/ws?ticket=…                 → WebSocket по одноразовому тикету
   └─ /api/v1/…         → единый конверт ошибок {error:{code,message,details,request_id}}
 
 PostgreSQL 16+ (в Docker Compose) / 19 (локальная проверка)
-  ├─ SQLAlchemy 2 async + asyncpg, Alembic (0001_initial → 0006_alarm_repeats)
+  ├─ SQLAlchemy 2 async + asyncpg, Alembic (0001_initial → 0007_shift_handover)
   ├─ transactional outbox → WebSocket-события и уведомления
   └─ журнал аудита append-only (триггер в PostgreSQL)
 
@@ -336,7 +336,7 @@ stop.bat --docker          :: остановить контейнеры Docker C
 
 `start.bat --docker` проверяет `docker compose`, готовит `backend\.env`, поднимает `docker compose up -d --build`, ждёт `/health/live`, выполняет `alembic upgrade head`, `scripts.seed_admin` и (при `DEMO_MODE=true`) `scripts.seed_demo` в контейнере `api`.
 
-> В среде разработки `start.bat --migrate-only` и полный локальный запуск `start.bat --demo --no-open` проверены на Windows с PostgreSQL 19 (порт 55432, `DATABASE_URL` из `backend\.env`): API ответил на `/health/live`, `/openapi.json` содержит 120 операций (актуальная сборка; 95 путей), браузерный smoke — см. раздел 12. Ветка `--docker` проверена только статически: Docker Compose в среде разработки не установлен.
+> В среде разработки `start.bat --migrate-only` и полный локальный запуск `start.bat --demo --no-open` проверены на Windows с PostgreSQL 19 (порт 55432, `DATABASE_URL` из `backend\.env`): API ответил на `/health/live`, `/openapi.json` содержит 129 операций (актуальная сборка; 103 пути), браузерный smoke — см. раздел 12. Ветка `--docker` проверена только статически: Docker Compose в среде разработки не установлен.
 
 ## 4. Миграции базы данных
 
@@ -404,7 +404,7 @@ ADMIN_LOGIN=admin ADMIN_PASSWORD='ЗаменитеНаДлинныйПароль
 |---|---|
 | `GET /docs` | Swagger UI |
 | `GET /redoc` | ReDoc |
-| `GET /openapi.json` | схема OpenAPI (актуальная сборка: 120 операций) |
+| `GET /openapi.json` | схема OpenAPI (актуальная сборка: 129 операций) |
 | `GET /health/live` | liveness: `200 {"status":"ok"}` |
 | `GET /health/ready` | готовность PostgreSQL и Redis; `200` или `503 {"status":"degraded",...}` |
 | `GET /` | редирект на `/login` |
@@ -662,6 +662,22 @@ curl -s -X PATCH -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: appli
 Повторная эскалация `warn → alarm` снова включает повторы (если лимит не исчерпан) и запускает обзвон с первого круга. Аудит: `alarm.repeat`, `alarm.repeat_stopped`, `notification.call_closed` — без телефонов, текста уведомлений и секретов. Настройки повторов отдаются в `call_status` (`repeat_enabled`, `repeat_interval_seconds`, `repeat_max`).
 
 **Тихое (ночное) окно.** При `NOTIFY_QUIET_HOURS_ENABLED=true` в интервале `NOTIFY_QUIET_START`–`NOTIFY_QUIET_END` (по умолчанию 23:00–07:00 в `SHIFT_TIMEZONE`) некритичные уведомления `warn`/`skud`/`energy` не отправляются, а получают статус `quiet_hours`, `next_attempt_at` = конец окна и описание в `last_message`; попытка при этом не расходуется. После окончания окна `process_due_deliveries` отправляет их как обычно. Аварии (`event_type=alarm`) и тестовые отправки (`rule_id IS NULL`) не откладываются никогда. Откладывание фиксируется в аудите `notification.quiet_deferred` без получателя, текста и персональных данных. Состояние окна отдают `quiet_hours` в `GET /api/v1/admin/notification-deliveries`, `POST /api/v1/admin/notification-deliveries/test` и `GET /api/v1/notification-deliveries`.
+
+### 9.7. Приём и передача смены, сменный отчёт
+
+Смена — фиксированное окно 08:00–20:00 (дневная) или 20:00–08:00 (ночная) в часовом поясе объекта (для «всех объектов» — `SHIFT_TIMEZONE`). Записи хранятся в таблице `shift_handovers` (миграция `0007_shift_handover`, время в UTC): `kind` = `accept` (приём смены, состояние `accepted`) или `handover` (передача смены, состояние `handed_over`), пользователь и его роль, `shift_start`/`shift_end`, период, часовой пояс, чек-лист (`checklists`), комментарий, заметки, итоги смены (`summary`) и ссылка на отчёт (`report_id`). На одну смену в пределах scope (`house_id` конкретной котельной или `NULL` — все объекты) можно оформить **один приём и одну передачу** — повторная попытка возвращает `409 CONFLICT` с `details[0].entry_id` уже существующей записи.
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `GET` | `/api/v1/shifts/current?house_id=&tz=` | состояние текущей смены: окно, `checks` (шаблоны чек-листов `accept`/`handover`), записи `accept`/`handover`, `can_accept`/`can_handover`, активные заметки смены и открытые аварии/предупреждения |
+| `POST` | `/api/v1/shifts` | принять (`kind=accept`) или передать (`kind=handover`) смену: `house_id` (необязательно — все объекты), `checklist` (`[{id, checked, comment}]`), `comment`, для передачи — `received_by_name` или `received_by_id` и `notes` (заметки следующей смене); без отмеченного пункта чек-листа — `422` (обход только `force=true` явно) |
+| `GET` | `/api/v1/shifts?house_id=&kind=&date_from=&date_to=&page=&page_size=` | журнал приёмов и передач в пределах доступных котельных |
+| `GET` | `/api/v1/shifts/{record_id}` | запись; для `handover` — с вложенным `report` |
+| `GET` | `/api/v1/shifts/{record_id}/report` | JSON отчёта о передаче смены |
+| `GET` | `/api/v1/shifts/{record_id}/report/export` | CSV отчёта о передаче смены (итоги, объекты, активные аварии, чек-лист, заметки смены и заметки следующей смене) |
+| `GET` | `/api/v1/admin/shifts`, `/api/v1/admin/shifts/{id}/report`, `/api/v1/admin/shifts/{id}/report/export` | тот же журнал и отчёты в админ-панели (вкладка «Смены», только `ADMIN`) |
+
+Права и правила: приём и передача доступны `DISPATCHER` и `SUPERVISOR` по доступным им котельным (чужая котельная — `403`); `OBSERVER` видит состояние и отчёты, но получает `403` на `POST`; имена пунктов и подсказки чек-листа задаются сервером, неизвестные `id` отбрасываются. При передаче сервер сохраняет `Report(kind="shift", payload={"kind":"handover",...})` — это и есть сменный отчёт о передаче (доступен и после смены). В серверном UI на странице «Сменный отчёт» (`#/report`) добавлена панель «Приём и передача смены» с кнопками «Принять смену» и «Передать смену…» (модальные окна с чек-листом, получателем, заметками и комментарием); после передачи открывается сохранённый отчёт, кнопка «Экспорт (CSV)» отдаёт CSV серверного отчёта. В админ-панели вкладка «Смены» показывает журнал записей (фильтры по типу и объекту), JSON отчёта во всплывающем окне и его CSV. Аудит: `shift.accept` / `shift.handover` (`entity_type=shift_handover`) с чек-листом (без телефонов и секретов); запись пишется также в журнал действий (`activity_log`, `type=system`) и транслируется в WebSocket `activity.created`.
 
 ### 9.2. Полное создание котельной одним запросом `/full`
 
@@ -984,6 +1000,7 @@ curl -i -X POST \
 - `integration/test_mikopbx_calls.py` — специалисты `SPECIALIST` (создание без пароля, без входа, без доступа к котельным), обзвон только активных специалистов с флагом, статус `queued`, **последовательный обзвон**: один звонок в полёте на аварию, таймаут без ответа → `no_answer` и следующий номер, подтверждение ответа через `mark_call_answered`/AMI-события останавливает эскалацию (остальные звонки `skipped`, `AlarmCall.state=answered`), аудит `notification.call`/`notification.call_answered` без секретов/телефонов, сквозной фоновый проход `run_background_once` с AJAM mock и отключённым по умолчанию состоянием;
 - `integration/test_schedule.py` — график смен и дежурств: CRUD, фильтры, `/now`, перевод наивного/aware времени через `SHIFT_TIMEZONE` в UTC, валидация периода/пользователя/котельной, пересечения записей одного сотрудника (`409`), уникальность дежурного в пределах scope (`house_id`/«все объекты»), права администратора (`401`), аудит `schedule.create/update/delete` без телефонов, приоритет дежурного/сменного в `call_order` первого круга, последующие круги по `call_level`, fallback `*all*`;
 - `integration/test_alarm_repeats.py` — повторы по активной неподтверждённой аварии (первичное уведомление + 3 повтора, отсутствие дублей, остановка по лимиту `max_repeats`, квитирование одиночное и пакетное с отменой звонков, восстановление и понижение до `warn` с `close_reason`, повторная эскалация `warn → alarm`), per-alarm троттлинг (второе правило не подавляется), тихое окно через полночь в `SHIFT_TIMEZONE`, отложенная отправка после окна, аварии и тестовые отправки не откладываются, аудит `alarm.repeat`/`notification.call_closed`/`notification.quiet_deferred` без телефонов и секретов;
+- `integration/test_shifts.py` — приём и передача смены: `GET /shifts/current`, `POST /shifts` (`accept`/`handover`, чек-лист с обязательной отметкой, получатель, заметки), запрет второй записи в той же смене (`409` с `entity_id` в `details`), отчёт о передаче (`Report kind=shift`), JSON и CSV отчёта, RBAC (`OBSERVER` — `403` на `POST`, чужая котельная — `403`), передача по всем объектам разом, итоги смены с активной аварией и заметкой, аудит `shift.accept`/`shift.handover` без секретов, админ-журнал `/admin/shifts` (`401` без токена, `403` для пользовательского токена, `404` для неизвестной записи);
 - `integration/test_acceptance_live.py` — приёмочный тест через реальный процесс uvicorn (порт 18091): админ-вход, `/full`, пользователи и роли, симулятор, WebSocket, сохранность после перезапуска.
 
 Интеграционные тесты используют PostgreSQL, а не SQLite-замену. `TEST_DATABASE_URL` должен указывать на отдельную тестовую БД: `conftest.py` пересоздаёт схему `public` и накатывает Alembic. Не направляйте тесты на production-БД.
@@ -1009,7 +1026,7 @@ pytest
 pytest tests/integration/test_acceptance_live.py
 ```
 
-В среде разработки последний полный прогон на PostgreSQL 19 дал **122 passed** (включая live-тест, тесты последовательного обзвона/подтверждения ответа, TTS, графика смен, повторов и тихого окна). Для проверки миграций отдельно: `alembic upgrade head` и `alembic current` (миграции `0001_initial` → `0006_alarm_repeats` проверены на PostgreSQL 19, включая `downgrade 0005_schedule` и повторный `upgrade head`).
+В среде разработки последний полный прогон на PostgreSQL 19 дал **124 passed** (включая live-тест, тесты последовательного обзвона/подтверждения ответа, TTS, графика смен, повторов и тихого окна, приёма и передачи смены). Для проверки миграций отдельно: `alembic upgrade head` и `alembic current` (миграции `0001_initial` → `0007_shift_handover` проверены на PostgreSQL 19, включая `downgrade 0006_alarm_repeats` и повторный `upgrade head`).
 
 > В `docker-compose.yml` порт PostgreSQL не опубликован на хост. Для тестов с PostgreSQL из Compose опубликуйте порт `5432` в локальной конфигурации или запускайте тесты против отдельного локального PostgreSQL, как в примере выше.
 
@@ -1059,14 +1076,15 @@ docker compose start api worker beat simulator
 
 **Проверено в ходе разработки:**
 
-- PostgreSQL 19: миграции `0001_initial` → `0002_specialists_call` → `0003_camera_health` → `0004_call_confirm` → `0005_schedule` → `0006_alarm_repeats`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (**122 passed**) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
+- PostgreSQL 19: миграции `0001_initial` → `0002_specialists_call` → `0003_camera_health` → `0004_call_confirm` → `0005_schedule` → `0006_alarm_repeats` → `0007_shift_handover`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (**124 passed**) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
 - Последовательный обзвон и подтверждение ответа (миграция `0004_call_confirm`): звонки идут строго по одному на аварию, круг эскалации из `NOTIFY_CALL_ESCALATION`, таймаут `NOTIFY_CALL_STEP_SECONDS` → `no_answer`, ответ по AMI-событиям (`OriginateResponse`/`Hangup`/`answer`) → `answered` и отмена остальных номеров (`skipped`), исчерпание → `exhausted`, журнал `/api/v1/admin/alarm-calls`; проверено интеграционными тестами на PostgreSQL и local TCP/HTTP-моках AMI/AJAM, **реальная АТС и реальные AMI-события не проверялись** (раздел 16.4).
 - График смен и дежурств (миграция `0005_schedule`): модель `ScheduleEntry`, API `/api/v1/admin/schedule` + `/now`, вкладка «График смен» в `/admin`, проверка пересечений записей сотрудника и единственности дежурного в scope, приоритет дежурного/сменного в первом круге обзвона, `call_order` в `NotificationDelivery`, аудит без персональных данных — проверено интеграционными тестами `test_schedule.py`.
 - Повторы по необработанным авариям и тихое окно (миграция `0006_alarm_repeats`): поля повторов в `alarms`, `notification_deliveries.alarm_id`/`repeat_index`, `alarm_calls.close_reason`; `services/alarm_repeats.py` и `services/quiet_hours.py`; остановка повторов и обзвона при квитировании (включая пакетное), восстановлении, понижении до `warn`, по лимиту; отложенная отправка некритичных уведомлений `warn`/`skud`/`energy` до конца тихого окна (окно через полночь в `SHIFT_TIMEZONE`), аварии и тестовые отправки не откладываются; аудит без телефонов и текста — проверено интеграционными тестами `test_alarm_repeats.py` на PostgreSQL 19.
+- Приём и передача смены (миграция `0007_shift_handover`): модель `ShiftHandover`, API `/api/v1/shifts` (`/current`, `POST`, журнал, запись, JSON и CSV отчёта о передаче) и `/api/v1/admin/shifts`; серверные чек-листы, запрет повторной записи в ту же смену (`409`), сменный отчёт `Report(kind=shift, state=handover)` со сводкой (объекты, активные аварии, действия, заметки), RBAC (`DISPATCHER`/`SUPERVISOR` — запись, `OBSERVER` — только просмотр), панель «Приём и передача смены» на странице «Сменный отчёт» серверного UI и вкладка «Смены» в админ-панели, аудит `shift.accept`/`shift.handover` — проверено интеграционными тестами `test_shifts.py` на PostgreSQL 19.
 - Закрытие 11 пунктов аудита (новые тесты в `tests/integration/test_audit_fixes.py` и `tests/security/test_security.py`): админ-API и вкладка правил уведомлений; рабочие правила `skud`/`energy` (доставка через outbox с throttle); фоновый healthcheck камер с таймаутом и экспоненциальным backoff (`0003_camera_health`); `test-connection` камер и контроллеров как фоновая задача (202 + `/test-connection/status`) с таймаутом и аудитом; воспроизведение камер (`simulated-stream` только по подписанному playback-токену, `GatewayCameraAdapter` использует код потока); идемпотентность `skud/states` и `camera/states` по `Idempotency-Key` (`replayed: true`, без дублей `CameraEvent`); `reports/shift/pdf` закрыт авторизацией и scope; `start.bat --demo` включает `SIMULATOR_ENABLED=true`; аудит интеграционных изменений состояний (`access_event.ingest`, `access_point.state_update`, `access_controller.state_update`, `camera.state_update`) с безопасными `before`/`after`; заголовки безопасности и HSTS для HTTPS; обновлён README (mTLS, заголовки, 5 правил vs 4 в автономном демо).
 - REST API и входы admin/user, раздельные cookie, роли и ограничения доступа к объектам, идемпотентность телеметрии/СКУД/команд дверей, аудит без секретов.
 - Обзвон MikoPBX: адаптер AJAM/AMI проверен unit-тестами с mock HTTP и локальным TCP-сервером (реальная АТС не использовалась), фоновый проход `run_background_once` с мок-AJAM, запись `queued` («вызов инициирован, ответ не подтверждён»), отключённое по умолчанию состояние (`MIKO_PBX_ENABLED=false`) даёт честную ошибку/ожидание, а не успех; специалисты `SPECIALIST` и журнал доставки проверены интеграционными тестами и CDP smoke (админка: столбцы «Телефон»/«Обзвон», роль `SPECIALIST` в модалке; `/dashboard`: 5 правил, чекбокс «Обзвон (MikoPBX)», журнал доставки с сервера).
-- `start.bat --migrate-only` и локальный запуск `start.bat --demo --no-open` на Windows (PostgreSQL 19, порт 55432): API `/health/live` 200, `/openapi.json` — 120 операций (актуальная сборка); автономный `file://` по-прежнему показывает 12 карточек и 4 правила с новым чекбоксом обзвона.
+- `start.bat --migrate-only` и локальный запуск `start.bat --demo --no-open` на Windows (PostgreSQL 19, порт 55432): API `/health/live` 200, `/openapi.json` — 129 операций (актуальная сборка); автономный `file://` по-прежнему показывает 12 карточек и 4 правила с новым чекбоксом обзвона.
 - Серверный режим `dashboard.html` (генерируется из `index.html`) в headless Chrome (CDP): загрузка `/dashboard`, вход `demo.dispatcher`/`demo.observer`, карточки/разделы/вкладки, СКУД-модалка, заметки, аварии и квитирование, снимок, автозакрытие двери, скрытие демо-элементов, отсутствие токенов в `localStorage`/`sessionStorage`; автономный `file://` режим — 12 карточек без ошибок консоли.
 - Интеграционный API с реальными HTTP-запросами (в автотестах), JWT/refresh-ротация, WS-тикеты и закрытие `4401`.
 
@@ -1136,6 +1154,7 @@ curl -s -X POST -H "Authorization: Bearer $USER_TOKEN" \
 | Открыть дверь | `POST /api/v1/skud/access-points/{id}/remote-open` с `Idempotency-Key`, `confirm`, `reason`, `password`, `open_seconds` |
 | Закрыть дверь досрочно | `POST /api/v1/skud/access-points/{id}/remote-close` с тем же форматом |
 | Сохранить правила уведомлений (включая канал `miko_pbx` — «Обзвон (MikoPBX)») | `PATCH /api/v1/notification-rules/{rule_id}` (только `SUPERVISOR`; для `DISPATCHER`/`OBSERVER` кнопка сохранения заблокирована) |
+| Принять / передать смену (панель «Приём и передача смены» на странице «Сменный отчёт») | `GET /api/v1/shifts/current`, `POST /api/v1/shifts` (`kind=accept|handover`), `GET /api/v1/shifts/{id}/report`, `GET /api/v1/shifts/{id}/report/export` |
 | Выйти | `POST /api/v1/auth/user/logout` |
 
 ### 15.6. Карта «ответ API → карточки и таблицы»
@@ -1155,7 +1174,7 @@ curl -s -X POST -H "Authorization: Bearer $USER_TOKEN" \
 
 - `#/archive` — демонстрационная ретроспектива, формируемая в браузере; серверные `GET /api/v1/houses/{id}/telemetry` и `/telemetry/export` доступны в API, но UI-архив их не использует (в интерфейсе есть пометка об этом).
 - Погода — как и в автономном демо, запрашивается браузером у Open-Meteo; серверный backend погоду не проксирует.
-- CSV-экспорт и сменный отчёт формируются в браузере; серверные `GET /api/v1/reports/shift`, `/reports/shift/export`, `/energy/export`, `/events/export`, `/skud/export`, `/houses/{id}/telemetry/export` существуют в API. `GET /api/v1/reports/shift/pdf` возвращает информационный ответ (PDF — печатью браузера).
+- Сменный отчёт в серверном режиме строится по данным сервера (объекты, активные аварии, действия и заметки за смену, состояние приёма/передачи); при оформленной передаче смены в документ добавляется сохранённый отчёт о передаче из `/api/v1/shifts/{id}/report`, а кнопка «Экспорт (CSV)» отдаёт CSV этого отчёта (`/api/v1/shifts/{id}/report/export`). Без передачи кнопка «Экспорт (CSV)» выгружает табличный CSV по текущим данным снимка (в демо — как раньше). Серверные `GET /api/v1/reports/shift`, `/reports/shift/export`, `/api/v1/shifts/current`, `/shifts`, `/shifts/{id}/report`, `/shifts/{id}/report/export`, `/energy/export`, `/events/export`, `/skud/export`, `/houses/{id}/telemetry/export` существуют в API. `GET /api/v1/reports/shift/pdf` возвращает информационный ответ (PDF — печатью браузера).
 - Вкладка камер получает список и состояния камер из `/houses/{id}`; видеопотоки в демо-стенде имитируются в браузере. Серверный API воспроизведения (`/api/v1/cameras`, `POST /api/v1/cameras/{id}/playback-token`) и интеграционный приём состояний камер реализованы, но реальный видеошлюз не проверялся. Для демо-камеры `playback-token` возвращает `url` вида `/api/v1/cameras/simulated-stream?camera_id=...&expires=...&token=...` — SVG-кадр отдаётся только с действующим playback-токеном этой камеры (`401`/`403` иначе); реальная камера получает WebRTC-ссылку шлюза с именем потока = код камеры (`connection["code"]`) и никогда не `rtsp://`.
 - `GET /api/v1/reports/shift/pdf` требует пользовательский токен (как и остальные отчёты) и учитывает scope по котельным: без токена `401`, админ-токен `403`, чужая котельная `403`.
 - ГТУ: сервер отдаёт состояние, в серверном UI управление заблокировано (в API нет команды управления ГТУ).

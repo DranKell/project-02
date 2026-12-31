@@ -1051,6 +1051,28 @@ body[data-role="observer"] .role-box svg{color:#fcd34d}
 
 /* ---------- сменный отчёт ---------- */
 .report-toolbar{display:flex; align-items:center; gap:9px; flex-wrap:wrap}
+.shift-panel{margin-top:16px; padding:18px 20px}
+.shift-head{display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:10px}
+.shift-head h3{font-size:15px; margin:0; color:#f2f8fd}
+.shift-head .sub{margin:4px 0 0; font-size:12px; color:var(--muted)}
+.shift-state{font-size:12.5px; color:#d6e4f1; line-height:1.55}
+.shift-state .sh-row{display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:6px}
+.shift-state .sh-ok{color:#6ee7b7; font-weight:600}
+.shift-state .sh-wait{color:#fcd34d; font-weight:600}
+.shift-state .sh-muted{color:var(--muted)}
+.shift-dialog{width:min(680px,100%); max-height:92vh; overflow:auto; padding:20px 22px 16px; border-radius:16px; background:#0d1824; border:1px solid #2b455d; box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.shift-dialog h3{margin:0 0 4px; color:#f2f8fd; font-size:16px}
+.shift-dialog .sub{margin:0 0 10px; color:var(--muted); font-size:12px}
+.shift-checks{display:flex; flex-direction:column; gap:8px; margin:10px 0}
+.shift-check{display:grid; grid-template-columns:22px 1fr; gap:8px 10px; padding:9px 11px; border-radius:11px; border:1px solid var(--line-soft); background:rgba(8,14,21,.45)}
+.shift-check input[type="checkbox"]{width:17px; height:17px; margin-top:1px}
+.shift-check b{display:block; color:#e6f2fc; font-size:12.5px}
+.shift-check small{display:block; color:var(--muted); font-size:11.5px; line-height:1.4}
+.shift-check .sh-comment{grid-column:2; width:100%; box-sizing:border-box; margin-top:2px; padding:6px 9px; border-radius:8px; border:1px solid #263a4e; background:#0a121b; color:var(--text); font-size:12px}
+.shift-field{display:block; margin-top:10px; font-size:12px; color:var(--muted)}
+.shift-field input, .shift-field textarea{display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:8px 10px; border-radius:9px; border:1px solid #263a4e; background:#0a121b; color:var(--text); font-size:12.5px; font-family:inherit}
+.shift-field textarea{resize:vertical; min-height:70px}
+.shift-actions{display:flex; justify-content:flex-end; gap:9px; margin-top:14px}
 .report-doc{padding:28px 32px 24px; background:linear-gradient(180deg,rgba(17,28,41,.94),rgba(10,17,26,.96))}
 .report-head{display:flex; align-items:flex-start; justify-content:space-between; gap:18px; flex-wrap:wrap; border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:16px}
 .report-title{font-size:24px; font-weight:700; letter-spacing:-.01em; color:#f2f8fd}
@@ -2315,7 +2337,51 @@ body.kiosk .srv-user, body.kiosk .srv-logout, body.kiosk #btn-srv-sync{display:n
       </div>
     </div>
     <article class="panel report-doc" id="report-doc"></article>
+    <section class="panel shift-panel server-only" id="shift-panel" aria-label="Приём и передача смены" hidden>
+      <div class="shift-head">
+        <div>
+          <h3 id="shift-title">Приём и передача смены</h3>
+          <p class="sub" id="shift-sub">Текущая смена: примите смену в начале работы и передайте её следующему диспетчеру с отчётом</p>
+        </div>
+        <div class="report-toolbar">
+          <button class="btn btn-accent" id="shift-accept-open" type="button">Принять смену</button>
+          <button class="btn" id="shift-handover-open" type="button">Передать смену…</button>
+        </div>
+      </div>
+      <div id="shift-state" class="shift-state">Загрузка состояния смены…</div>
+    </section>
   </section>
+
+  <!-- MODAL: приём смены -->
+  <div class="modal-backdrop" id="shift-accept-modal" hidden>
+    <div class="shift-dialog" role="dialog" aria-modal="true" aria-labelledby="shift-accept-title">
+      <h3 id="shift-accept-title">Приём смены</h3>
+      <p class="sub" id="shift-accept-sub"></p>
+      <div id="shift-accept-checks" class="shift-checks"></div>
+      <label class="shift-field">Комментарий<input id="shift-accept-comment" type="text" maxlength="2000" placeholder="Что проверено, замечания, особые указания"></label>
+      <div class="err" id="shift-accept-err" hidden></div>
+      <div class="shift-actions">
+        <button class="btn" id="shift-accept-cancel" type="button">Отмена</button>
+        <button class="btn btn-accent" id="shift-accept-submit" type="button">Принять смену</button>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL: передача смены -->
+  <div class="modal-backdrop" id="shift-handover-modal" hidden>
+    <div class="shift-dialog" role="dialog" aria-modal="true" aria-labelledby="shift-handover-title">
+      <h3 id="shift-handover-title">Передача смены</h3>
+      <p class="sub" id="shift-handover-sub"></p>
+      <div id="shift-handover-checks" class="shift-checks"></div>
+      <label class="shift-field">Кому передаётся смена<input id="shift-handover-to" type="text" maxlength="255" placeholder="ФИО или должность принявшего смену"></label>
+      <label class="shift-field">Заметки для следующей смены (по одной в строке)<textarea id="shift-handover-notes" rows="3" maxlength="4000" placeholder="Что передать следующему диспетчеру"></textarea></label>
+      <label class="shift-field">Комментарий<input id="shift-handover-comment" type="text" maxlength="2000" placeholder="Итоги смены, незавершённые работы"></label>
+      <div class="err" id="shift-handover-err" hidden></div>
+      <div class="shift-actions">
+        <button class="btn" id="shift-handover-cancel" type="button">Отмена</button>
+        <button class="btn btn-accent" id="shift-handover-submit" type="button">Передать смену и сформировать отчёт</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ============ NOTIFICATION RULES ============ -->
   <section id="view-notify" aria-label="Правила уведомлений" hidden>
@@ -5483,6 +5549,7 @@ function openReport() {
   $('#view-report').hidden = false;
   updateNav();
   renderShiftReport();
+  if (SERVER_MODE && typeof srvLoadShiftCurrent === 'function') srvLoadShiftCurrent(true);
   if (!same) window.scrollTo(0, 0);
 }
 
@@ -6383,7 +6450,7 @@ function refreshAckUi() {
   updateSummary();
   renderJournalAll();
   if (state.view === 'log') renderLogPage(Date.now());
-  else if (state.view === 'report') renderShiftReport();
+  else if (state.view === 'report') { renderShiftReport(); if (SERVER_MODE && typeof srvLoadShiftCurrent === 'function') srvLoadShiftCurrent(true); }
   else if (state.view === 'map') renderMapLive(Date.now());
   else if (state.view === 'house' && state.tab === 'cameras') { camAlarmSig = ''; const h = currentHouse(); if (h) renderCamAlarm(h); }
 }
@@ -7012,6 +7079,7 @@ function reportAlarmStatus(r) {
   return parts.join(' · ');
 }
 function renderShiftReport(now = Date.now()) {
+  if (typeof renderShiftReportServerHook === 'function' && renderShiftReportServerHook(now)) return;
   const doc = $('#report-doc');
   if (!doc) return;
   const s = shiftInfo(now);
@@ -7255,6 +7323,7 @@ function reportCsvRows(now = Date.now()) {
   return rows;
 }
 function exportShiftReportCsv() {
+  if (typeof exportShiftReportCsvHook === 'function' && exportShiftReportCsvHook()) return;
   downloadCsv(`shift-report-${archFileStamp()}.csv`, reportCsvRows(Date.now()), 'Сменный отчёт');
 }
 
@@ -8139,8 +8208,9 @@ function bindExtraControls() {
   // сменный отчёт
   const repRefresh = $('#report-refresh');
   if (repRefresh) repRefresh.addEventListener('click', () => {
+    if (SERVER_MODE && typeof srvLoadShiftCurrent === 'function') srvLoadShiftCurrent(true);
     renderShiftReport();
-    showToast('info', 'ОТЧЁТ ОБНОВЛЁН', 'Сменный отчёт', 'Документ пересобран по текущим данным (демо).', { channels: false, ttl: 3200 });
+    showToast('info', 'ОТЧЁТ ОБНОВЛЁН', 'Сменный отчёт', SERVER_MODE ? 'Документ пересобран по текущим данным сервера.' : 'Документ пересобран по текущим данным (демо).', { channels: false, ttl: 3200 });
   });
   const repPrint = $('#report-print');
   if (repPrint) repPrint.addEventListener('click', () => {
@@ -8149,6 +8219,21 @@ function bindExtraControls() {
   });
   const repCsv = $('#report-csv');
   if (repCsv) repCsv.addEventListener('click', exportShiftReportCsv);
+
+  // приём и передача смены (серверный режим)
+  const shAccOpen = $('#shift-accept-open');
+  if (shAccOpen) shAccOpen.addEventListener('click', openShiftAcceptModal);
+  const shHndOpen = $('#shift-handover-open');
+  if (shHndOpen) shHndOpen.addEventListener('click', openShiftHandoverModal);
+  const shAccCancel = $('#shift-accept-cancel');
+  if (shAccCancel) shAccCancel.addEventListener('click', () => { $('#shift-accept-modal').hidden = true; });
+  const shAccSubmit = $('#shift-accept-submit');
+  if (shAccSubmit) shAccSubmit.addEventListener('click', submitShiftAccept);
+  const shHndCancel = $('#shift-handover-cancel');
+  if (shHndCancel) shHndCancel.addEventListener('click', () => { $('#shift-handover-modal').hidden = true; });
+  const shHndSubmit = $('#shift-handover-submit');
+  if (shHndSubmit) shHndSubmit.addEventListener('click', submitShiftHandover);
+  $$('.shift-dialog .modal-x, #shift-accept-modal [data-shift-close], #shift-handover-modal [data-shift-close]').forEach(b => b.addEventListener('click', () => { b.closest('.modal-backdrop').hidden = true; }));
 
   // правила уведомлений
   const notifyBox = $('#notify-rules');
@@ -9349,6 +9434,7 @@ const SRV = {
   periodTimer: 0, syncing: false, booted: false, tickTimer: 0, refreshAt: 0, redirecting: false,
   syncFailures: 0, rooms: {}, refreshPromise: null, lastSyncAt: 0
 };
+let SHIFT = { data: null, loadedAt: 0, loading: false, viewingReport: null };
 const ROLE_MAP = { ADMIN: 'supervisor', SUPERVISOR: 'supervisor', DISPATCHER: 'dispatcher', OBSERVER: 'observer' };
 const ROLE_LABELS = { ADMIN: 'Администратор', SUPERVISOR: 'Начальник смены', DISPATCHER: 'Диспетчер', OBSERVER: 'Наблюдатель' };
 const srvHouseByAp = new Map();
@@ -10397,6 +10483,7 @@ async function srvSyncNow(silent) {
     if (state.view === 'notify' || state.view === 'overview') { try { await srvLoadNotifyDeliveries(); } catch (e) { if (e.status === 401 || e.session) throw e; } }
     journalDirty = true; logDirty = true; notifyDirty = true; notifyDirtyUi = true;
     srvHideSyncingBadge();
+    if (state.view === 'report' || !SHIFT.data) srvLoadShiftCurrent(state.view === 'report').catch(() => {});
     renderLive();
     if (silent !== true) showToast('ok', 'ДАННЫЕ ОБНОВЛЕНЫ', 'Серверный режим', 'Снимок состояния получен с сервера.', { channels: false, ttl: 2800 });
   } catch (e) {
@@ -10697,6 +10784,235 @@ function srvRefreshAlarmsDebounced() {
 function srvHideSyncingBadge() {
   if (SRV.ws && SRV.ws.readyState === 1) srvSetBadge('online', 'СЕРВЕР · ОНЛАЙН');
   else if (!SRV.ws) srvSetBadge('', 'СЕРВЕР · ПОДКЛЮЧЕНИЕ');
+}
+
+/* ---------- приём и передача смены (серверный режим) ---------- */
+function srvShiftCtx() {
+  // Смена ведётся по всем доступным объектам из контекста текущего снимка (как в сменном отчёте).
+  const houses = HOUSES.map(h => h.id).join(',');
+  return houses;
+}
+async function srvLoadShiftCurrent(force) {
+  if (!SERVER_MODE) return;
+  if (SHIFT.loading) return;
+  if (!force && SHIFT.data && Date.now() - SHIFT.loadedAt < 15000) { renderShiftPanel(); return; }
+  SHIFT.loading = true;
+  try {
+    const d = await srvHttp('GET', '/shifts/current');
+    SHIFT.data = d; SHIFT.loadedAt = Date.now();
+    renderShiftPanel();
+  } catch (e) {
+    if (e.status === 401 || e.session) return;
+    const box = $('#shift-state'); if (box) box.innerHTML = `<span class="sh-muted">Не удалось получить состояние смены${e && e.message ? ': ' + esc(e.message) : ''}</span>`;
+  } finally { SHIFT.loading = false; }
+}
+function shiftRecordSummary(r) {
+  if (!r) return '';
+  const s = r.summary || {};
+  return `${esc(r.user_name || '')} · ${fmtDateTime(srvToMs(r.created_at) || Date.now())}` +
+    (r.received_by_name ? ` → ${esc(r.received_by_name)}` : '') +
+    (r.comment ? ` · ${esc(r.comment)}` : '');
+}
+function renderShiftPanel() {
+  const panel = $('#shift-panel');
+  if (!panel || !SERVER_MODE) return;
+  panel.hidden = false;
+  const d = SHIFT.data;
+  const box = $('#shift-state');
+  const btnA = $('#shift-accept-open'), btnH = $('#shift-handover-open');
+  if (!d) { if (box) box.textContent = 'Загрузка состояния смены…'; return; }
+  const sh = d.shift || {};
+  const roleOk = d.role === 'DISPATCHER' || d.role === 'SUPERVISOR';
+  const statusBits = [];
+  if (d.accept) statusBits.push(`<span class="sh-ok">✓ Смена принята</span> <span class="sh-muted">${shiftRecordSummary(d.accept)}</span>`);
+  else statusBits.push(`<span class="sh-wait">Смена не принята</span> <span class="sh-muted">нажмите «Принять смену» в начале дежурства</span>`);
+  if (d.handover) statusBits.push(`<span class="sh-ok">✓ Смена передана</span> <span class="sh-muted">${shiftRecordSummary(d.handover)}</span>`);
+  else statusBits.push(`<span class="sh-muted">Передача смены ещё не оформлена</span>`);
+  if (box) {
+    box.innerHTML = `<div>${esc(sh.label || 'Смена')} · ${fmtDateTime(srvToMs(sh.start) || Date.now())} – ${fmtDateTime(srvToMs(sh.end) || Date.now())} · ${esc(sh.timezone || '')}</div>` +
+      `<div class="sh-row"><span>${statusBits[0]}</span></div><div class="sh-row"><span>${statusBits[1]}</span></div>` +
+      (!roleOk ? `<div class="sh-row"><span class="sh-muted">Приём и передача смены доступны диспетчеру и начальнику смены; для роли «${esc(roleLabel())}» — только просмотр${d.handover && d.handover.report_id ? ' и отчёт' : ''}.</span></div>` : '') +
+      (d.handover && d.handover.report_id ? `<div class="sh-row"><button class="btn" id="shift-open-report" type="button">Открыть отчёт о передаче</button><button class="btn" id="shift-export-report" type="button">Экспорт отчёта (CSV)</button></div>` : '');
+  }
+  if (btnA) { btnA.hidden = !(d.can_accept && roleOk); btnA.disabled = !(d.can_accept && roleOk); }
+  if (btnH) { btnH.hidden = !(roleOk && d.can_handover); btnH.disabled = !(roleOk && d.can_handover); }
+  const openR = $('#shift-open-report'), expR = $('#shift-export-report');
+  if (openR) openR.addEventListener('click', () => srvOpenHandoverReport(d.handover.id));
+  if (expR) expR.addEventListener('click', () => srvShiftReportCsv(d.handover.id));
+}
+function shiftChecklistHtml(kind) {
+  const d = SHIFT.data || {};
+  const checks = (d.checks && d.checks[kind]) || [];
+  return checks.map(c =>
+    `<div class="shift-check" data-check="${esc(c.id)}"><input type="checkbox" id="sh-${kind}-${esc(c.id)}" aria-label="${esc(c.title)}"><div><label for="sh-${kind}-${esc(c.id)}"><b>${esc(c.title)}</b></label><small>${esc(c.hint || '')}</small><input class="sh-comment" type="text" maxlength="500" placeholder="Комментарий к пункту (необязательно)"></div></div>`
+  ).join('');
+}
+function shiftCollectChecklist(kind) {
+  const box = $(kind === 'accept' ? '#shift-accept-checks' : '#shift-handover-checks');
+  if (!box) return [];
+  return $$('.shift-check', box).map(el => {
+    const cb = $('input[type="checkbox"]', el); const cm = $('.sh-comment', el);
+    return { id: el.dataset.check, checked: !!(cb && cb.checked), comment: cm ? cm.value.trim() : '' };
+  });
+}
+function shiftShowErr(id, msg) { const el = $(id); if (!el) return; el.textContent = msg || ''; el.hidden = !msg; }
+function openShiftAcceptModal() {
+  const d = SHIFT.data; if (!d) return;
+  $('#shift-accept-sub').textContent = `${d.shift.label} · ${fmtDateTime(srvToMs(d.shift.start) || Date.now())} – ${fmtDateTime(srvToMs(d.shift.end) || Date.now())}. Отметьте выполненные пункты проверки — факт приёма смены фиксируется в журнале действий и аудите.`;
+  $('#shift-accept-checks').innerHTML = shiftChecklistHtml('accept');
+  $('#shift-accept-comment').value = '';
+  shiftShowErr('#shift-accept-err', '');
+  $('#shift-accept-modal').hidden = false;
+}
+function openShiftHandoverModal() {
+  const d = SHIFT.data; if (!d) return;
+  $('#shift-handover-sub').textContent = `${d.shift.label} · ${fmtDateTime(srvToMs(d.shift.start) || Date.now())} – ${fmtDateTime(srvToMs(d.shift.end) || Date.now())}. При передаче формируется отчёт (итоги смены, активные аварии, чек-лист, заметки) и график дежурств для следующей смены.`;
+  $('#shift-handover-checks').innerHTML = shiftChecklistHtml('handover');
+  const notesList = (d.active_notes || []).map(n => n.text);
+  $('#shift-handover-notes').value = notesList.join('\n');
+  $('#shift-handover-to').value = '';
+  $('#shift-handover-comment').value = '';
+  shiftShowErr('#shift-handover-err', '');
+  $('#shift-handover-modal').hidden = false;
+}
+async function submitShiftAccept() {
+  const checklist = shiftCollectChecklist('accept');
+  const comment = $('#shift-accept-comment').value.trim();
+  shiftShowErr('#shift-accept-err', '');
+  try {
+    await srvHttp('POST', '/shifts', { body: { kind: 'accept', comment, checklist } });
+    $('#shift-accept-modal').hidden = true;
+    showToast('ok', 'СМЕНА ПРИНЯТА', SHIFT.data ? SHIFT.data.shift.label : 'Смена', `Приём смены зафиксирован · ${roleLabel()} · ${fmtTime(new Date())}`, { channels: false, ttl: 4200 });
+    await srvLoadShiftCurrent(true);
+    srvSyncNow(true).catch(() => {});
+  } catch (e) {
+    if (e && e.data && e.data.error) shiftShowErr('#shift-accept-err', srvApiErrorText(e.data, e.status || 0));
+    else shiftShowErr('#shift-accept-err', 'Не удалось принять смену');
+  }
+}
+async function submitShiftHandover() {
+  const checklist = shiftCollectChecklist('handover');
+  const to = $('#shift-handover-to').value.trim();
+  const comment = $('#shift-handover-comment').value.trim();
+  const notes = $('#shift-handover-notes').value.split('\n').map(s => s.trim()).filter(Boolean);
+  shiftShowErr('#shift-handover-err', '');
+  if (!to) { shiftShowErr('#shift-handover-err', 'Укажите, кому передаётся смена'); return; }
+  try {
+    const r = await srvHttp('POST', '/shifts', { body: { kind: 'handover', received_by_name: to, comment, checklist, notes } });
+    $('#shift-handover-modal').hidden = true;
+    showToast('ok', 'СМЕНА ПЕРЕДАНА', to, `Отчёт о передаче смены №${String(r.id || '').slice(0, 8)} сформирован · ${roleLabel()} · ${fmtTime(new Date())}`, { channels: false, ttl: 5000 });
+    await srvLoadShiftCurrent(true);
+    if (r.id) srvOpenHandoverReport(r.id);
+    srvSyncNow(true).catch(() => {});
+  } catch (e) {
+    if (e && e.data && e.data.error) shiftShowErr('#shift-handover-err', srvApiErrorText(e.data, e.status || 0));
+    else shiftShowErr('#shift-handover-err', 'Не удалось передать смену');
+  }
+}
+function srvOpenHandoverReport(recordId) {
+  if (!recordId) return;
+  SHIFT.viewingReport = recordId;
+  state.view = 'report'; state.houseId = null;
+  hideViews(); $('#view-report').hidden = false; updateNav();
+  renderShiftReport();
+  window.scrollTo(0, 0);
+}
+async function srvShiftReportCsv(recordId) {
+  if (!recordId) return;
+  try {
+    const { res } = await srvHttp('GET', `/shifts/${encodeURIComponent(recordId)}/report/export`, { raw: true });
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `shift-handover-${String(recordId).slice(0, 8)}.csv`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('ok', 'ЭКСПОРТ ОТЧЁТА', 'Отчёт о передаче смены', 'CSV-файл сформирован по сохранённому отчёту.', { channels: false, ttl: 3200 });
+  } catch (e) {
+    if (!(e.status === 401 || e.session)) srvErrToast(e.data, e.status, 'НЕ УДАЛОСЬ ЭКСПОРТИРОВАТЬ ОТЧЁТ');
+  }
+}
+function renderShiftReportServer(now = Date.now()) {
+  // Сменный отчёт по данным сервера (не демо-данные): свободные заметки и действия за смену из ACTIONS,
+  // объекты из HOUSES; при открытой передаче смены — итоги зафиксированной передачи и отчёт из /shifts/{id}/report.
+  const doc = $('#report-doc');
+  if (!doc) return;
+  const same = renderShiftReportServer._doc === doc;
+  if (!same) { renderShiftReportServer._doc = doc; }
+  const d = SHIFT.data;
+  const s = d && d.shift ? { name: d.shift.label, startD: new Date(srvToMs(d.shift.start) || now), endD: new Date(srvToMs(d.shift.end) || now), start: srvToMs(d.shift.start) || 0, end: srvToMs(d.shift.end) || 0 } : shiftInfo(now);
+  const body = serverShiftDocument(now, s);
+  if (SHIFT.viewingReport) {
+    srvHttp('GET', `/shifts/${encodeURIComponent(SHIFT.viewingReport)}/report`).then(rep => {
+      if (!doc.isConnected) return;
+      const holder = doc.querySelector('#report-doc-body');
+      if (holder) holder.innerHTML = serverHandoverDocument(rep, now) + holder.innerHTML;
+    }).catch(() => {});
+  }
+  doc.innerHTML = `<div id="report-doc-body">${body}</div>`;
+}
+function serverShiftDocument(now, s) {
+  const houses = HOUSES.slice();
+  const line = houses.map(h => {
+    const pr = h.params || {};
+    const sup = pr.supply_temp ? fmtVal(PARAMS.supply_temp, pr.supply_temp.value) : '—';
+    const ret = pr.return_temp ? fmtVal(PARAMS.return_temp, pr.return_temp.value) : '—';
+    return `<tr><td class="rp-obj">${esc(h.name)}</td><td>${esc(PILL[h.status] || h.status)}</td><td class="num">${esc(sup)}</td><td class="num">${esc(ret)}</td><td class="num">${h.lastSeenAt ? fmtTime(new Date(h.lastSeenAt)) : '—'}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="rp-muted">Нет доступных объектов</td></tr>';
+  const alarms = ALARMS.slice().sort((a, b) => b.raisedAt - a.raisedAt).slice(0, 60);
+  const alarmRows = alarms.length ? alarms.map(r => {
+    const h = houseById(r.houseId);
+    return `<tr><td class="mono">${fmtDateTime(r.raisedAt)}</td><td class="rp-obj">${esc(h ? h.short : r.houseId)}</td><td>${r.level === 'alarm' ? 'авария' : 'предупреждение'}</td><td>${esc(r.text)}</td><td>${esc(reportAlarmStatus(r))}</td></tr>`;
+  }).join('') : '<tr><td colspan="5" class="rp-muted">Аварий и предупреждений нет.</td></tr>';
+  const acts = ACTIONS.filter(a => a.t >= s.start && a.t <= now).sort((a, b) => a.t - b.t).slice(-80);
+  const actRows = acts.length ? acts.map(a => {
+    const h = a.houseId ? houseById(a.houseId) : null;
+    return `<tr><td class="mono">${fmtTime(new Date(a.t))}</td><td>${esc((ACTION_TYPE_META[a.type] || {}).label || a.type)}</td><td>${h ? esc(h.short) : 'смена'}</td><td>${esc(a.user)}</td><td>${esc(a.text)}</td></tr>`;
+  }).join('') : '<tr><td colspan="5" class="rp-muted">Действий за смену не зафиксировано.</td></tr>';
+  const notes = acts.filter(a => a.type === 'note');
+  const notesHtml = notes.length ? `<ul class="report-notes-list">${notes.map(a => `<li>${esc(a.text)} <small>${fmtTime(new Date(a.t))} · ${esc(a.user)}</small></li>`).join('')}</ul>` : '<div class="rp-muted" style="font-size:12.5px">Заметок за смену нет.</div>';
+  const activeAlarm = ALARMS.filter(r => r.level === 'alarm' && !r.clearedAt).length;
+  const unacked = ALARMS.filter(r => !r.ackedAt && !r.clearedAt).length;
+  const offline = houses.filter(h => h.status === 'offline').length;
+  const rec = SHIFT.data;
+  const shiftState = rec && rec.accept ? `Принята: ${esc(rec.accept.user_name)} · ${fmtDateTime(srvToMs(rec.accept.created_at) || now)}` : 'не зафиксирован';
+  const handState = rec && rec.handover ? `Передана: ${esc(rec.handover.user_name)} → ${esc(rec.handover.received_by_name || '')} · ${fmtDateTime(srvToMs(rec.handover.created_at) || now)}` : 'не зафиксирована';
+  return `<div class="report-head"><div>` +
+      `<div class="report-title">Сменный отчёт диспетчерской котельных</div>` +
+      `<div class="report-sub">${esc(s.name)} · ${fmtDate(s.startD)} · ${fmtHM(s.startD)}–${fmtHM(s.endD)} · данные сервера</div>` +
+    `</div><div class="report-stamp">` +
+      `<div>Сформирован: <b>${fmtDate(new Date(now))} ${fmtTime(new Date(now))}</b></div>` +
+      `<div>Пользователь: <b>${esc(SRV.user ? (SRV.user.full_name || SRV.user.login) : roleLabel())}</b></div>` +
+      `<div>Объектов на связи: <b>${houses.length - offline} / ${houses.length}</b></div>` +
+    `</div></div>` +
+    `<div class="report-kpis">` +
+      `<div class="report-kpi green"><span>Объектов в норме</span><b>${houses.filter(h => h.status === 'normal').length} <small>из ${houses.length}</small></b></div>` +
+      `<div class="report-kpi red"><span>Аварии сейчас</span><b>${activeAlarm} <small>не принято: ${unacked}</small></b></div>` +
+      `<div class="report-kpi amber"><span>Действий за смену</span><b>${acts.length} <small>заметок: ${notes.length}</small></b></div>` +
+      `<div class="report-kpi"><span>Приём / передача смены</span><b style="font-size:12px">${esc(handState)}</b></div>` +
+    `</div>` +
+    `<div class="report-section"><h3>1. Состояние объектов <span>данные на ${fmtTime(new Date(now))}</span></h3>` +
+      `<table class="report-table"><thead><tr><th>Объект</th><th>Статус</th><th>Подача, °C</th><th>Обратка, °C</th><th>Обновление</th></tr></thead><tbody>${line}</tbody></table>` +
+    `</div>` +
+    `<div class="report-section"><h3>2. Аварии, предупреждения и квитирование <span>записей: ${alarms.length} · не принято: ${unacked}</span></h3>` +
+      `<table class="report-table"><thead><tr><th>Поднято</th><th>Объект</th><th>Уровень</th><th>Событие</th><th>Квитирование / статус</th></tr></thead><tbody>${alarmRows}</tbody></table>` +
+    `</div>` +
+    `<div class="report-section"><h3>3. Действия диспетчера <span>всего за смену: ${acts.length}</span></h3>` +
+      `<table class="report-table"><thead><tr><th>Время</th><th>Тип</th><th>Объект</th><th>Пользователь</th><th>Действие</th></tr></thead><tbody>${actRows}</tbody></table>` +
+    `</div>` +
+    `<div class="report-section"><h3>4. Приём и передача смены <span>${esc(shiftState)}</span></h3>` +
+      `<div class="report-note-box" style="margin-top:0">Приём смены: <b>${esc(shiftState)}</b>. Передача смены: <b>${esc(handState)}</b>. Принял: ${esc(rec && rec.accept ? rec.accept.user_name : '—')}. Оформите передачу в разделе «Приём и передача смены» — отчёт о передаче сохраняется на сервере с чек-листом, итогами и заметками.</div>` +
+    `</div>` +
+    `<div class="report-section"><h3>5. Заметки смены <span>записей: ${notes.length}</span></h3>${notesHtml}</div>` +
+    `<div class="report-note-box"><b>Примечание.</b> Отчёт сформирован в браузере по данным сервера (телеметрия, аварии, журнал действий). Достоверность сведений зависит от настроенных источников данных; команды СКУД выполняются только через сервер и фиксируются в аудите.</div>` +
+    `<div class="report-print-note">Сформировано автоматически · серверный режим диспетчерской котельных · ${fmtDateTime(now)}</div>`;
+}
+function serverHandoverDocument(rep, now) {
+  const s = rep.summary || {};
+  const closed = `<div class="report-section"><h3>Передача смены · сохранённый отчёт <span>№${esc(String(rep.record_id || '').slice(0, 8))} · передана ${esc(rep.received_by || '')} · ${esc(rep.generated_at || '')}</span></h3>` +
+    `<div class="report-note-box" style="margin-top:0">Смена: <b>${esc((rep.shift || {}).label || '')}</b> · Передал: <b>${esc(rep.user || '')}</b> → Принял: <b>${esc(rep.received_by || '')}</b>${rep.comment ? ' · Комментарий: ' + esc(rep.comment) : ''}. Объектов: ${esc(s.houses_total || 0)}, на связи: ${esc(s.houses_on_line || 0)}${(s.houses_offline || []).length ? ', без связи: ' + esc((s.houses_offline || []).join(', ')) : ''}. Активных аварий: ${esc(s.alarms_active || 0)}, предупреждений: ${esc(s.warnings_active || 0)}, не принято: ${esc(s.unacked_active || 0)}. Аварий за смену: ${esc(s.alarms_in_shift || 0)}, действий: ${esc(s.actions_in_shift || 0)}, заметок: ${esc(s.notes_in_shift || 0)}.</div>` +
+    ((rep.checklist || []).length ? `<table class="report-table"><thead><tr><th>Чек-лист передачи</th><th>Отметка</th><th>Комментарий</th></tr></thead><tbody>${rep.checklist.map(c => `<tr><td>${esc(c.title)}</td><td>${c.checked ? 'да' : 'нет'}</td><td>${esc(c.comment || '')}</td></tr>`).join('')}</tbody></table>` : '') +
+    ((rep.handover_notes || []).length ? `<div class="report-subhead">Заметки следующей смене</div><ul class="report-notes-list">${rep.handover_notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '') +
+    `</div>`;
+  return closed;
 }
 
 /* ---------- серверные действия: квитирование, заметки, правила, СКУД, снимки ---------- */
@@ -11077,6 +11393,16 @@ function srvOverrideFunctions() {
   };
   // Заметка
   logAddNote = function() { if (SERVER_MODE) srvLogAddNote(); };
+  // Сменный отчёт в серверном режиме: документ строится по данным сервера (см. renderShiftReportServer ниже),
+  // в демо-режиме остаётся прежний демо-отчёт.
+  renderShiftReportServerHook = function(now = Date.now()) { if (SERVER_MODE) { renderShiftReportServer(now); return true; } return false; };
+  exportShiftReportCsvHook = function() {
+    if (!SERVER_MODE) return false;
+    const rec = SHIFT.data && SHIFT.data.handover;
+    if (rec && rec.id) { srvShiftReportCsv(rec.id); return true; }
+    downloadCsv(`shift-report-${archFileStamp()}.csv`, reportCsvRows(Date.now()), 'Сменный отчёт');
+    return true;
+  };
   // Уведомления
   saveNotifyRules = function() { if (SERVER_MODE) srvSaveNotifyRules(); };
   notifyTestSend = function() {
@@ -11239,6 +11565,7 @@ async function bootServer() {
   srvApplyRoleOverride();
   applyRoleUi();
   updateClock();
+  srvLoadShiftCurrent(true).catch(() => {});
   route();
   window.__srvIdsKey = srvOverviewIdsKey();
   renderLive();

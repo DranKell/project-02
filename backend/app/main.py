@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.v1 import alarms, auth_admin, auth_user, cameras, dashboard, energy, integrations, reports, skud, telemetry, ws
+from app.api.v1 import alarms, auth_admin, auth_user, cameras, dashboard, energy, integrations, reports, shifts, skud, telemetry, ws
 from app.api.v1.admin import boiler_houses as admin_houses
 from app.api.v1.admin import misc as admin_misc
 from app.api.v1.admin import schedule as admin_schedule
@@ -208,7 +208,7 @@ def build_app() -> FastAPI:
     api_routers = (
         auth_admin.router, auth_user.router,
         admin_users.router, admin_houses.router, admin_misc.router, admin_schedule.router,
-        dashboard.router, telemetry.router, alarms.router, cameras.router, energy.router, skud.router, reports.router,
+        dashboard.router, telemetry.router, alarms.router, cameras.router, energy.router, skud.router, reports.router, shifts.router,
         integrations.router, ws.router,
     )
     errs = standard_error_responses(400, 401, 403, 404, 409, 413, 422, 429)

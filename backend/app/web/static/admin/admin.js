@@ -73,6 +73,7 @@
       if (b.dataset.tab === 'people') loadPeople();
       if (b.dataset.tab === 'rules') loadRules();
       if (b.dataset.tab === 'deliveries') loadDeliveries();
+      if (b.dataset.tab === 'shifts') loadShifts();
       if (b.dataset.tab === 'audit') loadAudit();
     });
   });
@@ -498,6 +499,86 @@
       loadDeliveries();
     } catch (e) { showErr($('#tn-err'), e); }
   });
+
+  // ---------- SHIFTS (приём / передача смены) ----------
+  var SH_KIND = { accept: ['Приём смены', 'ok'], handover: ['Передача смены', 'warn'] };
+  var SH_STATE = { accepted: ['смена принята', 'ok'], handed_over: ['смена передана', 'ok'] };
+  var shiftsCache = [];
+  async function loadShifts() {
+    hideErr($('#sh-err'));
+    try {
+      var houses = (await api('GET', '/admin/boiler-houses?page_size=200')).items || [];
+      var hsel = $('#sh-house'); var cur = hsel.value;
+      hsel.innerHTML = '<option value="">Все объекты</option>' + houses.map(function (h) { return '<option value="' + esc(h.id) + '">' + esc(h.code + ' · ' + h.name) + '</option>'; }).join('');
+      hsel.value = cur;
+      var kind = $('#sh-kind').value, house = hsel.value;
+      var data = await api('GET', '/admin/shifts?page_size=200' + (kind ? '&kind=' + encodeURIComponent(kind) : '') + (house ? '&house_id=' + encodeURIComponent(house) : ''));
+      shiftsCache = data.items || [];
+      var tb = $('#sh-table tbody'); tb.innerHTML = '';
+      shiftsCache.forEach(function (s) {
+        var k = SH_KIND[s.kind] || [s.kind_label || s.kind, ''];
+        var st = SH_STATE[s.state] || [s.state_label || s.state, ''];
+        var tr = document.createElement('tr');
+        var sum = s.summary || {};
+        var who = esc(s.user_name || '—') + (s.received_by_name ? ' <span class="muted">→ ' + esc(s.received_by_name) + '</span>' : '');
+        var rep = s.report_id ? '<button class="btn sm" data-act="rep">Отчёт</button>' : '<span class="muted">—</span>';
+        tr.innerHTML = '<td class="muted">' + esc(fmtUtc(s.created_at)) + '</td>' +
+          '<td><span class="chip ' + k[1] + '">' + esc(k[0]) + '</span></td>' +
+          '<td>' + esc(fmtSched(s.shift_start_local)) + ' – ' + esc(fmtSched(s.shift_end_local)) + '<div class="muted">' + esc(s.shift === 'day' ? 'дневная' : 'ночная') + ' · ' + esc(s.timezone || '') + '</div></td>' +
+          '<td>' + esc(s.user_name || '—') + '</td>' +
+          '<td>' + (s.house_id ? '<span class="muted">объект ' + esc(String(s.house_id).slice(0, 8)) + '</span>' : '<span class="muted">все объекты</span>') + '</td>' +
+          '<td>' + who + '</td>' +
+          '<td><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></td>' +
+          '<td>' + rep + '</td>' +
+          '<td>' + (s.report_id ? '<div class="rowbtns"><button class="btn sm ghost" data-act="csv">CSV</button></div>' : '') + '</td>';
+        var repBtn = tr.querySelector('[data-act="rep"]');
+        if (repBtn) repBtn.addEventListener('click', function (s) { return function () { openShiftReport(s); }; }(s));
+        var csvBtn = tr.querySelector('[data-act="csv"]');
+        if (csvBtn) csvBtn.addEventListener('click', function (s) { return function () { downloadShiftCsv(s); }; }(s));
+        tb.appendChild(tr);
+      });
+      if (!shiftsCache.length) tb.innerHTML = '<tr><td colspan="9" class="muted">Записей нет</td></tr>';
+    } catch (e) { showErr($('#sh-err'), e); }
+  }
+  $('#sh-refresh').addEventListener('click', loadShifts);
+  $('#sh-kind').addEventListener('change', loadShifts);
+  $('#sh-house').addEventListener('change', loadShifts);
+  async function openShiftReport(s) {
+    try {
+      var rep = await api('GET', '/admin/shifts/' + s.id + '/report');
+      var sum = rep.summary || {};
+      var lines = [];
+      lines.push('<b>Отчёт о передаче смены</b> №' + esc(String(rep.record_id || '').slice(0, 8)) + ' · ' + esc(rep.generated_at || ''));
+      lines.push('Передал: <b>' + esc(rep.user || '—') + '</b> → Принял: <b>' + esc(rep.received_by || '—') + '</b>');
+      lines.push('Смена: ' + esc((rep.shift || {}).label || '') + ' · ' + esc((rep.shift || {}).local_date || '') + ' · ' + esc((rep.shift || {}).start || '') + ' – ' + esc((rep.shift || {}).end || '') + ' (' + esc(rep.timezone || '') + ')');
+      lines.push('Объектов: ' + esc(sum.houses_total || 0) + ', на связи: ' + esc(sum.houses_on_line || 0) + ((sum.houses_offline || []).length ? ', без связи: ' + esc((sum.houses_offline || []).join(', ')) : ''));
+      lines.push('Активных аварий: ' + esc(sum.alarms_active || 0) + ', предупреждений: ' + esc(sum.warnings_active || 0) + ', не принято: ' + esc(sum.unacked_active || 0) + '. Аварий за смену: ' + esc(sum.alarms_in_shift || 0) + ', действий: ' + esc(sum.actions_in_shift || 0) + ', заметок: ' + esc(sum.notes_in_shift || 0));
+      if (rep.comment) lines.push('Комментарий: ' + esc(rep.comment));
+      (rep.checklist || []).forEach(function (c) { lines.push((c.checked ? '☑' : '☐') + ' ' + esc(c.title) + (c.comment ? ' — ' + esc(c.comment) : '')); });
+      (rep.handover_notes || []).forEach(function (t) { lines.push('Заметка следующей смене: ' + esc(t)); });
+      (rep.open_alarms || (sum.open_alarms || [])).slice(0, 30).forEach(function (a) { lines.push('Авария: ' + esc(a.parameter_code || '') + ' — ' + esc(a.message || '') + (a.acked_at ? ' (принята)' : ' (не принята)')); });
+      var box = $('#sh-report-modal'); if (!box) {
+        box = document.createElement('div'); box.className = 'modal hidden'; box.id = 'sh-report-modal';
+        box.innerHTML = '<div class="dialog wide"><h3 id="sh-report-title">Отчёт о передаче смены</h3><div id="sh-report-body" style="font-size:12.5px;line-height:1.6"></div><div class="actions"><button type="button" class="btn ghost" data-sh-report-close>Закрыть</button><button type="button" class="btn" id="sh-report-csv">Скачать CSV</button></div></div>';
+        document.body.appendChild(box);
+      }
+      $('#sh-report-body').innerHTML = lines.join('<br>');
+      var csvB = $('#sh-report-csv');
+      var fresh = csvB.cloneNode(true); csvB.parentNode.replaceChild(fresh, csvB);
+      fresh.addEventListener('click', function () { downloadShiftCsv(s); });
+      box.querySelector('[data-sh-report-close]').onclick = function () { box.classList.add('hidden'); };
+      box.classList.remove('hidden');
+    } catch (e) { toast(e.message, 'bad'); }
+  }
+  async function downloadShiftCsv(s) {
+    try {
+      var r = await fetch(API + '/admin/shifts/' + s.id + '/report/export', { headers: token ? { 'Authorization': 'Bearer ' + token } : {}, credentials: 'same-origin' });
+      if (!r.ok) throw new Error('Ошибка экспорта ' + r.status);
+      var blob = await r.blob();
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'shift-handover-' + String(s.id).slice(0, 8) + '.csv';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+    } catch (e) { toast(e.message, 'bad'); }
+  }
 
   // ---------- AUDIT ----------
   async function loadAudit() {

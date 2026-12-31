@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, UUIDPrimaryKeyMixin, utcnow
@@ -91,3 +91,42 @@ class Report(UUIDPrimaryKeyMixin, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     payload: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict)
+
+
+class ShiftHandover(UUIDPrimaryKeyMixin, Base):
+    """Acceptance (приём) and handover (передача) of a duty shift.
+
+    A shift has one acceptance and one handover at most; the shift report (kind="shift", state="handover")
+    is attached to the handover record. Times are stored in UTC.
+    """
+
+    __tablename__ = "shift_handovers"
+    __table_args__ = (
+        CheckConstraint("kind IN ('accept', 'handover')", name="kind"),
+        CheckConstraint("state IN ('draft', 'accepted', 'handed_over')", name="state"),
+        Index("ix_shift_handovers_house_created", "house_id", "created_at"),
+        Index("ix_shift_handovers_shift_start", "shift_start"),
+        Index("ix_shift_handovers_period", "period_start", "period_end"),
+    )
+
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="accept")  # accept | handover
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")  # draft | accepted | handed_over
+    house_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("boiler_houses.id", ondelete="SET NULL"), nullable=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    user_name: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    user_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    shift_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    shift_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="Asia/Yekaterinburg")
+    comment: Mapped[str] = mapped_column(String(2000), nullable=False, default="")
+    notes: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
+    checklists: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
+    summary: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict)
+    report_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("reports.id", ondelete="SET NULL"), nullable=True)
+    received_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    received_by_name: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

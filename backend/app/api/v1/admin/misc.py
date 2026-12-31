@@ -430,6 +430,38 @@ async def test_controller_status(controller_id: uuid.UUID, task_id: str | None =
     return {"id": ctrl.id, "state": ctrl.connection_state, "message": ctrl.last_error or "online", "checked_at": utcnow(), "simulated": ctrl.adapter_type == "simulator", "task_id": task_id, "pending": False}
 
 
+# ---------------- Shift records (acceptance / handover, read-only for the admin panel) ----------------
+@router.get("/shifts", summary="Журнал смен: приёмы и передачи (админ-панель)")
+async def admin_shifts(
+    house_id: uuid.UUID | None = None, kind: str | None = None, date_from: datetime | None = None, date_to: datetime | None = None,
+    page: int = Query(1, ge=1), page_size: int = Query(100, ge=1, le=300),
+    admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db),
+):
+    from app.services import shifts as shift_svc
+
+    items, total = await shift_svc.list_records(db, principal=admin, house_ids=[], house_id=house_id, kind=kind, date_from=date_from, date_to=date_to, page=page, page_size=page_size, admin_all=True)
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+
+@router.get("/shifts/{record_id}/report", summary="Отчёт о передаче смены (админ-панель)")
+async def admin_shift_report(record_id: uuid.UUID, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    from app.services import shifts as shift_svc
+
+    rec = await shift_svc.get_record(db, record_id, principal=admin, house_ids=[], admin_all=True)
+    return await shift_svc.handover_report(db, rec)
+
+
+@router.get("/shifts/{record_id}/report/export", summary="Экспорт отчёта о передаче смены в CSV (админ-панель)")
+async def admin_shift_report_export(record_id: uuid.UUID, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    from fastapi.responses import Response
+
+    from app.services import shifts as shift_svc
+
+    rec = await shift_svc.get_record(db, record_id, principal=admin, house_ids=[], admin_all=True)
+    payload = await shift_svc.handover_report(db, rec)
+    return Response(content=shift_svc.handover_report_csv(payload), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="shift-handover.csv"'})
+
+
 # ---------------- Audit log (read-only, append-only) ----------------
 @router.get("/audit-log", response_model=Page[AuditRecordOut], summary="Журнал аудита (только чтение)")
 async def get_audit_log(action: str | None = None, entity_type: str | None = None, entity_id: str | None = None, actor_id: uuid.UUID | None = None, house_id: uuid.UUID | None = None, date_from: datetime | None = None, date_to: datetime | None = None, q: str | None = None, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200), admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):

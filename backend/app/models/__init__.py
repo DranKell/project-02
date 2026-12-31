@@ -1,5 +1,5 @@
 from app.models.accounts import AuditLog, AuthSession, IntegrationCredential, User, UserHouseAccess
-from app.models.alarms import ActivityLog, Alarm, OperationalEvent, Report, ShiftNote
+from app.models.alarms import ActivityLog, Alarm, OperationalEvent, Report, ShiftHandover, ShiftNote
 from app.models.assets import BoilerHouse, Boiler, Turbine
 from app.models.cameras import Camera, CameraEvent, CameraSnapshot
 from app.models.energy import EnergyAggregate, EnergyReading
@@ -30,7 +30,7 @@ __all__ = [
     "Camera", "CameraSnapshot", "CameraEvent",
     "ParameterDefinition", "HouseParameter", "TelemetryCurrent", "TelemetrySample", "TelemetryAggregate",
     "EnergyReading", "EnergyAggregate",
-    "Alarm", "OperationalEvent", "ActivityLog", "ShiftNote", "Report",
+    "Alarm", "OperationalEvent", "ActivityLog", "ShiftNote", "Report", "ShiftHandover",
     "AccessController", "AccessPoint", "Person", "AccessCard", "AccessGrant", "AccessEvent", "Visit", "DoorCommand",
     "OutboxEvent", "IdempotencyRecord",
     "NotificationRule", "NotificationDelivery", "CallConfirmation", "AlarmCall",

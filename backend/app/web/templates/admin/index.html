@@ -16,6 +16,7 @@
     <button data-tab="people">Люди и карты</button>
     <button data-tab="rules">Правила уведомлений</button>
     <button data-tab="deliveries">Журнал уведомлений</button>
+    <button data-tab="shifts">Смены</button>
     <button data-tab="audit">Журнал аудита</button>
   </nav>
   <div class="userbox"><span id="who">—</span><button id="logout" class="btn ghost">Выйти</button></div>
@@ -71,9 +72,20 @@
     <h3 style="margin:16px 0 8px">Журнал обзвона по авариям</h3>
     <div class="table-wrap"><table id="alarm-calls-table"><thead><tr><th>Начало (UTC)</th><th>Авария</th><th>Состояние</th><th>Круг</th><th>Попыток</th><th>Кто ответил</th><th>Ответ (UTC)</th><th>Следующая попытка</th></tr></thead><tbody></tbody></table></div>
   </section>
+  <!-- SHIFTS -->
+  <section id="tab-shifts" class="tab">
+    <div class="head"><h2>Смены: приём и передача</h2><div class="tools">
+      <select id="sh-kind"><option value="">Все типы</option><option value="accept">Приём смены</option><option value="handover">Передача смены</option></select>
+      <select id="sh-house"><option value="">Все объекты</option></select>
+      <button id="sh-refresh" class="btn ghost">Обновить</button>
+    </div></div>
+    <div class="err hidden" id="sh-err"></div>
+    <div class="table-wrap"><table id="sh-table"><thead><tr><th>Время (UTC)</th><th>Тип</th><th>Смена (местное)</th><th>Сотрудник</th><th>Объект</th><th>Принял / передал</th><th>Состояние</th><th>Отчёт</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted" style="margin-top:8px">Журнал приёмов и передач смены: кто принял и кому передал смену, чек-лист, итоги (объекты, активные аварии, действия и заметки за смену). При передаче сервер сохраняет отчёт о передаче смены (<b>Report kind=shift</b>); отчёт доступен здесь и в разделе «Печать / PDF» на странице диспетчера. Время ввода и показа — в часовом поясе объекта (или <b>SHIFT_TIMEZONE</b> для «всех объектов»), в журнале — UTC.</p>
+  </section>
   <!-- AUDIT -->
   <section id="tab-audit" class="tab">
-    <div class="head"><h2>Журнал аудита (только чтение)</h2><div class="tools"><select id="audit-entity"><option value="">Все сущности</option><option>user</option><option>boiler_house</option><option>boiler</option><option>parameter</option><option>camera</option><option>access_point</option><option>door_command</option><option>auth</option><option>alarm</option><option>notification_rule</option><option>schedule_entry</option><option>integration</option></select><input id="audit-q" placeholder="Поиск по действию/логину"><button id="audit-refresh" class="btn ghost">Обновить</button></div></div>
+    <div class="head"><h2>Журнал аудита (только чтение)</h2><div class="tools"><select id="audit-entity"><option value="">Все сущности</option><option>user</option><option>boiler_house</option><option>boiler</option><option>parameter</option><option>camera</option><option>access_point</option><option>door_command</option><option>auth</option><option>alarm</option><option>notification_rule</option><option>schedule_entry</option><option>shift_handover</option><option>integration</option></select><input id="audit-q" placeholder="Поиск по действию/логину"><button id="audit-refresh" class="btn ghost">Обновить</button></div></div>
     <div class="table-wrap"><table id="audit-table"><thead><tr><th>Время (UTC)</th><th>Пользователь</th><th>Роль</th><th>Действие</th><th>Сущность</th><th>Объект</th><th>Изменения</th></tr></thead><tbody></tbody></table></div>
   </section>
 </main>

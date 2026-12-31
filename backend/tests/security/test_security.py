@@ -173,8 +173,8 @@ async def test_admin_panel_is_not_an_authorization_bypass(client, db):
     # The page is a static shell: no user or boiler-house data and no role selector
     assert r.status_code == 200 and "role-select" not in r.text and "localStorage" not in r.text
     assert "Северная" not in r.text and "Вокзальная" not in r.text and "admin@example" not in r.text
-    # Only the empty table bodies are present; no data rows come with the page
-    assert r.text.count("<tbody></tbody>") == 8 and r.text.count("<tr") == 8
+    # Only the empty table bodies are present; no data rows come with the page (one per admin tab table)
+    assert r.text.count("<tbody></tbody>") == 9 and r.text.count("<tr") == 9
     # The admin page JavaScript sends the Bearer token with each admin API call; it never bypasses the API
     js = (await client.get("/static/admin/admin.js")).text
     assert "/admin/" in js and "Authorization" in js and "sessionStorage" not in js
