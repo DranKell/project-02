@@ -38,34 +38,47 @@ async def create_delivery(db: AsyncSession, *, rule: NotificationRule | None, ho
     return d
 
 
-async def attempt_delivery(db: AsyncSession, delivery: NotificationDelivery, *, channel_override=None, now: datetime | None = None) -> NotificationDelivery:
+async def attempt_delivery(db: AsyncSession, delivery: NotificationDelivery, *, channel_override=None, now: datetime | None = None, call_meta: dict | None = None) -> NotificationDelivery:
     s = get_settings()
     now = normalize_dt(now or utcnow())
     channel = channel_override or get_channel(delivery.channel)
     delivery.attempts += 1
     delivery.updated_at = now
     if channel is None:
-        res_ok, message, res_status = False, f"Канал {delivery.channel} не настроен", ""
+        res_ok, message, res_status = False, f"????? {delivery.channel} ?? ????????", ""
     else:
         try:
-            phrase = None
             if delivery.channel == "miko_pbx":
                 from app.integrations.notifications.mikopbx import tts_phrase_text
 
-                # Prefer the phrase built from the alert payload; fall back to the rendered subject/body.
-                phrase = getattr(delivery, "tts_text", None) or tts_phrase_text(title=delivery.subject, message=delivery.body)
-            from app.integrations.notifications.dispatch import send_with_phrase
+                # The spoken phrase is built from the alert payload; fall back to the rendered subject/body.
+                # call_meta is a per-dial dict prepared by the sequential dispatcher (_call_meta).
+                stored = getattr(delivery, "tts_text", None)
+                meta = call_meta if isinstance(call_meta, dict) else (stored if isinstance(stored, dict) else {})
+                phrase = meta.get("text") or tts_phrase_text(title=delivery.subject, message=delivery.body)
+                r = await channel.send(
+                    recipient=delivery.recipient, subject=delivery.subject, body=delivery.body, phrase_text=phrase,
+                    delivery_id=str(delivery.id), alarm_id=str(meta.get("alarm_id") or ""), escalation_level=delivery.escalation_level,
+                )
+            else:
+                from app.integrations.notifications.dispatch import send_with_phrase
 
-            r = await send_with_phrase(channel, recipient=delivery.recipient, subject=delivery.subject, body=delivery.body, phrase_text=phrase)
+                r = await send_with_phrase(channel, recipient=delivery.recipient, subject=delivery.subject, body=delivery.body, phrase_text=None)
             res_ok, message, res_status = r.ok, r.message, getattr(r, "status", "")
         except Exception as exc:
-            res_ok, message, res_status = False, f"Ошибка канала: {type(exc).__name__}", ""
+            res_ok, message, res_status = False, f"?????? ??????: {type(exc).__name__}", ""
     delivery.last_message = (message or "")[:500] or None
     if res_ok:
         delivery.status = res_status or "sent"
         delivery.sent_at = now
         delivery.last_error = None
         delivery.next_attempt_at = None
+        if delivery.channel == "miko_pbx":
+            # Queued for ringing: remember when dialing started (next_attempt_at is reused as the ring start time
+            # by the sequential dispatcher / escalator).
+            delivery.next_attempt_at = now
+            if delivery.call_state in (None, "pending", "skipped"):
+                delivery.call_state = "pending"
     else:
         delivery.last_error = (message or "Ошибка доставки")[:500]
         if delivery.attempts >= s.NOTIFY_MAX_ATTEMPTS:
@@ -148,6 +161,13 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
         if h is not None:
             house_full = h.short_name or h.name
     specialist_phones: list[str] | None = None
+    alarm_id_raw = payload.get("alarm_id")
+    alarm_uuid: uuid.UUID | None = None
+    if alarm_id_raw:
+        try:
+            alarm_uuid = uuid.UUID(str(alarm_id_raw))
+        except Exception:
+            alarm_uuid = None
     for rule in rules:
         now_dt = normalize_dt(now or utcnow())
         if rule.throttle_seconds:
@@ -177,9 +197,17 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
                     targets.append(rcpt)
             if ch == "miko_pbx":
                 # Alarm calling reaches specialists from the users list (role SPECIALIST, alarm_call_enabled=true, phone set).
+                # Sequential escalation: the first ring is the "main" ring (call_level=main); backup rings are created
+                # later by call_tracking.dispatch_sequential_calls when the previous ring is exhausted.
                 if event_type == "alarm":
+                    from app.services.call_tracking import ring_recipients
+
                     if specialist_phones is None:
-                        specialist_phones = await alarm_call_phones(db)
+                        main_ring = await ring_recipients(db, "main")
+                        if not main_ring:
+                            # no main-level specialists: fall back to all active specialists (any call_level)
+                            main_ring = [{"phone": p} for p in await alarm_call_phones(db)]
+                        specialist_phones = [x["phone"] for x in main_ring]
                     for phone in specialist_phones:
                         if phone not in seen_keys:
                             seen_keys.add(phone)
@@ -192,25 +220,46 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
                     targets = [""]
             for rcpt in targets:
                 d = await create_delivery(db, rule=rule, house_id=house_id, channel=ch, recipient=rcpt, subject=subject, body=body)
-                if ch == "miko_pbx" and tts_text:
-                    d.tts_text = tts_text
+                if ch == "miko_pbx":
+                    if event_type == "alarm" and rule.code == "call":
+                        d.escalation_level = 0
+                    if tts_text:
+                        d.tts_text = {"text": tts_text, "alarm_id": str(alarm_uuid) if alarm_uuid else None, "escalation_level": int(d.escalation_level or 0)}
                 await db.flush()
                 created.append(d)
+    if alarm_uuid is not None and any(d.channel == "miko_pbx" for d in created):
+        from app.services.call_tracking import ensure_alarm_call
+
+        await ensure_alarm_call(db, alarm_uuid, house_id, now=normalize_dt(now or utcnow()))
     return created
 
 
 async def process_due_deliveries(db: AsyncSession, *, now: datetime | None = None) -> int:
     s = get_settings()
     now = normalize_dt(now or utcnow())
+    # Alarm call deliveries (miko_pbx, rule != NULL) are dispatched strictly one by one by
+    # call_tracking.dispatch_sequential_calls — never in parallel here. Test sends (rule_id IS NULL) go to process_due.
     stmt = (
         select(NotificationDelivery)
-        .where(NotificationDelivery.status.in_(["pending", "retrying"]), (NotificationDelivery.next_attempt_at.is_(None)) | (NotificationDelivery.next_attempt_at <= now))
+        .where(
+            NotificationDelivery.status.in_(["pending", "retrying"]),
+            (NotificationDelivery.next_attempt_at.is_(None)) | (NotificationDelivery.next_attempt_at <= now),
+        )
         .order_by(NotificationDelivery.created_at)
-        .limit(100)
+        .limit(200)
     )
     if db.bind is not None and db.bind.dialect.name == "postgresql":
         stmt = stmt.with_for_update(skip_locked=True)
-    rows = list((await db.execute(stmt)).scalars().all())
+    all_rows = list((await db.execute(stmt)).scalars().all())
+    # Alarm calls (channel miko_pbx) are dialed strictly one by one by call_tracking.dispatch_sequential_calls,
+    # never in parallel here. Everything else (e-mail, MAX) is delivered by this loop as before.
+    rows = []
+    for d in all_rows:
+        ch = getattr(d, "channel", None)
+        if ch is not None and str(ch).strip().lower() == "miko_pbx":
+            continue
+        rows.append(d)
+    rows = rows[:100]
     for d in rows:
         await attempt_delivery(db, d, now=now)
     if rows:
@@ -224,6 +273,10 @@ def _delivery_out(d: NotificationDelivery) -> dict:
         "subject": d.subject, "body": d.body, "status": d.status, "attempts": d.attempts,
         "last_error": d.last_error, "last_message": d.last_message,
         "next_attempt_at": d.next_attempt_at, "created_at": d.created_at, "sent_at": d.sent_at, "updated_at": d.updated_at,
+        # Call confirmation / sequential escalation (None for non-call channels)
+        "call_state": getattr(d, "call_state", None), "call_answered_at": getattr(d, "call_answered_at", None),
+        "call_ended_at": getattr(d, "call_ended_at", None), "call_duration_seconds": getattr(d, "call_duration_seconds", None),
+        "call_hangup_cause": getattr(d, "call_hangup_cause", None), "escalation_level": getattr(d, "escalation_level", None),
     }
 
 
@@ -248,6 +301,8 @@ def miko_pbx_public_status() -> dict:
     s = get_settings()
     from app.integrations.notifications.mikopbx import tts_enabled, validate_config
     problem = validate_config(s)
+    from app.services.call_tracking import confirm_enabled
+
     return {
         "enabled": bool(s.MIKO_PBX_ENABLED),
         "configured": problem is None,
@@ -255,6 +310,11 @@ def miko_pbx_public_status() -> dict:
         "tts_enabled": tts_enabled(s),
         "tts_voice": (s.MIKO_PBX_TTS_VOICE_ID or "") if s.MIKO_PBX_ENABLED and s.MIKO_PBX_TTS_ENABLED else "",
         "tts_context": (s.MIKO_PBX_TTS_CONTEXT or "") if s.MIKO_PBX_ENABLED and s.MIKO_PBX_TTS_ENABLED else "",
+        "confirm_enabled": confirm_enabled(s) and (s.MIKO_PBX_TRANSPORT or "").strip().lower() == "ami",
+        "sequential": True,
+        "escalation": s.call_escalation_list if s.MIKO_PBX_ENABLED else [],
+        "step_seconds": int(s.NOTIFY_CALL_STEP_SECONDS),
+        "max_wait_seconds": int(s.NOTIFY_CALL_MAX_WAIT_SECONDS),
     }
 
 

@@ -210,6 +210,30 @@ async def admin_patch_rule(rule_id: uuid.UUID, payload: dict, request: Request, 
     return _rule_out(rule)
 
 
+# ---------------- Alarm calls (sequential escalation journal) ----------------
+@router.get("/alarm-calls", summary="?????? ??????? ?? ??????? (???????, ???????, ??? ???????)")
+async def admin_alarm_calls(state: str | None = None, limit: int = Query(100, ge=1, le=300), admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    from app.models.alarms import Alarm
+    from app.models.notifications import AlarmCall
+
+    stmt = select(AlarmCall).order_by(AlarmCall.started_at.desc()).limit(limit)
+    if state:
+        stmt = stmt.where(AlarmCall.state == state)
+    rows = list((await db.execute(stmt)).scalars().all())
+    items = []
+    for r in rows:
+        alarm = await db.get(Alarm, r.alarm_id)
+        items.append({
+            "id": r.id, "alarm_id": r.alarm_id, "house_id": r.house_id, "state": r.state, "escalation_level": r.escalation_level,
+            "level_name": (get_settings().call_escalation_list[r.escalation_level] if r.escalation_level < len(get_settings().call_escalation_list) else f"ring-{r.escalation_level}"),
+            "attempts": r.attempts, "started_at": r.started_at, "last_attempt_at": r.last_attempt_at, "next_attempt_at": r.next_attempt_at,
+            "answered_by": r.answered_by, "answered_at": r.answered_at, "closed_at": r.closed_at,
+            "alarm_parameter": alarm.parameter_code if alarm else None, "alarm_message": alarm.message if alarm else None,
+            "alarm_raised_at": alarm.raised_at if alarm else None, "alarm_active": alarm.is_active if alarm else None,
+        })
+    return {"items": items, "total": len(items), "levels": get_settings().call_escalation_list}
+
+
 # ---------------- Notification deliveries (admin view) ----------------
 @router.get("/notification-deliveries", summary="?????? ???????? ??????????? (?????-??????)")
 async def admin_notification_deliveries(limit: int = Query(100, ge=1, le=300), channel: str | None = None, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):

@@ -38,6 +38,8 @@ class UserCreateRequest(StrictModel):
     # Alarm calling: phone number and opt-in flag (used for SPECIALIST users, optional for others).
     phone: str | None = Field(default=None, max_length=32)
     alarm_call_enabled: bool = False
+    # Escalation ring for alarm calling (SPECIALIST): "main" ? first ring, "backup" ? second ring, ...
+    call_level: str = Field(default="main", max_length=32)
 
     @model_validator(mode="after")
     def _password_required(self):
@@ -52,6 +54,7 @@ class UserUpdateRequest(StrictModel):
     is_active: bool | None = None
     phone: str | None = Field(default=None, max_length=32)
     alarm_call_enabled: bool | None = None
+    call_level: str | None = Field(default=None, max_length=32)
 
 
 class PasswordResetRequest(StrictModel):
@@ -70,6 +73,7 @@ class UserOut(ORMModel):
     is_active: bool
     phone: str | None = None
     alarm_call_enabled: bool = False
+    call_level: str = "main"
     last_login_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

@@ -8,6 +8,8 @@ from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.models.accounts import AuditLog, User
+from app.models.notifications import AlarmCall
+from app.services.call_tracking import mark_call_answered
 from app.models.notifications import NotificationDelivery
 from tests.conftest import admin_session, full_house_payload, user_session
 
@@ -93,7 +95,7 @@ async def test_alarm_call_fanout_only_active_specialists_and_delivery_log(client
     class FakeCallChannel(NotificationChannel):
         channel = "miko_pbx"
 
-        async def send(self, *, recipient, subject, body):
+        async def send(self, *, recipient, subject, body, phrase_text=None, delivery_id="", alarm_id="", escalation_level=None):
             sent.append(recipient)
             return SendResult(ok=True, status="queued", message=f"MikoPBX: Originate принят ({recipient}); ответ абонента не подтверждён")
 
@@ -104,26 +106,78 @@ async def test_alarm_call_fanout_only_active_specialists_and_delivery_log(client
     assert sorted(d.recipient for d in call_deliveries) == ["+79000000001", "+79000000002"]
     assert all(d.status == "pending" for d in call_deliveries)
     call_ids = [d.id for d in call_deliveries]
+    # Calls are dialed sequentially (one at a time per alarm), not in parallel: while the first call is ringing
+    # the second delivery stays pending; after the first call ends (no answer) the next number is dialed.
+    from app.services.call_tracking import dispatch_sequential_calls
+
+    import inspect as _inspect
+    _src = _inspect.getsource(notif.process_due_deliveries)
+    assert 'miko_pbx' in _src and 'continue' in _src, _src[-600:]
+    from sqlalchemy import select as _sel
     n = await notif.process_due_deliveries(db, now=datetime.now(timezone.utc) + timedelta(seconds=1))
-    assert n >= 2 and sorted(sent) == ["+79000000001", "+79000000002"]
+    # The parallel loop does not dial calls: only the e-mail deliveries of the alarm rule are attempted there.
+    assert n == 2 and sent == [] and all(d.status == "pending" and d.attempts == 0 for d in call_deliveries)
+    s_test = get_settings()
+    old_enabled = s_test.MIKO_PBX_ENABLED
+    s_test.MIKO_PBX_ENABLED = True  # the sequential dispatcher dials only when MikoPBX calling is enabled
+    try:
+        r1 = await dispatch_sequential_calls(db, now=datetime.now(timezone.utc) + timedelta(seconds=1))
+    finally:
+        s_test.MIKO_PBX_ENABLED = old_enabled
+    assert r1["dialed"] == 1 and len(sent) == 1 and sent[0] in ("+79000000001", "+79000000002")
+    first_dialed = sent[0]
+    first_id = next(x.id for x in call_deliveries if x.recipient == first_dialed)
+    other_id = next(x.id for x in call_deliveries if x.recipient != first_dialed)
     db.expire_all()
-    for did in call_ids:
-        dd = await db.get(NotificationDelivery, did)
-        assert dd.status == "queued" and dd.sent_at is not None and dd.last_error is None
-        assert "не подтверждён" in (dd.last_message or "")
+    first_row = await db.get(NotificationDelivery, first_id)
+    other_row = await db.get(NotificationDelivery, other_id)
+    assert first_row.status == "queued" and first_row.call_state == "pending" and other_row.status == "pending" and other_row.attempts == 0
+    # While the first call is still ringing nothing else is dialed
+    s_test.MIKO_PBX_ENABLED = True
+    try:
+        _now_ref = first_row.next_attempt_at
+        r_wait = await dispatch_sequential_calls(db, now=_now_ref + timedelta(seconds=10))
+        assert r_wait["dialed"] == 0 and len(sent) == 1
+        # Step timeout without answer: the first call ends as no_answer and the second number is dialed
+        r2 = await dispatch_sequential_calls(db, now=_now_ref + timedelta(seconds=46))
+    finally:
+        s_test.MIKO_PBX_ENABLED = old_enabled
+    assert r2["dialed"] == 1 and sorted(sent) == ["+79000000001", "+79000000002"] and sent[1] != first_dialed
+    db.expire_all()
+    d1 = await db.get(NotificationDelivery, first_id)
+    assert d1.call_state == "no_answer" and d1.status == "no_answer" and d1.call_hangup_cause == "NOANSWER_TIMEOUT"
+    assert d1.call_ended_at is not None
+    dd = await db.get(NotificationDelivery, other_id)
+    assert dd.status == "queued" and dd.sent_at is not None and dd.last_error is None
+    assert "ответ абонента не подтверждён" in (dd.last_message or "")
+    # An answer from the second specialist stops the escalation: alarm call answered, nobody else dialed
+    second_id = dd.id
+    d_ans = await db.get(NotificationDelivery, second_id)
+    await mark_call_answered(db, d_ans, now=_now_ref + timedelta(seconds=50))
+    db.expire_all()
+    d_ans = await db.get(NotificationDelivery, second_id)
+    assert d_ans.call_state == "answered" and d_ans.status == "answered" and d_ans.call_answered_at is not None
+    # No AlarmCall row: the "alarm" in this test was requested without an alarm_id and the house has no Alarm row,
+    # so the delivery itself carries the confirmation (call_state/answered_at) and the audit record.
+    ans = list((await db.execute(select(NotificationDelivery).where(NotificationDelivery.id == d_ans.id))).scalars().all())
+    assert ans[0].call_state == "answered" and ans[0].call_answered_at is not None
     # Audit records each call attempt without the full alert body, without secrets and without plain phone numbers
     audits = list((await db.execute(select(AuditLog).where(AuditLog.action == "notification.call"))).scalars().all())
     assert len(audits) == 2
     assert all("7900000000" not in str(a.after_data) for a in audits)
     assert all(a.after_data["status"] == "queued" and a.after_data["channel"] == "miko_pbx" for a in audits)
     assert all("MIKO" not in str(a.after_data) and "password" not in str(a.after_data).lower() for a in audits)
+    ans_audit = list((await db.execute(select(AuditLog).where(AuditLog.action == "notification.call_answered"))).scalars().all())
+    assert len(ans_audit) == 1 and "7900000000" not in str(ans_audit[0].after_data)
     # Delivery log endpoint: scoped by house access, shows call_status (disabled by default) and call results
     disp = await user_session(client, db, login="calls.disp", password="DispPass-12345", role="DISPATCHER", house_ids=[hid])
     obs = await user_session(client, db, login="calls.obs", password="DispPass-12345", role="OBSERVER")
     r_disp = await client.get("/api/v1/notification-deliveries", headers=disp["headers"])
     assert r_disp.status_code == 200
     j = r_disp.json()
-    assert j["call_status"] == {"enabled": False, "configured": False, "transport": "", "tts_enabled": False, "tts_voice": "", "tts_context": ""}
+    cs = j["call_status"]
+    assert cs["enabled"] is False and cs["configured"] is False and cs["transport"] == "" and cs["tts_enabled"] is False
+    assert cs["tts_voice"] == "" and cs["tts_context"] == "" and cs["sequential"] is True and cs["confirm_enabled"] is False
     assert len([x for x in j["items"] if x["channel"] == "miko_pbx"]) == 2
     assert all("body" in x and "last_message" in x for x in j["items"])
     # Observer without house access does not see house-bound deliveries
@@ -206,7 +260,11 @@ async def test_mikopbx_ajam_end_to_end_background_and_disabled_state(client, db,
         disp = await user_session(client, db, login="calls.e2e.disp", password="DispPass-12345", role="DISPATCHER", house_ids=[hid])
         r_del = await client.get("/api/v1/notification-deliveries?channel=miko_pbx", headers=disp["headers"])
         assert r_del.status_code == 200
-        assert r_del.json()["call_status"] == {"enabled": True, "configured": True, "transport": "ajam", "tts_enabled": False, "tts_voice": "", "tts_context": ""}
+        cs = r_del.json()["call_status"]
+        assert cs["enabled"] is True and cs["configured"] is True and cs["transport"] == "ajam" and cs["tts_enabled"] is False
+        assert cs["tts_voice"] == "" and cs["tts_context"] == "" and cs["sequential"] is True
+        assert cs["confirm_enabled"] is False  # confirmation needs AMI event stream, AJAM is request/response
+        assert cs["escalation"] == ["main", "backup"] and cs["step_seconds"] >= 1 and cs["max_wait_seconds"] >= 1
         assert "PbxSecret-987" not in r_del.text and "pbx.example.local" not in r_del.text
         # 2) Disabled by default: a new alarm creates a pending call record that is not attempted immediately,
         #    and the retry loop records an honest failure ("обзвон отключён") instead of success.
@@ -229,7 +287,14 @@ async def test_mikopbx_ajam_end_to_end_background_and_disabled_state(client, db,
         d2 = await db.get(NotificationDelivery, call2_id)
         # Either still pending or already retrying after process_due_deliveries in the same pass; never sent/queued
         assert d2.status in ("pending", "retrying") and d2.sent_at is None
-        assert d2.last_error and "MIKO_PBX_ENABLED" in d2.last_error
+        if d2.status == "retrying":
+            assert d2.last_error and "MIKO_PBX_ENABLED" in d2.last_error
+        else:
+            # MikoPBX disabled: the sequential dispatcher does not dial; the adapter reports the disabled state honestly
+            from app.integrations.notifications.mikopbx import MikoPbxCallChannel as _Ch
+
+            res = await _Ch().send(recipient="+79001234567", subject="Авария", body="Текст")
+            assert res.ok is False and "MIKO_PBX_ENABLED" in res.message
     finally:
         for k, v in old.items():
             setattr(s, k, v)

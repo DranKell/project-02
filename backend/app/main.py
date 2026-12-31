@@ -85,12 +85,52 @@ class RequestContextMiddleware:
         logger.info("request", extra={"request_id": rid, "method": scope.get("method"), "path": scope.get("path"), "status": status_holder["status"], "duration_ms": round(dur, 1)})
 
 
+class _AmiEventBridge:
+    """Wires MikoPBX AMI call events (OriginateResponse/Hangup) into call_tracking.apply_call_event.
+
+    Works in both runners: in-process scheduler (this module) and Celery worker (tasks.run_ami_events /
+    beat schedule). Events only arrive over raw AMI (MIKO_PBX_TRANSPORT=ami); AJAM is request/response only."""
+
+    def __init__(self, settings):
+        from app.integrations.notifications.mikopbx import AmiEventClient
+
+        self._log = logging.getLogger("boiler_house.ami")
+        self.client = AmiEventClient(
+            host=(settings.MIKO_PBX_HOST or "").strip(), port=int(settings.MIKO_PBX_PORT or 5038),
+            username=settings.MIKO_PBX_USERNAME or "", password=settings.MIKO_PBX_PASSWORD or "",
+            timeout=max(1.0, float(settings.MIKO_PBX_TIMEOUT_SECONDS)), on_call_event=self.on_event, on_log=self.on_log,
+        )
+
+    def on_log(self, message: str, **fields) -> None:
+        self._log.info(message, extra={"details": str(fields)[:300]})
+
+    async def on_event(self, ce) -> None:
+        from app.db.session import get_sessionmaker
+        from app.services.call_tracking import apply_call_event
+
+        args = ce.to_apply()
+        if not args.get("event_type"):
+            return
+        async with get_sessionmaker()() as db:
+            await apply_call_event(db, **args)
+
+    def start(self) -> None:
+        self.client.start()
+
+    async def stop(self) -> None:
+        await self.client.stop()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     s = get_settings()
-    scheduler = sim_task = None
+    scheduler = sim_task = ami_bridge = None
     from app.websocket.hub import hub
     await hub.start_pubsub()
+    if s.MIKO_PBX_ENABLED and (s.MIKO_PBX_TRANSPORT or "").strip().lower() == "ami" and s.MIKO_PBX_HOST:
+        # AMI events carry the answer/hangup of alarm calls (call confirmation); AJAM cannot stream events.
+        ami_bridge = _AmiEventBridge(s)
+        ami_bridge.start()
     if s.JOB_RUNNER == "inprocess":
         from app.workers.scheduler import scheduler as _sched
         scheduler = _sched
@@ -106,6 +146,8 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        if ami_bridge is not None:
+            await ami_bridge.stop()
         if sim_task is not None:
             sim_task.cancel()
             try:

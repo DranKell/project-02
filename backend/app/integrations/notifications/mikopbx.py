@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
+from dataclasses import dataclass, field
 
 import httpx
 
@@ -282,11 +283,23 @@ def escape_var_value(val: str) -> str:
     return v.replace("\\", "\\b").replace(",", "\\k").replace("=", "\\e")
 
 
-def build_tts_variables(s, *, phrase_id: int | None, voice_id: str = "") -> str:
-    """Asterisk channel variables produced by Originate Variable: for the voice_announce context."""
+def build_tts_variables(s, *, phrase_id: int | None, voice_id: str = "", delivery_id: str = "", alarm_id: str = "", escalation_level: int | None = None) -> str:
+    """Asterisk channel variables produced by Originate Variable: for the voice_announce context and for
+    matching AMI events (Hangup) of a call back to its delivery/alarm."""
     prefix = s.MIKO_PBX_TTS_PREFIX or "alarm-tts-"
     items = [f"{prefix}phrase_id={int(phrase_id or 0)}", f"{prefix}voice={escape_var_value(voice_id or (s.MIKO_PBX_TTS_VOICE_ID or ''))}"]
+    if delivery_id:
+        items.append(f"{prefix}delivery_id={escape_var_value(delivery_id)}")
+    if alarm_id:
+        items.append(f"{prefix}alarm_id={escape_var_value(alarm_id)}")
+    if escalation_level is not None:
+        items.append(f"{prefix}level={int(escalation_level)}")
     return ",".join(items)
+
+
+def action_id_for_delivery(delivery_id: str) -> str:
+    """AMI ActionID used to match OriginateResponse/Hangup events to a notification delivery."""
+    return f"alarmcall-{delivery_id}" if delivery_id else ""
 
 
 class MikoPbxCallChannel(NotificationChannel):
@@ -296,7 +309,7 @@ class MikoPbxCallChannel(NotificationChannel):
         # Optional transport injection for tests; None uses the real network.
         self._http_transport = http_transport
 
-    async def send(self, *, recipient: str, subject: str, body: str, phrase_text: str | None = None) -> SendResult:
+    async def send(self, *, recipient: str, subject: str, body: str, phrase_text: str | None = None, delivery_id: str = "", alarm_id: str = "", escalation_level: int | None = None) -> SendResult:
         s = get_settings()
         problem = validate_config(s)
         if problem:
@@ -306,6 +319,7 @@ class MikoPbxCallChannel(NotificationChannel):
             return SendResult(ok=False, message="Некорректный номер специалиста для обзвона")
         numbers = s.mikopbx_from_number_list
         from_num = choose_from_number(to, numbers)
+        call_id = action_id_for_delivery(delivery_id)
         # TTS: synthesize the alert phrase on MikoPBX (Phrase Studio/Piper) and play it after the answer.
         tts_phrase_id: int | None = None
         tts_note = ""
@@ -318,6 +332,16 @@ class MikoPbxCallChannel(NotificationChannel):
             tts_phrase_id = int(info.get("phrase_id") or 0)
             tts_note = f" TTS phrase #{tts_phrase_id}" + (" (кэш)" if info.get("cached") else "")
         params = build_originate_params(s, to, from_num, tts_phrase_id=tts_phrase_id)
+        if delivery_id or alarm_id:
+            # Channel variables for the dialplan and for matching Hangup events of this call to its delivery.
+            vars_extra = build_tts_variables(s, phrase_id=tts_phrase_id, delivery_id=delivery_id, alarm_id=alarm_id, escalation_level=escalation_level)
+            if tts_phrase_id is None:
+                # keep only delivery/alarm variables when TTS is off (no phrase_id=0 usage in dialplan)
+                vars_extra = ",".join(x for x in vars_extra.split(",") if "phrase_id=" not in x and "voice=" not in x)
+            if vars_extra:
+                params["Variable"] = (params["Variable"] + "," + vars_extra) if params.get("Variable") else vars_extra
+        if call_id:
+            params["ActionID"] = call_id
         transport = (s.MIKO_PBX_TRANSPORT or "").strip().lower()
         try:
             if transport == "ajam":
@@ -446,6 +470,237 @@ class MikoPbxCallChannel(NotificationChannel):
                 await asyncio.wait_for(writer.wait_closed(), timeout=1.0)
             except Exception:  # noqa: BLE001
                 pass
+
+
+# ---------------- AMI event listener (answer confirmation) ----------------
+
+@dataclass
+class CallEvent:
+    event: str  # OriginateResponse | Hangup | Dial | Newchannel
+    raw: dict[str, str]
+    vars: dict[str, str] = field(default_factory=dict)
+    unique_id: str | None = None
+    channel: str | None = None
+    cause: str | None = None
+    action_id: str | None = None
+
+    def to_apply(self) -> dict:
+        """Map the AMI event to apply_call_event arguments: channel vars (alarm-tts-*) carry delivery_id/alarm_id."""
+        v = self.vars or {}
+        et = self.event.strip().lower()
+        if et == "hangup":
+            if self.channel and str(self.channel).startswith("Local/") and not v.get("tts_delivery_id"):
+                # The Local leg never entered the dialplan (origination failed) or the variables are on the other leg.
+                return {"event_type": "hangup", "cause": self.cause, "vars": v, "channel": self.channel, "action_id": self.action_id}
+            return {"event_type": "hangup", "cause": self.cause, "vars": v, "channel": self.channel}
+        if et == "hanguprequest":
+            return {"event_type": "hangup", "cause": self.cause or "NORMAL_CLEARING", "vars": v, "channel": self.channel}
+        if et == "answer":
+            return {"event_type": "answer", "cause": self.cause, "vars": v, "channel": self.channel}
+        if et == "originateResponse":
+            return {"event_type": "originate_response", "cause": self.cause, "vars": v, "action_id": self.action_id}
+        return {}
+
+
+def _parse_ami_frames(text: str) -> list[dict[str, str]]:
+    frames: list[dict[str, str]] = []
+    for block in re.split(r"\r?\n\r?\n", text or ""):
+        rec = _parse_ami_response(block)
+        if rec:
+            frames.append(rec)
+    return frames
+
+
+class AmiEventClient:
+    """Persistent AMI (TCP) connection listening to call events (OriginateResponse/Hangup) with auto-reconnect.
+
+    AMI events are delivered only on a raw TCP connection; AJAM (rawman) is request/response and cannot stream
+    events, so confirmation works only when MIKO_PBX_TRANSPORT=ami (the same AMI user with read permission)."""
+
+    def __init__(self, host: str, port: int, username: str, password: str, *, timeout: float = 5.0, on_call_event=None, on_log=None):
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+        self.timeout = timeout
+        self.on_call_event = on_call_event
+        self.on_log = on_log or (lambda *a, **k: None)
+        self._reader: asyncio.StreamReader | None = None
+        self._writer: asyncio.StreamWriter | None = None
+        self._task: asyncio.Task | None = None
+        self._closed = False
+        self._pending: dict[str, dict] = {}  # uniqueid -> vars (tts_delivery_id, tts_alarm_id, ...)
+        self.connected = False
+
+    def _encode(self, fields: dict[str, str]) -> bytes:
+        parts = [f"{k}: {v}" for k, v in fields.items() if v is not None and v != ""]
+        return ("\r\n".join(parts) + "\r\n\r\n").encode("utf-8")
+
+    async def _read_frame(self) -> str | None:
+        assert self._reader is not None
+        lines: list[str] = []
+        total = 0
+        while True:
+            raw = await asyncio.wait_for(self._reader.readline(), timeout=self.timeout * 2)
+            if not raw:
+                return None
+            total += len(raw)
+            if total > 65536:
+                raise ValueError("AMI frame too large")
+            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+            if line == "":
+                if lines:
+                    return "\n".join(lines)
+                continue
+            lines.append(line)
+
+    async def connect(self) -> bool:
+        self._reader, self._writer = await asyncio.wait_for(asyncio.open_connection(self.host, self.port), timeout=self.timeout)
+        self._writer.write(self._encode({"Action": "Login", "Username": self.username, "Secret": self.password, "Events": "on"}))
+        await asyncio.wait_for(self._writer.drain(), timeout=self.timeout)
+        resp: dict[str, str] = {}
+        for _ in range(6):
+            frame = await self._read_frame()
+            if frame is None:
+                return False
+            resp = _parse_ami_response(frame)
+            if resp.get("response"):
+                break
+        if resp.get("response", "").lower() != "success":
+            self.close()
+            self.on_log("AMI event listener: login rejected", reason=resp.get("message", ""))
+            return False
+        self.connected = True
+        return True
+
+    def close(self) -> None:
+        self.connected = False
+        try:
+            if self._writer is not None:
+                self._writer.close()
+        except Exception:
+            pass
+        self._writer = None
+        self._reader = None
+
+    async def _dispatch(self, frame: dict[str, str]) -> None:
+        ev = (frame.get("event") or "").strip()
+        low = ev.lower()
+        uid = frame.get("uniqueid") or frame.get("linkedid")
+        if low == "newchannel":
+            if uid:
+                self._pending[uid] = {}
+                if len(self._pending) > 2000:
+                    self._pending = dict(list(self._pending.items())[-1000:])
+        if low in ("varset", "newchannel"):
+            key = (frame.get("variable") or "").lower()
+            val = frame.get("value") or ""
+            if key.startswith("alarm-tts-") and uid:
+                self._pending.setdefault(uid, {})[key.replace("alarm-tts-", "tts_").replace("-", "_")] = val
+        if low in ("originateResponse",):
+            vars_ = dict(self._pending.get(uid or "", {}))
+            reason = (frame.get("reason") or "").strip()
+            resp_ = (frame.get("response") or "").strip()
+            ok = resp_.lower() == "success" and reason in ("0", "")
+            cause = "success" if ok else (reason or resp_ or "failure")
+            ce = CallEvent(event="originateResponse", raw=frame, vars=vars_, unique_id=uid, channel=frame.get("channel"), cause=cause, action_id=frame.get("actionid"))
+            await self._emit(ce, vars_, frame, low)
+        elif low in ("dialbegin", "dialend", "hangup", "hanguprequest"):
+            vars_ = dict(self._pending.get(uid or "", {}))
+            if not vars_:
+                # vars may be on the linked Local leg
+                lid = frame.get("linkedid")
+                vars_ = dict(self._pending.get(lid or "", {}))
+            if low in ("hangup", "hanguprequest"):
+                self._pending.pop(uid or "", None)
+            if low == "dialend" and (frame.get("dialstatus") or "").upper() in ("ANSWER",):
+                # The callee answered (the answering leg's DialEnd status is ANSWER).
+                ce = CallEvent(event="answer", raw=frame, vars=vars_, unique_id=uid, channel=frame.get("channel"))
+                await self._emit(ce, vars_, frame, low)
+                return
+            cause = frame.get("cause-txt") or frame.get("cause") or frame.get("dialstatus")
+            ce = CallEvent(event=ev, raw=frame, vars=vars_, unique_id=uid, channel=frame.get("channel"), cause=cause)
+            await self._emit(ce, vars_, frame, low)
+
+    async def _emit(self, ce: CallEvent, vars_: dict, frame: dict, low: str) -> None:
+        if self.on_call_event is not None:
+            try:
+                await self.on_call_event(ce)
+            except Exception as exc:  # noqa: BLE001
+                self.on_log("AMI event handler error", error=type(exc).__name__)
+
+    async def run_forever(self) -> None:
+        """Connect, listen and reconnect until closed."""
+        delay = 1.0
+        while not self._closed:
+            try:
+                ok = await self.connect()
+                if ok:
+                    delay = 1.0
+                    self.on_log("AMI event listener connected", host=self.host, port=self.port)
+                    while not self._closed:
+                        frame = await self._read_frame()
+                        if frame is None:
+                            break
+                        rec = _parse_ami_response(frame)
+                        if rec.get("event"):
+                            await self._dispatch(rec)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                self.on_log("AMI event listener error", error=type(exc).__name__)
+            finally:
+                self.close()
+            if self._closed:
+                break
+            await asyncio.sleep(delay)
+            delay = min(30.0, delay * 2)
+
+    def start(self) -> None:
+        self._closed = False
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self.run_forever())
+
+    async def stop(self) -> None:
+        self._closed = True
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except BaseException:
+                pass
+            self._task = None
+        self.close()
+
+
+async def hangup_by_action_id(action_id: str, *, s=None) -> bool:
+    """Best-effort AMI Hangup of a ringing call by its ActionID (used when another specialist already answered)."""
+    s = s or get_settings()
+    if not s.MIKO_PBX_ENABLED or (s.MIKO_PBX_TRANSPORT or "").strip().lower() != "ami" or not action_id:
+        return False
+    host = (s.MIKO_PBX_HOST or "").strip()
+    port = int(s.MIKO_PBX_PORT or DEFAULT_AMI_PORT)
+    timeout = max(0.5, float(s.MIKO_PBX_TIMEOUT_SECONDS))
+    try:
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
+    except Exception:
+        return False
+    try:
+        writer.write(("Action: Login\r\nUsername: %s\r\nSecret: %s\r\nEvents: off\r\n\r\n" % (s.MIKO_PBX_USERNAME, s.MIKO_PBX_PASSWORD)).encode("utf-8"))
+        await asyncio.wait_for(writer.drain(), timeout=timeout)
+        for _ in range(4):
+            await asyncio.wait_for(reader.readline(), timeout=timeout)
+        writer.write(("Action: Hangup\r\nActionID: %s\r\n\r\n" % action_id).encode("utf-8"))
+        await asyncio.wait_for(writer.drain(), timeout=timeout)
+        await asyncio.wait_for(reader.readline(), timeout=timeout)
+        return True
+    except Exception:
+        return False
+    finally:
+        try:
+            writer.close()
+        except Exception:
+            pass
 
 
 def _judge_originate(resp: dict[str, str]) -> tuple[bool, str]:

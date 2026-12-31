@@ -28,7 +28,7 @@ EVENT_TYPES = {
 _REDACT_KEYS = {"password", "token", "authorization", "cookie", "card_number", "card_hash", "connection", "connection_encrypted", "secret"}
 # Notification requests carry the alert text for TTS and message templates: the generic sanitizer must not replace
 # the words "secret"/"token"/"пароль" inside a human-readable alert message with "***".
-_NOTIFY_TEXT_KEYS = {"title", "message", "house_full", "event_type"}
+_NOTIFY_TEXT_KEYS = {"title", "message", "house_full", "event_type", "alarm_id"}
 
 
 def _clean(obj):

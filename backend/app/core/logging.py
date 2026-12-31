@@ -5,7 +5,7 @@ import re
 import sys
 from datetime import datetime, timezone
 
-SENSITIVE_KEY_RE = re.compile(r"(password|passwd|secret|token|cookie|authorization|api[_-]?key|card|connection|credentials|rtsp)", re.I)
+SENSITIVE_KEY_RE = re.compile(r"(password|passwd|secret|token|cookie|authorization|api[_-]?key|card|^connection$|^connection_encrypted$|^credentials$|^connection_(state|error|type)$|rtsp)", re.I)
 SENSITIVE_VALUE_PATTERNS = [
     re.compile(r"(?i)(password|passwd|secret|token|authorization|cookie|api[_-]?key)=([^\s&;,]+)"),
     re.compile(r"(?i)rtsp://[^\s\"']+"),

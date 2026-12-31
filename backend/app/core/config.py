@@ -130,6 +130,13 @@ class Settings(BaseSettings):
     MIKO_PBX_TTS_CONTEXT: str = "voice_announce"  # dialplan context that generates + plays pv(tts_<id>)
     MIKO_PBX_TTS_PREFIX: str = "alarm-tts-"  # Asterisk variable prefix: title, message, house, phrase_id
     MIKO_PBX_TTS_MAX_LEN: int = 400
+    # Call confirmation (answer via AMI events) and sequential escalation.
+    # The list defines the dial order: main ring, then backup ring, ...; each ring is called one by one,
+    # the next ring starts after NOTIFY_CALL_STEP_SECONDS if nobody answered the previous one.
+    NOTIFY_CALL_CONFIRM_ENABLED: bool = True
+    NOTIFY_CALL_MAX_WAIT_SECONDS: int = 60
+    NOTIFY_CALL_STEP_SECONDS: int = 45
+    NOTIFY_CALL_ESCALATION: str = "main,backup"
 
     # OpenSCADA (read-only adapter; disabled without official documentation)
     OPENSCADA_ADAPTER_ENABLED: bool = False
@@ -165,6 +172,11 @@ class Settings(BaseSettings):
     @property
     def mikopbx_from_number_list(self) -> list[str]:
         return [x.strip() for x in self.MIKO_PBX_FROM_NUMBERS.split(",") if x.strip()]
+
+    @property
+    def call_escalation_list(self) -> list[str]:
+        items = [x.strip().lower() for x in (self.NOTIFY_CALL_ESCALATION or "").split(",") if x.strip()]
+        return items or ["main"]
 
     @property
     def is_relational_test(self) -> bool:
