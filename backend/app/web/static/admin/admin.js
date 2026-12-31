@@ -585,10 +585,30 @@
   }
 
   // ---------- AUDIT ----------
+  function auditQuery() {
+    var ent = $('#audit-entity').value, q = $('#audit-q').value.trim();
+    var qs = '';
+    if (ent) qs += '&entity_type=' + encodeURIComponent(ent);
+    if (q) qs += '&q=' + encodeURIComponent(q);
+    var from = $('#audit-from') ? $('#audit-from').value : '', to = $('#audit-to') ? $('#audit-to').value : '';
+    if (from) qs += '&date_from=' + encodeURIComponent(new Date(from).toISOString());
+    if (to) qs += '&date_to=' + encodeURIComponent(new Date(to).toISOString());
+    return qs;
+  }
+  async function exportAudit() {
+    try {
+      var r = await fetch(API + '/admin/audit-log/export?limit=200000' + auditQuery(), { headers: token ? { 'Authorization': 'Bearer ' + token } : {}, credentials: 'same-origin' });
+      if (!r.ok) throw new Error('Ошибка экспорта ' + r.status);
+      var blob = await r.blob();
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'audit-log.csv';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+      toast('Экспорт аудита сформирован (записан в журнал аудита)', 'ok');
+    } catch (e) { toast(e.message, 'bad'); }
+  }
   async function loadAudit() {
     var ent = $('#audit-entity').value, q = $('#audit-q').value.trim();
     try {
-      var data = await api('GET', '/admin/audit-log?page_size=200' + (ent ? '&entity_type=' + encodeURIComponent(ent) : '') + (q ? '&q=' + encodeURIComponent(q) : ''));
+      var data = await api('GET', '/admin/audit-log?page_size=200' + auditQuery());
       var tb = $('#audit-table tbody'); tb.innerHTML = '';
       data.items.forEach(function (a) {
         var tr = document.createElement('tr');
@@ -599,7 +619,24 @@
     } catch (e) { toast(e.message, 'bad'); }
   }
   $('#audit-refresh').addEventListener('click', loadAudit);
+  if ($('#audit-export')) $('#audit-export').addEventListener('click', exportAudit);
   $('#audit-entity').addEventListener('change', loadAudit);
+  if ($('#audit-from')) $('#audit-from').addEventListener('change', loadAudit);
+  if ($('#audit-to')) $('#audit-to').addEventListener('change', loadAudit);
+  // Экспорт аварий из админ-панели (все объекты, с учётом фильтров «Котельные»).
+  async function exportAdminAlarms() {
+    try {
+      var r = await fetch(API + '/admin/alarms/export', { headers: token ? { 'Authorization': 'Bearer ' + token } : {}, credentials: 'same-origin' });
+      if (!r.ok) throw new Error('Ошибка экспорта ' + r.status);
+      var blob = await r.blob();
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'alarms.csv';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+      toast('Экспорт аварий сформирован (записан в журнал аудита)', 'ok');
+    } catch (e) { toast(e.message, 'bad'); }
+  }
+  var ahBtn = document.createElement('button'); ahBtn.className = 'btn ghost'; ahBtn.id = 'houses-export-alarms'; ahBtn.type = 'button'; ahBtn.textContent = 'Экспорт аварий (CSV)';
+  var hTools = document.querySelector('#tab-houses .tools');
+  if (hTools) { hTools.insertBefore(ahBtn, hTools.querySelector('#house-new')); ahBtn.addEventListener('click', exportAdminAlarms); }
   $('#audit-q').addEventListener('input', function () { clearTimeout(window.__aq); window.__aq = setTimeout(loadAudit, 300); });
 
   // ---------- HOUSES ----------

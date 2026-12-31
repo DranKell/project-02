@@ -2505,6 +2505,27 @@ body.kiosk .srv-user, body.kiosk .srv-logout, body.kiosk #btn-srv-sync{display:n
   </div>
 </div>
 
+<div class="modal-backdrop" id="alarm-card-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="alarm-card-title" style="max-width:820px">
+    <button class="modal-x" id="alarm-card-x" type="button" aria-label="Закрыть окно">×</button>
+    <div class="modal-head">
+      <div class="modal-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 20h20L12 2ZM12 9v5M12 17h.01"/></svg>
+      </div>
+      <div>
+        <h2 id="alarm-card-title">Аварийная карточка</h2>
+        <p class="modal-sub" id="alarm-card-sub"></p>
+      </div>
+    </div>
+    <div id="alarm-card-body" style="max-height:62vh;overflow:auto;font-size:12.5px;line-height:1.55"></div>
+    <div class="modal-foot">
+      <button class="btn" id="alarm-card-export" type="button">Карточка (CSV)</button>
+      <button class="btn btn-accent" id="alarm-card-ack" type="button">Принять</button>
+      <button class="btn" id="alarm-card-close" type="button">Закрыть</button>
+    </div>
+  </div>
+</div>
+
 <div id="weather-backdrop" hidden></div>
 <aside class="weather-drawer" id="weather-drawer" role="dialog" aria-modal="true" aria-labelledby="weather-drawer-title" aria-hidden="true" inert>
   <div class="wd-head">
@@ -6507,6 +6528,9 @@ function feedActionsHtml(e) {
   if (rec.snap || (rec.hasSnapshot && SERVER_MODE)) {
     html += `<button class="feed-act" type="button" data-snap-rec="${rec.id}" title="Снимок камеры в момент аварии">${ICON_CAM}</button>`;
   }
+  if (SERVER_MODE && rec.srv && !rec.srvEvent) {
+    html += `<button class="feed-act" type="button" data-card-rec="${rec.id}" title="Аварийная карточка: жизненный цикл, события, повторы, обзвон">${ICON_ALARM}</button>`;
+  }
   return html ? `<span class="feed-actions">${html}</span>` : '';
 }
 function openSnapModal(recId, trigger) {
@@ -6548,6 +6572,120 @@ function closeSnapModal() {
   snapModalCtx = null;
   if (trig && trig.isConnected && typeof trig.focus === 'function') {
     try { trig.focus({ preventScroll: true }); } catch (err) { /* фокус не критичен */ }
+  }
+}
+/* ======================= аварийная карточка (серверный режим) ======================= */
+let alarmCardCtx = null;
+function alarmCardClose() {
+  const bd = $('#alarm-card-modal');
+  if (!bd || bd.hidden) return;
+  bd.hidden = true;
+  document.body.classList.remove('modal-open');
+  const trig = alarmCardCtx && alarmCardCtx.trigger;
+  alarmCardCtx = null;
+  if (trig && trig.isConnected && typeof trig.focus === 'function') { try { trig.focus({ preventScroll: true }); } catch (err) {} }
+}
+function alarmCardRender(rec, card) {
+  // rec — локальная запись ALARMS (для быстрого показа); card — ответ /alarms/{id}/card
+  const bd = $('#alarm-card-modal'); if (!bd) return;
+  const h = houseById(rec.houseId);
+  const c = card || {};
+  $('#alarm-card-sub').textContent = `${h ? h.name : (c.house_name || '')} · ${fmtDateTime(rec.raisedAt)} · ${rec.level === 'alarm' ? 'Авария' : 'Предупреждение'}`;
+  const stateTxt = rec.clearedAt ? `восстановлено ${fmtDateTime(rec.clearedAt)} (${rec.clearedReason || ''})` : rec.ackedAt ? `принято ${fmtDateTime(rec.ackedAt)} · ${rec.ackedBy || ''}` : 'не принято — требуется квитирование';
+  const cTitle = c.parameter_name ? `${c.parameter_name} (${c.parameter_code})` : (rec.paramKey || '');
+  const val = c.value != null ? `${c.value}${c.unit ? ' ' + c.unit : ''}` : (rec.value != null ? String(rec.value) : '—');
+  const thr = c.threshold != null ? `${c.threshold}${c.unit ? ' ' + c.unit : ''}` : '—';
+  const rep = c.repeat_count != null ? c.repeat_count : (rec.repeat_count || 0);
+  const repStop = c.repeat_stop_reason ? ` · остановлены: ${c.repeat_stop_reason}` : '';
+  const call = c.call ? `состояние ${c.call.state} · круг ${(c.call.escalation_level || 0) + 1} · попыток ${c.call.attempts}${c.call.answered_by ? ' · ответил ' + c.call.answered_by : ''}${c.call.close_reason ? ' · ' + c.call.close_reason : ''}` : 'обзвон не выполнялся';
+  let body = `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin-bottom:10px">` +
+    `<div><b>Параметр:</b> ${esc(cTitle || '—')}</div><div><b>Значение / порог:</b> ${esc(val)} / ${esc(thr)}</div>` +
+    `<div><b>Сообщение:</b> ${esc(rec.text || c.message || '')}</div><div><b>Статус:</b> ${esc(stateTxt)}</div>` +
+    `<div><b>Повторы:</b> ${esc(rep)}${esc(repStop)}</div><div><b>Обзвон:</b> ${esc(call)}</div>` +
+    `<div><b>Снимок камеры:</b> ${c.has_snapshot ? 'сохранён' : (c.snapshot_error ? 'нет (' + esc(c.snapshot_error) + ')' : 'нет')}</div>` +
+    `<div><b>ID:</b> <span class="mono">${esc(rec.id)}</span></div></div>`;
+  const tl = (c.timeline || []).slice().reverse();
+  body += `<div class="report-subhead">Хронология</div>`;
+  if (!tl.length) body += `<div class="report-note-box" style="margin-top:0">События и действия по этой аварии ещё не загружены.</div>`;
+  else body += `<table class="report-table"><thead><tr><th>Время</th><th>Событие</th><th>Кто</th></tr></thead><tbody>${tl.map(t => `<tr><td class="mono">${esc(fmtDateTime(srvToMs(t.ts) || 0))}</td><td>${esc(t.text || '')}</td><td>${esc(t.actor || '')}</td></tr>`).join('')}</tbody></table>`;
+  if ((c.events || []).length) {
+    body += `<div class="report-subhead">События журнала</div><table class="report-table"><thead><tr><th>Время</th><th>Уровень</th><th>Сообщение</th></tr></thead><tbody>${c.events.map(e => `<tr><td class="mono">${esc(fmtDateTime(srvToMs(e.created_at) || 0))}</td><td>${esc(e.severity || e.kind || '')}</td><td>${esc(e.message || e.title || '')}</td></tr>`).join('')}</tbody></table>`;
+  }
+  $('#alarm-card-body').innerHTML = body;
+  const ackBtn = $('#alarm-card-ack');
+  if (ackBtn) {
+    ackBtn.hidden = !(!rec.ackedAt && !rec.clearedAt);
+    ackBtn.disabled = !role().canAck;
+    ackBtn.dataset.rec = rec.id;
+    ackBtn.title = role().canAck ? 'Квитировать событие' : `Недоступно для роли «${roleLabel()}»`;
+  }
+  const expBtn = $('#alarm-card-export');
+  if (expBtn) { expBtn.onclick = () => alarmCardExportCsv(rec, card); }
+  bd.hidden = false;
+  document.body.classList.add('modal-open');
+  requestAnimationFrame(() => { const x = $('#alarm-card-close'); if (x) x.focus(); });
+}
+async function openAlarmCard(recId, trigger) {
+  const rec = ALARMS.find(r => r.id === recId);
+  if (!rec) return;
+  alarmCardCtx = { recId, houseId: rec.houseId, trigger: trigger || document.activeElement };
+  alarmCardRender(rec, null);
+  if (SERVER_MODE && !rec.srvEvent) {
+    try {
+      const card = await srvHttp('GET', '/alarms/' + encodeURIComponent(recId) + '/card');
+      if (alarmCardCtx && alarmCardCtx.recId === recId) alarmCardRender(rec, card);
+    } catch (e) {
+      if (!(e.status === 401 || e.session)) {
+        const b = $('#alarm-card-body'); if (b) b.insertAdjacentHTML('afterbegin', `<div class="report-note-box" style="margin-top:0">Не удалось получить полную карточку с сервера: ${esc(e.message || 'ошибка')}</div>`);
+      }
+    }
+  }
+}
+function alarmCardExportCsv(rec, card) {
+  const h = houseById(rec.houseId);
+  const c = card || {};
+  const rows = [['АВАРИЙНАЯ КАРТОЧКА'], ['ID', rec.id, 'Объект', h ? h.name : (c.house_name || rec.houseId), 'Параметр', c.parameter_code || rec.paramKey || '', 'Уровень', rec.level], ['Поднято', fmtDateTime(rec.raisedAt), 'Квитировано', rec.ackedAt ? fmtDateTime(rec.ackedAt) + ' · ' + (rec.ackedBy || '') : 'не принято', 'Восстановлено', rec.clearedAt ? fmtDateTime(rec.clearedAt) : 'активно'], ['Сообщение', rec.text, 'Повторов', c.repeat_count != null ? c.repeat_count : (rec.repeat_count || 0)], []];
+  rows.push(['ХРОНОЛОГИЯ']); rows.push(['Время', 'Событие', 'Кто']);
+  for (const t of (c.timeline || [])) rows.push([fmtDateTime(srvToMs(t.ts) || 0), t.text || '', t.actor || '']);
+  rows.push([]); rows.push(['СОБЫТИЯ ЖУРНАЛА']); rows.push(['Время', 'Уровень', 'Сообщение']);
+  for (const e of (c.events || [])) rows.push([fmtDateTime(srvToMs(e.created_at) || 0), e.severity || e.kind || '', e.message || e.title || '']);
+  downloadCsv(`alarm-card-${String(rec.id).slice(0, 8)}.csv`, rows, 'Аварийная карточка');
+}
+async function srvExportAlarms() {
+  // Серверный экспорт аварий с учётом выбранных в журнале фильтров (объект/уровень/состояние).
+  const houseId = LOGUI.house && LOGUI.house !== 'all' ? LOGUI.house : '';
+  const q = [];
+  if (houseId) q.push('house_id=' + encodeURIComponent(houseId));
+  if (LOGUI.alarmFilter === 'active') q.push('state=active');
+  else if (LOGUI.alarmFilter === 'unacked') q.push('state=unacked');
+  else if (LOGUI.alarmFilter === 'cleared') q.push('state=cleared');
+  try {
+    const { res } = await srvHttp('GET', '/alarms/export' + (q.length ? '?' + q.join('&') : ''), { raw: true });
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `alarms-${archFileStamp()}.csv`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('ok', 'ЭКСПОРТ АВАРИЙ', 'Журнал аварий и квитирования', 'CSV-файл сформирован на сервере с учётом фильтров; экспорт записан в аудит.', { channels: false, ttl: 3600 });
+  } catch (e) {
+    if (!(e.status === 401 || e.session)) srvErrToast(e.data, e.status, 'НЕ УДАЛОСЬ ЭКСПОРТИРОВАТЬ АВАРИИ');
+  }
+}
+async function srvExportActions() {
+  // Серверный экспорт журнала действий (фильтры по типу/объекту/поиску) с аудитом экспорта.
+  const q = ['limit=5000'];
+  if (LOGUI.type && LOGUI.type !== 'all') q.push('type=' + encodeURIComponent(LOGUI.type));
+  const houseId = LOGUI.house && LOGUI.house !== 'all' ? LOGUI.house : '';
+  if (houseId) q.push('house_id=' + encodeURIComponent(houseId));
+  if (LOGUI.search && LOGUI.search.trim()) q.push('q=' + encodeURIComponent(LOGUI.search.trim()));
+  try {
+    const { res } = await srvHttp('GET', '/activity/export?' + q.join('&'), { raw: true });
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `actions-${archFileStamp()}.csv`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('ok', 'ЭКСПОРТ ДЕЙСТВИЙ', 'Журнал действий диспетчера', 'CSV-файл сформирован на сервере с учётом фильтров; экспорт записан в аудит.', { channels: false, ttl: 3600 });
+  } catch (e) {
+    if (!(e.status === 401 || e.session)) srvErrToast(e.data, e.status, 'НЕ УДАЛОСЬ ЭКСПОРТИРОВАТЬ ДЕЙСТВИЯ');
   }
 }
 function renderCamAlarm(h) {
@@ -6971,9 +7109,10 @@ function renderLogPage(now = Date.now(), force = false) {
             ? `<button class="btn btn-sm" type="button" data-snap-rec="${r.id}" title="Загрузить снимок камеры с сервера">Снимок</button>`
             : `<span class="rp-muted">—</span>`;
         const canAckRec = canAck && !r.ackedAt && !r.clearedAt;
-        const act = canAckRec
-          ? `<button class="ack-btn" type="button" data-ack-rec="${r.id}" title="Квитировать событие">${ICON_ACK}<span>Принять</span></button>`
-          : `<span class="rp-muted">—</span>`;
+        const cardBtn = (SERVER_MODE && r.srv && !r.srvEvent) ? `<button class="btn btn-sm" type="button" data-card-rec="${r.id}" title="Аварийная карточка: жизненный цикл, события, повторы, обзвон">Карточка</button>` : '';
+        const act = (canAckRec
+          ? `<button class="ack-btn" type="button" data-ack-rec="${r.id}" title="Квитировать событие">${ICON_ACK}<span>Принять</span></button> `
+          : '') + cardBtn;
         return `<tr>` +
           `<td class="mono" title="${fmtDateTime(r.raisedAt)}">${fmtTime(new Date(r.raisedAt))}</td>` +
           `<td><span class="rp-obj">${esc(h ? h.short : r.houseId)}</span></td>` +
@@ -6981,7 +7120,7 @@ function renderLogPage(now = Date.now(), force = false) {
           `<td>${esc(r.text)}</td>` +
           `<td><div class="log-alarm-status">${st}</div></td>` +
           `<td data-snap-cell>${snap}</td>` +
-          `<td>${act}</td>` +
+          `<td>${act || '<span class="rp-muted">—</span>'}</td>` +
         `</tr>`;
       }).join('');
     }
@@ -8120,6 +8259,8 @@ function bindExtraControls() {
     }
     const snap = e.target.closest('[data-snap-rec]');
     if (snap) { e.preventDefault(); e.stopPropagation(); openSnapModal(snap.dataset.snapRec, snap); return true; }
+    const card = e.target.closest('[data-card-rec]');
+    if (card) { e.preventDefault(); e.stopPropagation(); openAlarmCard(card.dataset.cardRec, card); return true; }
     const ack = e.target.closest('[data-ack-rec]');
     if (ack) {
       e.preventDefault(); e.stopPropagation();
@@ -8145,10 +8286,22 @@ function bindExtraControls() {
   });
   const ackAll = $('#log-ack-all');
   if (ackAll) ackAll.addEventListener('click', () => { if (!ackAll.disabled) ackAllActive(); });
+  // аварийная карточка (серверный режим): кнопки закрытия
+  const acX = $('#alarm-card-x'), acClose = $('#alarm-card-close');
+  if (acX) acX.addEventListener('click', alarmCardClose);
+  if (acClose) acClose.addEventListener('click', alarmCardClose);
+  const acBd = $('#alarm-card-modal');
+  if (acBd) acBd.addEventListener('click', e => { if (e.target === acBd) alarmCardClose(); });
   const expAl = $('#log-export-alarms');
-  if (expAl) expAl.addEventListener('click', logExportAlarms);
+  if (expAl) expAl.addEventListener('click', () => {
+    if (SERVER_MODE && typeof srvExportAlarms === 'function') { srvExportAlarms(); return; }
+    logExportAlarms();
+  });
   const expAct = $('#log-export-actions');
-  if (expAct) expAct.addEventListener('click', logExportActions);
+  if (expAct) expAct.addEventListener('click', () => {
+    if (SERVER_MODE && typeof srvExportActions === 'function') { srvExportActions(); return; }
+    logExportActions();
+  });
   const logType = $('#log-type');
   if (logType) logType.addEventListener('change', e => { LOGUI.type = e.target.value; logDirty = true; renderLogPage(Date.now(), true); });
   const logHouse = $('#log-house');
@@ -8292,6 +8445,20 @@ function bindExtraControls() {
       const ok = await ackAlarm(ackBtn.dataset.rec);
       if (ok) closeSnapModal();
     });
+    // Аварийная карточка: квитирование из карточки и закрытие по Esc.
+    const cardAck = $('#alarm-card-ack'), cardBd = $('#alarm-card-modal');
+    if (cardAck && cardBd) cardAck.addEventListener('click', async () => {
+      if (cardAck.disabled) return;
+      const rid = cardAck.dataset.rec;
+      const ok = await ackAlarm(rid);
+      if (ok) {
+        const rec = ALARMS.find(r => r.id === rid);
+        if (rec && alarmCardCtx && alarmCardCtx.recId === rec.id) {
+          try { const card = await srvHttp('GET', '/alarms/' + encodeURIComponent(rid) + '/card'); alarmCardRender(rec, card); } catch (e) { alarmCardRender(rec, null); }
+        }
+      }
+    });
+    if (cardBd) cardBd.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); alarmCardClose(); } });
     const focusables = () => $$('button:not([disabled])', snapBd).filter(el => !el.hidden && el.offsetParent !== null);
     snapBd.addEventListener('keydown', e => {
       if (e.key !== 'Tab') return;

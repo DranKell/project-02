@@ -462,7 +462,106 @@ async def admin_shift_report_export(record_id: uuid.UUID, admin: Principal = Dep
     return Response(content=shift_svc.handover_report_csv(payload), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="shift-handover.csv"'})
 
 
+# ---------------- Alarms export (admin panel) ----------------
+@router.get("/alarms/export", summary="Экспорт журнала аварий и квитирования в CSV (админ-панель)")
+async def admin_alarms_export(
+    house_id: uuid.UUID | None = None, level: str | None = None, state: str | None = None,
+    date_from: datetime | None = None, date_to: datetime | None = None,
+    request: Request = None, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db),
+):
+    """CSV export of all alarms (admin realm) with the same filters as the user export."""
+    from fastapi.responses import Response
+
+    from app.models.alarms import Alarm
+    from app.models.assets import BoilerHouse
+    from app.models.notifications import AlarmCall
+    from app.services.reports import csv_str
+
+    stmt = select(Alarm)
+    if house_id is not None:
+        stmt = stmt.where(Alarm.house_id == house_id)
+    if level in ("warn", "alarm"):
+        stmt = stmt.where(Alarm.level == level)
+    if state == "active":
+        stmt = stmt.where(Alarm.is_active.is_(True))
+    elif state == "cleared":
+        stmt = stmt.where(Alarm.is_active.is_(False))
+    elif state == "unacked":
+        stmt = stmt.where(Alarm.acked_at.is_(None))
+    elif state == "acked":
+        stmt = stmt.where(Alarm.acked_at.is_not(None))
+    if date_from:
+        stmt = stmt.where(Alarm.raised_at >= date_from)
+    if date_to:
+        stmt = stmt.where(Alarm.raised_at < date_to)
+    limit = get_settings().MAX_EXPORT_ROWS
+    rows = list((await db.execute(stmt.order_by(Alarm.raised_at.desc(), Alarm.id).limit(limit + 1))).scalars().all())
+    truncated = len(rows) > limit
+    rows = rows[:limit]
+    names: dict[uuid.UUID, str] = {}
+    calls: dict[uuid.UUID, AlarmCall] = {}
+    ids = [a.id for a in rows]
+    if ids:
+        for ac in (await db.execute(select(AlarmCall).where(AlarmCall.alarm_id.in_(ids)))).scalars().all():
+            calls[ac.alarm_id] = ac
+
+    def _iso(v):
+        return v.isoformat().replace("+00:00", "Z") if v else ""
+
+    out: list[list] = [["ЖУРНАЛ АВАРИЙ, ПРЕДУПРЕЖДЕНИЙ И КВИТИРОВАНИЯ (АДМИН-ПАНЕЛЬ)"]]
+    out.append(["ID", "Объект", "Параметр", "Уровень", "Значение", "Порог", "Сообщение", "Поднято (UTC)", "Квитировано (UTC)", "Кем", "Восстановлено (UTC)", "Причина восстановления", "Активна", "Повторов", "Следующий повтор (UTC)", "Остановка повторов", "Причина остановки", "Обзвон: состояние", "Обзвон: кругов/попыток", "Обзвон: ошибка/ответ", "Снимок"])
+    for a in rows:
+        if a.house_id not in names:
+            h = await db.get(BoilerHouse, a.house_id)
+            names[a.house_id] = h.name if h else str(a.house_id)
+        ac = calls.get(a.id)
+        out.append([
+            str(a.id), names[a.house_id], a.parameter_code, a.level, "" if a.value is None else a.value, "" if a.threshold is None else a.threshold, a.message,
+            _iso(a.raised_at), _iso(a.acked_at), a.acked_by_name or "", _iso(a.recovered_at), a.recovery_cause or "", "да" if a.is_active else "нет",
+            int(a.repeat_count or 0), _iso(a.next_repeat_at), _iso(a.repeat_stopped_at), a.repeat_stop_reason or "",
+            (ac.state if ac else ""), (f"{ac.escalation_level + 1}/{ac.attempts}" if ac else ""), (ac.answered_by or (ac.close_reason or "") if ac else ""),
+            ("есть" if a.snapshot_id else ("нет: " + a.snapshot_error if a.snapshot_error else "нет")),
+        ])
+    if truncated:
+        out.append(["Список усечён по лимиту MAX_EXPORT_ROWS — примените фильтры по дате/объекту"])
+    await write_audit(
+        db, action="alarm.export", entity_type="alarm", entity_id="csv", house_id=house_id,
+        before=None, after={"filters": {"house_id": str(house_id) if house_id else None, "level": level, "state": state, "date_from": date_from.isoformat() if date_from else None, "date_to": date_to.isoformat() if date_to else None}, "rows": len(rows), "truncated": truncated, "admin": True},
+        actor=admin, info=client_info(request) if request is not None else None,
+    )
+    await db.commit()
+    return Response(content=csv_str(out), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="alarms.csv"', "Cache-Control": "no-store"})
+
+
 # ---------------- Audit log (read-only, append-only) ----------------
+def _audit_csv(rows, *, truncated: bool = False) -> str:
+    """CSV of audit records: business fields only, snapshots serialized as JSON strings (already sanitized)."""
+    import json as _json
+
+    from app.services.context import normalize_dt
+    from app.services.reports import csv_str
+
+    def _iso(v):
+        if v is None:
+            return ""
+        d = normalize_dt(v)
+        return d.isoformat().replace("+00:00", "Z") if d else ""
+
+    out: list[list] = [["ЖУРНАЛ АУДИТА ДИСПЕТЧЕРСКОЙ КОТЕЛЬНЫХ"]]
+    out.append(["Пользователь", "Роль", "Действие", "Сущность", "Объект сущности", "Котельная", "Было", "Стало", "Время (UTC)"])
+    for r in rows:
+        out.append([
+            r.actor_login or "", r.actor_role or "", r.action, r.entity_type, r.entity_id or "",
+            str(r.house_id) if r.house_id else "",
+            _json.dumps(r.before_data, ensure_ascii=False, default=str) if r.before_data is not None else "",
+            _json.dumps(r.after_data, ensure_ascii=False, default=str) if r.after_data is not None else "",
+            _iso(r.created_at),
+        ])
+    if truncated:
+        out.append(["Список усечён по лимиту MAX_EXPORT_ROWS — примените фильтры по дате/действию"])
+    return csv_str(out)
+
+
 @router.get("/audit-log", response_model=Page[AuditRecordOut], summary="Журнал аудита (только чтение)")
 async def get_audit_log(action: str | None = None, entity_type: str | None = None, entity_id: str | None = None, actor_id: uuid.UUID | None = None, house_id: uuid.UUID | None = None, date_from: datetime | None = None, date_to: datetime | None = None, q: str | None = None, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200), admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
     rows, total = await list_audit(db, action=action, entity_type=entity_type, entity_id=entity_id, actor_id=actor_id, house_id=house_id, date_from=date_from, date_to=date_to, page=page, page_size=page_size)
@@ -470,3 +569,23 @@ async def get_audit_log(action: str | None = None, entity_type: str | None = Non
         like = q.lower()
         rows = [r for r in rows if like in (r.action or "").lower() or like in (r.entity_type or "").lower() or like in (r.actor_login or "").lower()]
     return {"items": rows, "total": total, "page": page, "page_size": page_size}
+
+
+@router.get("/audit-log/export", summary="Экспорт журнала аудита в CSV (с учётом фильтров)")
+async def export_audit_log(action: str | None = None, entity_type: str | None = None, entity_id: str | None = None, actor_id: uuid.UUID | None = None, house_id: uuid.UUID | None = None, date_from: datetime | None = None, date_to: datetime | None = None, q: str | None = None, request: Request = None, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    """CSV export of the append-only audit log with the same filters as GET /admin/audit-log.
+
+    The export itself is audited (``audit_log.export``) with the filter set and row count — no records or secrets.
+    """
+    from fastapi.responses import Response
+
+    from app.services.audit import list_audit_for_export
+
+    rows, truncated = await list_audit_for_export(db, action=action, entity_type=entity_type, entity_id=entity_id, actor_id=actor_id, house_id=house_id, date_from=date_from, date_to=date_to, q=q, limit=get_settings().MAX_EXPORT_ROWS)
+    await write_audit(
+        db, action="audit_log.export", entity_type="audit_log", entity_id="csv",
+        after={"filters": {"action": action, "entity_type": entity_type, "entity_id": entity_id, "actor_id": str(actor_id) if actor_id else None, "house_id": str(house_id) if house_id else None, "date_from": date_from.isoformat() if date_from else None, "date_to": date_to.isoformat() if date_to else None, "q": q[:100] if q else None}, "rows": len(rows), "truncated": truncated},
+        actor=admin, info=client_info(request) if request is not None else None,
+    )
+    await db.commit()
+    return Response(content=_audit_csv(rows, truncated=truncated), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="audit-log.csv"', "Cache-Control": "no-store"})

@@ -147,3 +147,43 @@ async def list_audit(
     total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
     rows = (await db.execute(stmt.order_by(AuditLog.created_at.desc()).offset((page - 1) * page_size).limit(page_size))).scalars().all()
     return list(rows), int(total)
+
+
+async def list_audit_for_export(
+    db: AsyncSession,
+    *,
+    action: str | None = None,
+    entity_type: str | None = None,
+    entity_id: str | None = None,
+    actor_id: uuid.UUID | None = None,
+    house_id: uuid.UUID | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    q: str | None = None,
+    limit: int = 200000,
+) -> tuple[list[AuditLog], bool]:
+    """Audit records for CSV export (newest first) plus a truncated flag when the limit was hit.
+
+    Only safe business fields are exported; ``request_id``/``correlation_id``/``user_agent`` and other
+    technical fields are not included by the CSV builder. Snapshots were already sanitized on write."""
+    stmt = select(AuditLog)
+    if action:
+        stmt = stmt.where(AuditLog.action == action)
+    if entity_type:
+        stmt = stmt.where(AuditLog.entity_type == entity_type)
+    if entity_id:
+        stmt = stmt.where(AuditLog.entity_id == entity_id)
+    if actor_id:
+        stmt = stmt.where(AuditLog.actor_id == actor_id)
+    if house_id:
+        stmt = stmt.where(AuditLog.house_id == house_id)
+    if date_from:
+        stmt = stmt.where(AuditLog.created_at >= date_from)
+    if date_to:
+        stmt = stmt.where(AuditLog.created_at < date_to)
+    if q:
+        like = f"%{q.lower()}%"
+        stmt = stmt.where(func.lower(AuditLog.action).like(like) | func.lower(AuditLog.entity_type).like(like) | func.lower(func.coalesce(AuditLog.actor_login, "")).like(like))
+    rows = list((await db.execute(stmt.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit + 1))).scalars().all())
+    truncated = len(rows) > limit
+    return rows[:limit], truncated
