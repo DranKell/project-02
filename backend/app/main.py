@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.v1 import alarms, auth_admin, auth_user, cameras, dashboard, energy, integrations, reports, skud, telemetry, ws
 from app.api.v1.admin import boiler_houses as admin_houses
 from app.api.v1.admin import misc as admin_misc
+from app.api.v1.admin import schedule as admin_schedule
 from app.api.v1.admin import users as admin_users
 from app.core.config import get_settings
 from app.core.exceptions import AppError, error_envelope, error_response
@@ -206,7 +207,7 @@ def build_app() -> FastAPI:
     p = s.API_PREFIX
     api_routers = (
         auth_admin.router, auth_user.router,
-        admin_users.router, admin_houses.router, admin_misc.router,
+        admin_users.router, admin_houses.router, admin_misc.router, admin_schedule.router,
         dashboard.router, telemetry.router, alarms.router, cameras.router, energy.router, skud.router, reports.router,
         integrations.router, ws.router,
     )

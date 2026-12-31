@@ -211,7 +211,7 @@ async def admin_patch_rule(rule_id: uuid.UUID, payload: dict, request: Request, 
 
 
 # ---------------- Alarm calls (sequential escalation journal) ----------------
-@router.get("/alarm-calls", summary="?????? ??????? ?? ??????? (???????, ???????, ??? ???????)")
+@router.get("/alarm-calls", summary="Журнал обзвона по авариям (статус, попытки, кто ответил)")
 async def admin_alarm_calls(state: str | None = None, limit: int = Query(100, ge=1, le=300), admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
     from app.models.alarms import Alarm
     from app.models.notifications import AlarmCall
@@ -235,14 +235,14 @@ async def admin_alarm_calls(state: str | None = None, limit: int = Query(100, ge
 
 
 # ---------------- Notification deliveries (admin view) ----------------
-@router.get("/notification-deliveries", summary="?????? ???????? ??????????? (?????-??????)")
+@router.get("/notification-deliveries", summary="Журнал доставок уведомлений (админ-панель)")
 async def admin_notification_deliveries(limit: int = Query(100, ge=1, le=300), channel: str | None = None, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
     from app.services.notifications import list_deliveries, miko_pbx_public_status
 
     return {"items": await list_deliveries(db, house_ids=[], limit=limit, channel=channel, all_houses=True), "call_status": miko_pbx_public_status()}
 
 
-@router.post("/notification-deliveries/test", status_code=202, summary="???????? ???????? ??????????? (? ????)")
+@router.post("/notification-deliveries/test", status_code=202, summary="Тестовое уведомление (e-mail или звонок)")
 async def admin_notification_delivery_test(background_tasks: BackgroundTasks, payload: dict, request: Request, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
     """Queue a real test delivery through the selected channel (email or miko_pbx) to check the adapter settings.
 
@@ -254,19 +254,19 @@ async def admin_notification_delivery_test(background_tasks: BackgroundTasks, pa
 
     channel = str(payload.get("channel") or "email")
     if channel not in ("email", "miko_pbx"):
-        raise ValidationError("????? ?????: email ??? miko_pbx")
+        raise ValidationError("Неверный канал: email или miko_pbx")
     recipient = str(payload.get("recipient") or "").strip()
-    title = str(payload.get("title") or "???????? ??????????? ?????????????").strip()[:200]
-    message = str(payload.get("message") or "???????? ?????? ???????????").strip()[:500]
+    title = str(payload.get("title") or "Тестовое уведомление диспетчерской").strip()[:200]
+    message = str(payload.get("message") or "Проверка канала уведомлений").strip()[:500]
     targets: list[str] = []
     if channel == "email":
         if not recipient or "@" not in recipient:
-            raise ValidationError("??????? e-mail ?????????? ??? ?????")
+            raise ValidationError("Адрес e-mail указан неверно")
         targets = [recipient]
     else:
         norm = normalize_phone(recipient) if recipient else None
         if recipient and not norm:
-            raise ValidationError("???????????? ????? ???????? ??? ?????")
+            raise ValidationError("Неверный номер телефона для звонка")
         if norm:
             targets = [norm]
         else:
@@ -274,7 +274,7 @@ async def admin_notification_delivery_test(background_tasks: BackgroundTasks, pa
 
             targets = await alarm_call_phones(db)
             if not targets:
-                raise ValidationError("??? ???????? ???????????? ? ????????? ? ?????? ????????; ??????? ????? ????")
+                raise ValidationError("Нет специалистов с телефоном и флагом обзвона; укажите номер вручную")
     created: list[uuid.UUID] = []
     for tgt in targets:
         d = await create_delivery(db, rule=None, house_id=None, channel=channel, recipient=tgt, subject=title, body=message)

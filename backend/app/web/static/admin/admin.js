@@ -68,6 +68,7 @@
       $$('#tabs button').forEach(function (x) { x.classList.toggle('active', x === b); });
       $$('main .tab').forEach(function (t) { t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab); });
       if (b.dataset.tab === 'users') loadUsers();
+      if (b.dataset.tab === 'schedule') loadSchedule();
       if (b.dataset.tab === 'houses') loadHouses();
       if (b.dataset.tab === 'people') loadPeople();
       if (b.dataset.tab === 'rules') loadRules();
@@ -94,7 +95,7 @@
         var u = usersCache[i];
         var tr = document.createElement('tr');
         var noAccess = u.role === 'ADMIN' || u.role === 'SPECIALIST';
-        tr.innerHTML = '<td><b>' + esc(u.login) + '</b></td><td>' + esc(u.full_name) + '</td><td><span class="chip">' + esc(u.role) + '</span></td><td>' + (u.phone ? esc(u.phone) : '<span class="muted">—</span>') + '</td><td>' + (u.alarm_call_enabled ? '<span class="chip warn">обзвон</span>' : '<span class="muted">—</span>') + '</td><td>' + (u.is_active ? '<span class="chip ok">активен</span>' : '<span class="chip bad">отключён</span>') + '</td><td>' + (u.role === 'ADMIN' ? '<span class="muted">все объекты</span>' : (u.role === 'SPECIALIST' ? '<span class="muted">не участвует</span>' : (u.house_ids.length ? u.house_ids.length + ' шт.' : '<span class="muted">не назначены</span>'))) + '</td><td><div class="rowbtns"><button class="btn sm" data-act="edit">Изменить</button><button class="btn sm ghost" data-act="reset">Сбросить пароль</button>' + (u.is_active ? '<button class="btn sm danger" data-act="deactivate">Отключить</button>' : '') + '</div></td>';
+        tr.innerHTML = '<td><b>' + esc(u.login) + '</b></td><td>' + esc(u.full_name) + '</td><td><span class="chip">' + esc(u.role) + '</span></td><td>' + (u.phone ? esc(u.phone) : '<span class="muted">—</span>') + '</td><td>' + (u.alarm_call_enabled ? '<span class="chip warn">обзвон · ' + esc(u.call_level || 'main') + '</span>' : '<span class="muted">—</span>') + '</td><td>' + (u.is_active ? '<span class="chip ok">активен</span>' : '<span class="chip bad">отключён</span>') + '</td><td>' + (u.role === 'ADMIN' ? '<span class="muted">все объекты</span>' : (u.role === 'SPECIALIST' ? '<span class="muted">не участвует</span>' : (u.house_ids.length ? u.house_ids.length + ' шт.' : '<span class="muted">не назначены</span>'))) + '</td><td><div class="rowbtns"><button class="btn sm" data-act="edit">Изменить</button><button class="btn sm ghost" data-act="reset">Сбросить пароль</button>' + (u.is_active ? '<button class="btn sm danger" data-act="deactivate">Отключить</button>' : '') + '</div></td>';
         tr.querySelector('[data-act="edit"]').addEventListener('click', function (u) { return function () { openUserModal(u); }; }(u));
         tr.querySelector('[data-act="reset"]').addEventListener('click', function (u) { return async function () {
           var p = prompt('Новый пароль для ' + u.login + ' (минимум 8 символов)'); if (!p) return;
@@ -140,6 +141,7 @@
     roleSel.value = currentRole;
     $('#u-phone').value = u && u.phone ? u.phone : '';
     $('#u-call').checked = !!(u && u.alarm_call_enabled);
+    $('#u-call-level').value = u && u.call_level ? u.call_level : 'main';
     $('#user-modal-title').textContent = u ? 'Пользователь: ' + u.login : 'Новый пользователь';
     $('#u-access-box').style.display = (currentRole === 'ADMIN' || currentRole === 'SPECIALIST') ? 'none' : '';
     loadHouseChecks(u ? u.house_ids : []);
@@ -160,11 +162,12 @@
     var phoneVal = $('#u-phone').value.trim();
     var phone = phoneVal ? phoneVal : null;
     var callFlag = $('#u-call').checked;
+    var callLevel = ($('#u-call-level').value.trim() || 'main').toLowerCase();
     if (callFlag && !phone) throw { message: 'Для обзвона укажите номер телефона специалиста' };
     try {
       var saved;
       if (!id) {
-        var body = { login: $('#u-login').value.trim(), full_name: $('#u-fullname').value.trim(), role: role, is_active: true, phone: phone, alarm_call_enabled: callFlag };
+        var body = { login: $('#u-login').value.trim(), full_name: $('#u-fullname').value.trim(), role: role, is_active: true, phone: phone, alarm_call_enabled: callFlag, call_level: callLevel };
         var pw = $('#u-password').value;
         if (role !== 'SPECIALIST') {
           if (pw.length < 8) throw { message: 'Пароль должен содержать не менее 8 символов' };
@@ -175,12 +178,134 @@
         }
         saved = await api('POST', '/admin/users', body);
       } else {
-        saved = await api('PATCH', '/admin/users/' + id, { full_name: $('#u-fullname').value.trim(), role: role, phone: phone, alarm_call_enabled: callFlag });
+        saved = await api('PATCH', '/admin/users/' + id, { full_name: $('#u-fullname').value.trim(), role: role, phone: phone, alarm_call_enabled: callFlag, call_level: callLevel });
       }
       if (role !== 'ADMIN' && role !== 'SPECIALIST') await api('PUT', '/admin/users/' + saved.id + '/house-access', { house_ids: houses });
       $('#user-modal').classList.add('hidden');
       toast('Пользователь сохранён', 'ok'); loadUsers();
     } catch (e) { showErr($('#user-err'), e); }
+  });
+
+  // ---------- SHIFT / DUTY SCHEDULE ----------
+  var schedUsers = [];
+  var schedHouses = [];
+  var schedTz = 'Asia/Yekaterinburg';
+  var schedNowIso = null;
+  var schedCache = [];
+  var SCHED_STATUS = { active: ['сейчас', 'ok'], upcoming: ['предстоит', 'warn'], finished: ['завершена', ''] };
+  function fmtSched(v) { return v ? String(v).replace('T', ' ').slice(0, 16) : '—'; }
+  function fmtInTz(date, tz) {
+    try {
+      var parts = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
+      return parts.replace(' ', 'T');
+    } catch (e) { return date.toISOString().slice(0, 16); }
+  }
+  async function loadScheduleRefs() {
+    var res = await Promise.all([api('GET', '/admin/users?page_size=200'), api('GET', '/admin/boiler-houses?page_size=200')]);
+    schedUsers = res[0].items || [];
+    schedHouses = (res[1].items || []).filter(function (h) { return !h.is_deleted; });
+    var sel = $('#sched-house'); var cur = sel.value;
+    sel.innerHTML = '<option value="">Все объекты</option>' + schedHouses.map(function (h) { return '<option value="' + esc(h.id) + '">' + esc(h.code + ' · ' + h.name) + '</option>'; }).join('');
+    sel.value = cur;
+  }
+  function fillScheduleSelects(userId, houseId) {
+    var us = $('#s-user');
+    var opts = schedUsers.map(function (u) {
+      return '<option value="' + esc(u.id) + '">' + esc((u.full_name || u.login) + ' (' + u.login + ') · ' + u.role + (u.is_active ? '' : ' · отключён')) + '</option>';
+    });
+    us.innerHTML = opts.join('');
+    if (userId && !schedUsers.some(function (u) { return u.id === userId; })) {
+      us.innerHTML = '<option value="' + esc(userId) + '">' + esc(String(userId).slice(0, 8)) + '</option>' + us.innerHTML;
+    }
+    us.value = userId || (schedUsers.length ? (schedUsers.filter(function (u) { return u.role === 'SPECIALIST' && u.alarm_call_enabled && u.is_active; })[0] || schedUsers[0]).id : '');
+    var hs = $('#s-house');
+    hs.innerHTML = '<option value="">Все объекты</option>' + schedHouses.map(function (h) { return '<option value="' + esc(h.id) + '">' + esc(h.code + ' · ' + h.name) + '</option>'; }).join('');
+    if (houseId && !schedHouses.some(function (h) { return h.id === houseId; })) hs.innerHTML += '<option value="' + esc(houseId) + '">' + esc(String(houseId).slice(0, 8)) + '</option>';
+    hs.value = houseId || '';
+  }
+  async function loadSchedule() {
+    hideErr($('#sched-err'));
+    try {
+      await loadScheduleRefs();
+      var kind = $('#sched-kind').value, house = $('#sched-house').value;
+      var q = '/admin/schedule?page_size=300' + (kind ? '&kind=' + encodeURIComponent(kind) : '') + (house ? '&house_id=' + encodeURIComponent(house) : '');
+      var data = await api('GET', q);
+      schedCache = data.items || [];
+      var nowEl = $('#sched-now');
+      try {
+        var now = await api('GET', '/admin/schedule/now' + (house ? '?house_id=' + encodeURIComponent(house) : ''));
+        schedTz = now.timezone || 'Asia/Yekaterinburg'; schedNowIso = now.local_time || null;
+        var duty = (now.duty || []).map(function (x) { return esc((x.user_full_name || x.user_login || '—') + (x.house_code ? ' [' + x.house_code + ']' : ' [все объекты]')); }).join(', ');
+        var shift = (now.shift || []).map(function (x) { return esc((x.user_full_name || x.user_login || '—') + (x.house_code ? ' [' + x.house_code + ']' : ' [все объекты]')); }).join(', ');
+        var rc = (now.call_recipients || []).map(function (r, i) { return (i + 1) + '. ' + esc(r.full_name || r.login) + ' (' + esc(r.kind === 'duty' ? 'дежурство' : 'смена') + ')'; }).join(' · ');
+        nowEl.innerHTML = '<b>Сейчас на дежурстве:</b> ' + (duty || '<span class="muted">никто</span>') +
+          '<br><b>Сейчас на смене:</b> ' + (shift || '<span class="muted">никто</span>') +
+          '<br><b>Очерёдность обзвона при аварии:</b> ' + (rc || '<span class="muted">дежурных/сменных специалистов с флагом обзвона нет — обзвон по call_level</span>') +
+          '<div class="muted" style="margin-top:6px">Местное время (' + esc(schedTz) + '): ' + esc(fmtSched(now.local_time)) + '</div>';
+        $('#s-tz-hint').textContent = 'Местное время в часовом поясе ' + schedTz + ' (SHIFT_TIMEZONE); на сервере хранится в UTC.';
+      } catch (e) { nowEl.innerHTML = '<span class="muted">Не удалось получить текущее дежурство</span>'; }
+      var tb = $('#sched-table tbody'); tb.innerHTML = '';
+      schedCache.forEach(function (s) {
+        var st = SCHED_STATUS[s.status] || [s.status || '—', ''];
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td><b>' + esc(s.user_full_name || s.user_login || '—') + '</b><div class="muted">' + esc(s.user_login || '') + (s.user_role ? ' · ' + esc(s.user_role) : '') + (s.user_phone ? ' · ' + esc(s.user_phone) : '') + '</div></td>' +
+          '<td><span class="chip ' + (s.kind === 'duty' ? 'warn' : '') + '">' + esc(s.kind_label || s.kind) + '</span></td>' +
+          '<td>' + (s.house_id ? esc((s.house_code || '') + ' · ' + (s.house_name || '')) : '<span class="muted">все объекты</span>') + '</td>' +
+          '<td>' + esc(fmtSched(s.starts_at_local)) + '</td><td>' + esc(fmtSched(s.ends_at_local)) + '</td>' +
+          '<td><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></td><td>' + (s.note ? esc(s.note) : '<span class="muted">—</span>') + '</td>' +
+          '<td><div class="rowbtns"><button class="btn sm" data-act="edit">Изменить</button><button class="btn sm danger" data-act="del">Удалить</button></div></td>';
+        tr.querySelector('[data-act="edit"]').addEventListener('click', function () { openScheduleModal(s); });
+        tr.querySelector('[data-act="del"]').addEventListener('click', function (s) { return function () {
+          window.__confirm('Удалить запись графика?', 'Запись «' + (s.kind_label || s.kind) + ': ' + (s.user_full_name || s.user_login || '') + '» будет удалена из графика.', async function () {
+            try { await api('DELETE', '/admin/schedule/' + s.id); toast('Запись графика удалена', 'ok'); loadSchedule(); } catch (e) { toast(e.message, 'bad'); }
+          });
+        }; }(s));
+        tb.appendChild(tr);
+      });
+      if (!schedCache.length) tb.innerHTML = '<tr><td colspan="8" class="muted">Записей графика нет</td></tr>';
+    } catch (e) { showErr($('#sched-err'), e); }
+  }
+  function openScheduleModal(s) {
+    hideErr($('#sched-form-err'));
+    fillScheduleSelects(s ? s.user_id : null, s ? (s.house_id || '') : '');
+    $('#s-id').value = s ? s.id : '';
+    $('#s-kind').value = s ? s.kind : 'shift';
+    $('#s-note').value = s ? (s.note || '') : '';
+    if (s) {
+      $('#s-start').value = s.starts_at_input || '';
+      $('#s-end').value = s.ends_at_input || '';
+    } else {
+      var start = new Date();
+      if (schedNowIso) { try { start = new Date(schedNowIso); } catch (e) {} }
+      var end = new Date(start.getTime() + 8 * 3600 * 1000);
+      $('#s-start').value = fmtInTz(start, schedTz);
+      $('#s-end').value = fmtInTz(end, schedTz);
+    }
+    $('#schedule-modal-title').textContent = s ? 'Запись графика: ' + (s.kind_label || s.kind) : 'Новая запись графика';
+    $('#schedule-modal').classList.remove('hidden');
+  }
+  $('#sched-new').addEventListener('click', function () { if (!schedUsers.length) { loadSchedule().then(function () { openScheduleModal(null); }); } else openScheduleModal(null); });
+  $('#sched-refresh').addEventListener('click', loadSchedule);
+  $('#sched-kind').addEventListener('change', loadSchedule);
+  $('#sched-house').addEventListener('change', loadSchedule);
+  $('#schedule-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault(); hideErr($('#sched-form-err'));
+    var id = $('#s-id').value;
+    var houseVal = $('#s-house').value;
+    var body = {
+      user_id: $('#s-user').value,
+      house_id: houseVal ? houseVal : null,
+      kind: $('#s-kind').value,
+      note: $('#s-note').value.trim(),
+      starts_at: $('#s-start').value,
+      ends_at: $('#s-end').value
+    };
+    try {
+      if (id) await api('PATCH', '/admin/schedule/' + id, body);
+      else await api('POST', '/admin/schedule', body);
+      $('#schedule-modal').classList.add('hidden');
+      toast('Запись графика сохранена', 'ok'); loadSchedule();
+    } catch (e) { showErr($('#sched-form-err'), e); }
   });
 
   // ---------- PEOPLE ----------
@@ -281,8 +406,18 @@
   // ---------- NOTIFICATION DELIVERIES ----------
   var DELIVERY_STATUS = {
     pending: ['в очереди', 'warn'], queued: ['вызов инициирован (ответ не подтверждён)', 'warn'],
-    sent: ['отправлено', 'ok'], retrying: ['повтор…', 'warn'], failed: ['ошибка', 'bad']
+    sent: ['отправлено', 'ok'], retrying: ['повтор…', 'warn'], failed: ['ошибка', 'bad'],
+    answered: ['ответил', 'ok'], no_answer: ['нет ответа', 'bad']
   };
+  var CALL_STATE = {
+    pending: ['ожидает ответа', 'warn'], answered: ['ответил', 'ok'], no_answer: ['нет ответа', 'bad'],
+    busy: ['занято', 'bad'], failed: ['ошибка', 'bad'], skipped: ['отменён (ответил другой)', '']
+  };
+  var ALARM_CALL_STATE = {
+    dialing: ['набор', 'warn'], waiting: ['ожидание', 'warn'], answered: ['ответил', 'ok'],
+    exhausted: ['все номера исчерпаны', 'bad'], closed: ['закрыто', '']
+  };
+  function fmtUtc(v) { return v ? String(v).replace('T', ' ').slice(0, 19) : '—'; }
   async function loadDeliveries() {
     hideErr($('#del-err'));
     try {
@@ -291,16 +426,34 @@
       var tb = $('#del-table tbody'); tb.innerHTML = '';
       var cs = data.call_status || {};
       var bits = ['Обзвон MikoPBX: ' + (cs.enabled ? 'включён' : 'выключен') + ', ' + (cs.configured ? 'настроен' : 'не настроен')];
+      if (cs.sequential) bits.push('обзвон последовательный (круги: ' + ((cs.escalation || []).join(' → ') || '—') + ', шаг ' + (cs.step_seconds || '—') + ' с)');
+      if (cs.confirm_enabled) bits.push('подтверждение ответа по AMI: включено');
       if (cs.tts_enabled) bits.push('TTS: включён (голос ' + (cs.tts_voice || '—') + ')');
       $('#del-status').textContent = bits.join(' · ');
       (data.items || []).forEach(function (d) {
         var st = DELIVERY_STATUS[d.status] || [d.status || '—', ''];
+        var callInfo = '<span class="muted">—</span>';
+        if (d.channel === 'miko_pbx') {
+          var csi = CALL_STATE[d.call_state] || (d.call_state ? [d.call_state, ''] : ['ответ не подтверждён', 'warn']);
+          callInfo = '<span class="chip ' + csi[1] + '">' + esc(csi[0]) + '</span>';
+          if (d.escalation_level != null) callInfo += ' <span class="muted">круг ' + esc(d.escalation_level + 1) + '</span>';
+          if (d.call_answered_at) callInfo += '<div class="muted">ответ: ' + esc(fmtUtc(d.call_answered_at)) + (d.call_duration_seconds != null ? ' · ' + esc(d.call_duration_seconds) + ' с' : '') + '</div>';
+        }
         var tr = document.createElement('tr');
         var resp = (d.last_message || d.last_error || '') + (d.last_error && d.last_message ? ' · ' + d.last_error : '');
-        tr.innerHTML = '<td class="muted">' + esc((d.created_at || '').replace('T', ' ').slice(0, 19)) + '</td><td><span class="chip">' + esc(d.channel) + '</span></td><td>' + esc(d.recipient || '—') + '</td><td><b>' + esc(d.subject || '') + '</b><div class="muted">' + esc(d.body || '') + '</div></td><td><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></td><td>' + esc(d.attempts) + '</td><td>' + (resp ? esc(resp) : '<span class="muted">—</span>') + '</td>';
+        tr.innerHTML = '<td class="muted">' + esc(fmtUtc(d.created_at)) + '</td><td><span class="chip">' + esc(d.channel) + '</span></td><td>' + esc(d.recipient || '—') + '</td><td><b>' + esc(d.subject || '') + '</b><div class="muted">' + esc(d.body || '') + '</div></td><td><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></td><td>' + callInfo + '</td><td>' + esc(d.attempts) + '</td><td>' + (resp ? esc(resp) : '<span class="muted">—</span>') + '</td>';
         tb.appendChild(tr);
       });
-      if (!data.items || !data.items.length) tb.innerHTML = '<tr><td colspan="7" class="muted">Доставок пока нет</td></tr>';
+      if (!data.items || !data.items.length) tb.innerHTML = '<tr><td colspan="8" class="muted">Доставок пока нет</td></tr>';
+      var ac = await api('GET', '/admin/alarm-calls?limit=100');
+      var atb = $('#alarm-calls-table tbody'); atb.innerHTML = '';
+      (ac.items || []).forEach(function (a) {
+        var ast = ALARM_CALL_STATE[a.state] || [a.state || '—', ''];
+        var atr = document.createElement('tr');
+        atr.innerHTML = '<td class="muted">' + esc(fmtUtc(a.started_at)) + '</td><td><b>' + esc(a.alarm_parameter || '—') + '</b><div class="muted">' + esc(a.alarm_message || '') + '</div></td><td><span class="chip ' + ast[1] + '">' + esc(ast[0]) + '</span></td><td>' + esc(a.level_name || ('круг ' + (a.escalation_level + 1))) + '</td><td>' + esc(a.attempts) + '</td><td>' + esc(a.answered_by || '—') + '</td><td class="muted">' + esc(fmtUtc(a.answered_at)) + '</td><td class="muted">' + esc(fmtUtc(a.next_attempt_at)) + '</td>';
+        atb.appendChild(atr);
+      });
+      if (!(ac.items || []).length) atb.innerHTML = '<tr><td colspan="8" class="muted">Обзвонов по авариям пока нет</td></tr>';
     } catch (e) { showErr($('#del-err'), e); }
   }
   $('#del-refresh').addEventListener('click', loadDeliveries);

@@ -51,6 +51,8 @@ class NotificationDelivery(UUIDPrimaryKeyMixin, Base):
     call_duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     call_hangup_cause: Mapped[str | None] = mapped_column(String(64), nullable=True)
     escalation_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Deterministic order inside an escalation ring (on-duty specialist first, then call_level, by name).
+    call_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     specialist_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     # Not a DB column: the spoken phrase handed to the miko_pbx TTS channel when the delivery is sent.

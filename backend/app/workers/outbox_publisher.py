@@ -85,14 +85,15 @@ async def _is_first_in_line(db: AsyncSession, delivery) -> bool:
     rows = list((await db.execute(
         select(NotificationDelivery).where(NotificationDelivery.channel == "miko_pbx", NotificationDelivery.house_id == delivery.house_id, NotificationDelivery.rule_id.is_not(None), NotificationDelivery.status == "pending")
     )).scalars().all())
-    mine = (delivery.created_at, str(delivery.id))
+    # Scheduled on-duty specialists have a smaller call_order and are dialed first; created_at/id break ties.
+    mine = (int(delivery.escalation_level or 0), int(getattr(delivery, "call_order", 0) or 0), delivery.created_at, str(delivery.id))
     for o in rows:
         if o.id == delivery.id:
             continue
         o_alarm, _ = await _delivery_meta(db, o)
         if o_alarm != alarm_id:
             continue
-        if (o.created_at, str(o.id)) < mine:
+        if (int(o.escalation_level or 0), int(getattr(o, "call_order", 0) or 0), o.created_at, str(o.id)) < mine:
             return False
     return True
 

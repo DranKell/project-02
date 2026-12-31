@@ -45,7 +45,7 @@ async def attempt_delivery(db: AsyncSession, delivery: NotificationDelivery, *, 
     delivery.attempts += 1
     delivery.updated_at = now
     if channel is None:
-        res_ok, message, res_status = False, f"????? {delivery.channel} ?? ????????", ""
+        res_ok, message, res_status = False, f"Канал {delivery.channel} не настроен", ""
     else:
         try:
             if delivery.channel == "miko_pbx":
@@ -66,7 +66,7 @@ async def attempt_delivery(db: AsyncSession, delivery: NotificationDelivery, *, 
                 r = await send_with_phrase(channel, recipient=delivery.recipient, subject=delivery.subject, body=delivery.body, phrase_text=None)
             res_ok, message, res_status = r.ok, r.message, getattr(r, "status", "")
         except Exception as exc:
-            res_ok, message, res_status = False, f"?????? ??????: {type(exc).__name__}", ""
+            res_ok, message, res_status = False, f"Ошибка отправки: {type(exc).__name__}", ""
     delivery.last_message = (message or "")[:500] or None
     if res_ok:
         delivery.status = res_status or "sent"
@@ -160,7 +160,7 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
         h = await db.get(BoilerHouse, house_id)
         if h is not None:
             house_full = h.short_name or h.name
-    specialist_phones: list[str] | None = None
+    specialist_plan: list[dict] | None = None
     alarm_id_raw = payload.get("alarm_id")
     alarm_uuid: uuid.UUID | None = None
     if alarm_id_raw:
@@ -181,50 +181,60 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
             tts_text = tts_phrase_text(title=payload.get("title", ""), message=payload.get("message", ""), house=house_full)
         recipients = [x.strip() for x in rule.recipients.replace(",", ";").split(";") if x.strip()]
         for ch in rule.channels or ["email"]:
-            targets: list[str] = []
-            seen_keys: set[str] = set()
-            for rcpt in recipients:
-                if ch == "miko_pbx":
-                    norm = normalize_phone(rcpt)
-                    if not norm or norm in seen_keys:
-                        continue
-                    seen_keys.add(norm)
-                    targets.append(norm)
-                else:
+            if ch != "miko_pbx":
+                targets: list[str] = []
+                seen_keys: set[str] = set()
+                for rcpt in recipients:
                     if rcpt in seen_keys:
                         continue
                     seen_keys.add(rcpt)
                     targets.append(rcpt)
-            if ch == "miko_pbx":
-                # Alarm calling reaches specialists from the users list (role SPECIALIST, alarm_call_enabled=true, phone set).
-                # Sequential escalation: the first ring is the "main" ring (call_level=main); backup rings are created
-                # later by call_tracking.dispatch_sequential_calls when the previous ring is exhausted.
-                if event_type == "alarm":
-                    from app.services.call_tracking import ring_recipients
-
-                    if specialist_phones is None:
-                        main_ring = await ring_recipients(db, "main")
-                        if not main_ring:
-                            # no main-level specialists: fall back to all active specialists (any call_level)
-                            main_ring = [{"phone": p} for p in await alarm_call_phones(db)]
-                        specialist_phones = [x["phone"] for x in main_ring]
-                    for phone in specialist_phones:
-                        if phone not in seen_keys:
-                            seen_keys.add(phone)
-                            targets.append(phone)
-                if not targets:
-                    # No specialist phones and no explicit numbers: do not create an empty call "recipient".
-                    continue
-            else:
                 if not targets:
                     targets = [""]
-            for rcpt in targets:
-                d = await create_delivery(db, rule=rule, house_id=house_id, channel=ch, recipient=rcpt, subject=subject, body=body)
-                if ch == "miko_pbx":
-                    if event_type == "alarm" and rule.code == "call":
-                        d.escalation_level = 0
-                    if tts_text:
-                        d.tts_text = {"text": tts_text, "alarm_id": str(alarm_uuid) if alarm_uuid else None, "escalation_level": int(d.escalation_level or 0)}
+                for rcpt in targets:
+                    d = await create_delivery(db, rule=rule, house_id=house_id, channel=ch, recipient=rcpt, subject=subject, body=body)
+                    await db.flush()
+                    created.append(d)
+                continue
+            # miko_pbx: alarm calling reaches SPECIALIST users from the users list (alarm_call_enabled=true, phone set).
+            # Sequential escalation: the first ring puts scheduled on-duty/on-shift specialists first, then the "main"
+            # call_level (fallback: every active call-ready specialist); backup rings are created later by
+            # call_tracking.dispatch_sequential_calls when the previous ring is exhausted.
+            call_targets: list[dict] = []
+            seen_keys = set()
+            if event_type == "alarm":
+                from app.services.call_tracking import ring_recipients
+
+                if specialist_plan is None:
+                    plan = await ring_recipients(db, "main", house_id=house_id, now=now_dt, ring_index=0)
+                    if not plan:
+                        # no scheduled/main-level specialists: fall back to all active call-ready specialists
+                        plan = await ring_recipients(db, "*all*", house_id=house_id, now=now_dt, ring_index=0)
+                    specialist_plan = plan
+                for item in specialist_plan:
+                    phone = item["phone"]
+                    if phone in seen_keys:
+                        continue
+                    seen_keys.add(phone)
+                    call_targets.append({"phone": phone, "user_id": item.get("user_id"), "call_order": len(call_targets)})
+            for rcpt in recipients:
+                norm = normalize_phone(rcpt)
+                if not norm or norm in seen_keys:
+                    continue
+                seen_keys.add(norm)
+                call_targets.append({"phone": norm, "user_id": None, "call_order": len(call_targets)})
+            if not call_targets:
+                # No specialist phones and no explicit numbers: do not create an empty call "recipient".
+                continue
+            for t in call_targets:
+                d = await create_delivery(db, rule=rule, house_id=house_id, channel="miko_pbx", recipient=t["phone"], subject=subject, body=body)
+                d.call_order = int(t["call_order"])
+                if t.get("user_id") is not None:
+                    d.specialist_user_id = t["user_id"]
+                if event_type == "alarm" and rule.code == "call":
+                    d.escalation_level = 0
+                if tts_text:
+                    d.tts_text = {"text": tts_text, "alarm_id": str(alarm_uuid) if alarm_uuid else None, "escalation_level": int(d.escalation_level or 0)}
                 await db.flush()
                 created.append(d)
     if alarm_uuid is not None and any(d.channel == "miko_pbx" for d in created):

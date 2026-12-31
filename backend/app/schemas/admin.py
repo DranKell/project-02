@@ -38,7 +38,7 @@ class UserCreateRequest(StrictModel):
     # Alarm calling: phone number and opt-in flag (used for SPECIALIST users, optional for others).
     phone: str | None = Field(default=None, max_length=32)
     alarm_call_enabled: bool = False
-    # Escalation ring for alarm calling (SPECIALIST): "main" ? first ring, "backup" ? second ring, ...
+    # Escalation ring for alarm calling (SPECIALIST): "main" — first ring, "backup" — second ring, ...
     call_level: str = Field(default="main", max_length=32)
 
     @model_validator(mode="after")
@@ -419,6 +419,26 @@ class TestConnectionResponse(BaseModel):
     # 202 + pending=True while the probe runs in a background task; the result is picked up by polling the status.
     task_id: str | None = None
     pending: bool = False
+
+
+# ---------------- Shift and duty schedule ----------------
+class ScheduleEntryCreate(StrictModel):
+    user_id: UUID
+    house_id: UUID | None = None  # None = all boiler houses
+    kind: Literal["shift", "duty"] = "shift"
+    # Naive datetimes are interpreted in SHIFT_TIMEZONE (default Asia/Yekaterinburg); aware values are converted to UTC.
+    starts_at: datetime
+    ends_at: datetime
+    note: str = Field(default="", max_length=500)
+
+
+class ScheduleEntryUpdate(StrictModel):
+    user_id: UUID | None = None
+    house_id: UUID | None = None
+    kind: Literal["shift", "duty"] | None = None
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    note: str | None = Field(default=None, max_length=500)
 
 
 class AuditRecordOut(ORMModel):

@@ -106,7 +106,7 @@ async def clean_db(engine):
     from sqlalchemy import text
 
     tables = [
-        "call_confirmations", "alarm_calls",
+        "call_confirmations", "alarm_calls", "schedule_entries",
         "notification_deliveries", "notification_rules", "integration_idempotency", "outbox_events", "energy_aggregates", "energy_readings",
         "door_commands", "visits", "access_events", "access_grants", "access_cards", "people", "access_points", "access_controllers",
         "camera_events", "camera_snapshots", "cameras", "reports", "shift_notes", "activity_log", "operational_events", "alarms",

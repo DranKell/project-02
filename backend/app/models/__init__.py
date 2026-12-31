@@ -4,7 +4,8 @@ from app.models.assets import BoilerHouse, Boiler, Turbine
 from app.models.cameras import Camera, CameraEvent, CameraSnapshot
 from app.models.energy import EnergyAggregate, EnergyReading
 from app.models.integrations import IdempotencyRecord, OutboxEvent
-from app.models.notifications import NotificationDelivery, NotificationRule
+from app.models.notifications import AlarmCall, CallConfirmation, NotificationDelivery, NotificationRule
+from app.models.schedule import ScheduleEntry
 from app.models.skud import (
     AccessCard,
     AccessController,
@@ -32,5 +33,6 @@ __all__ = [
     "Alarm", "OperationalEvent", "ActivityLog", "ShiftNote", "Report",
     "AccessController", "AccessPoint", "Person", "AccessCard", "AccessGrant", "AccessEvent", "Visit", "DoorCommand",
     "OutboxEvent", "IdempotencyRecord",
-    "NotificationRule", "NotificationDelivery",
+    "NotificationRule", "NotificationDelivery", "CallConfirmation", "AlarmCall",
+    "ScheduleEntry",
 ]

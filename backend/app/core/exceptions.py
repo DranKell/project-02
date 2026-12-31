@@ -48,8 +48,8 @@ class ConflictError(AppError):
     status_code = 409
     code = "CONFLICT"
 
-    def __init__(self, message: str = "Конфликт данных"):
-        super().__init__(message)
+    def __init__(self, message: str = "Конфликт данных", details: list[Any] | None = None):
+        super().__init__(message, details)
 
 
 class ValidationError(AppError):

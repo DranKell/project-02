@@ -11,6 +11,7 @@
   <div class="brand"><span class="logo">🔥</span><div><b>ДИСПЕТЧЕРСКАЯ КОТЕЛЬНЫХ</b><small>Админ-панель</small></div></div>
   <nav class="tabs" id="tabs">
     <button data-tab="users" class="active">Пользователи</button>
+    <button data-tab="schedule">График смен</button>
     <button data-tab="houses">Котельные</button>
     <button data-tab="people">Люди и карты</button>
     <button data-tab="rules">Правила уведомлений</button>
@@ -25,7 +26,20 @@
     <div class="head"><h2>Пользователи</h2><div class="tools"><input id="users-q" placeholder="Поиск по логину или ФИО"><button id="user-new" class="btn">Создать пользователя</button></div></div>
     <div class="err hidden" id="users-err"></div>
     <div class="table-wrap"><table id="users-table"><thead><tr><th>Логин</th><th>ФИО</th><th>Роль</th><th>Телефон</th><th>Обзвон</th><th>Статус</th><th>Котельные</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
-    <p class="muted" style="margin-top:8px">Специалисты оповещения (<b>SPECIALIST</b>) заводятся в списке пользователей только для обзвона при аварии: в мониторинге и панели они не участвуют, вход им не нужен, доступ к котельным не назначается. Обзвон выполняет MikoPBX по номерам специалистов с флагом «Обзвон» (нужны настройки MIKO_PBX_* на сервере).</p>
+    <p class="muted" style="margin-top:8px">Специалисты оповещения (<b>SPECIALIST</b>) заводятся в списке пользователей только для обзвона при аварии: в мониторинге и панели они не участвуют, вход им не нужен, доступ к котельным не назначается. Обзвон выполняет MikoPBX по номерам специалистов с флагом «Обзвон» (нужны настройки MIKO_PBX_* на сервере). Уровень обзвона <b>call_level</b> задаёт круг эскалации: <b>main</b> — первый, <b>backup</b> — следующий (список кругов задаётся <b>NOTIFY_CALL_ESCALATION</b>).</p>
+  </section>
+  <!-- SCHEDULE -->
+  <section id="tab-schedule" class="tab">
+    <div class="head"><h2>График смен и дежурств</h2><div class="tools">
+      <select id="sched-kind"><option value="">Все типы</option><option value="duty">Дежурства</option><option value="shift">Смены</option></select>
+      <select id="sched-house"><option value="">Все объекты</option></select>
+      <button id="sched-refresh" class="btn ghost">Обновить</button>
+      <button id="sched-new" class="btn">Добавить запись</button>
+    </div></div>
+    <div id="sched-now" class="detail-card" style="margin-bottom:10px">Загрузка…</div>
+    <div class="err hidden" id="sched-err"></div>
+    <div class="table-wrap"><table id="sched-table"><thead><tr><th>Сотрудник</th><th>Тип</th><th>Объект</th><th>Начало (местное)</th><th>Окончание (местное)</th><th>Статус</th><th>Примечание</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted" style="margin-top:8px">График определяет, кто сейчас на смене и кто дежурный. Время хранится в UTC, вводится и отображается в часовом поясе <b>SHIFT_TIMEZONE</b> (по умолчанию Asia/Yekaterinburg). При аварии первыми обзваниваются дежурные и сменные специалисты (роль <b>SPECIALIST</b>, флаг «Обзвон», телефон), затем специалисты уровня <b>call_level</b> (main → backup). У одного сотрудника не может быть пересекающихся записей графика; на один объект (или все объекты сразу) в каждый момент времени назначается только один дежурный. Изменения пишутся в журнал аудита.</p>
   </section>
   <!-- HOUSES -->
   <section id="tab-houses" class="tab">
@@ -52,12 +66,14 @@
     <div class="head"><h2>Журнал уведомлений</h2><div class="tools"><select id="del-channel"><option value="">Все каналы</option><option value="email">E-mail</option><option value="max">MAX</option><option value="miko_pbx">MikoPBX (обзвон)</option></select><button id="del-refresh" class="btn ghost">Обновить</button><button id="del-test" class="btn">Тестовое уведомление</button></div></div>
     <div id="del-status" class="muted" style="margin-bottom:10px"></div>
     <div class="err hidden" id="del-err"></div>
-    <div class="table-wrap"><table id="del-table"><thead><tr><th>Время (UTC)</th><th>Канал</th><th>Получатель</th><th>Тема / текст</th><th>Статус</th><th>Попыток</th><th>Ответ адаптера</th></tr></thead><tbody></tbody></table></div>
-    <p class="muted" style="margin-top:8px">Здесь видны все доставки со статусами: «отправлено», «вызов инициирован (ответ не подтверждён)» для обзвона MikoPBX, «в очереди», «повтор», «ошибка». Кнопка «Тестовое уведомление» реально отправляет письмо или инициирует звонок MikoPBX (с TTS-фразой, если включено голосовое оповещение).</p>
+    <div class="table-wrap"><table id="del-table"><thead><tr><th>Время (UTC)</th><th>Канал</th><th>Получатель</th><th>Тема / текст</th><th>Статус</th><th>Подтверждение / круг</th><th>Попыток</th><th>Ответ адаптера</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted" style="margin-top:8px">Здесь видны все доставки со статусами: «отправлено», «вызов инициирован (ответ не подтверждён)» для обзвона MikoPBX, «в очереди», «повтор», «ошибка». Колонка «Подтверждение / круг» показывает результат звонка по AMI-событиям (<b>answered</b> — ответил, <b>no_answer</b>, <b>busy</b>, <b>failed</b>, <b>skipped</b> — отменён после ответа другого специалиста) и круг эскалации. Кнопка «Тестовое уведомление» реально отправляет письмо или инициирует звонок MikoPBX (с TTS-фразой, если включено голосовое оповещение).</p>
+    <h3 style="margin:16px 0 8px">Журнал обзвона по авариям</h3>
+    <div class="table-wrap"><table id="alarm-calls-table"><thead><tr><th>Начало (UTC)</th><th>Авария</th><th>Состояние</th><th>Круг</th><th>Попыток</th><th>Кто ответил</th><th>Ответ (UTC)</th><th>Следующая попытка</th></tr></thead><tbody></tbody></table></div>
   </section>
   <!-- AUDIT -->
   <section id="tab-audit" class="tab">
-    <div class="head"><h2>Журнал аудита (только чтение)</h2><div class="tools"><select id="audit-entity"><option value="">Все сущности</option><option>user</option><option>boiler_house</option><option>boiler</option><option>parameter</option><option>camera</option><option>access_point</option><option>door_command</option><option>auth</option><option>alarm</option><option>notification_rule</option><option>integration</option></select><input id="audit-q" placeholder="Поиск по действию/логину"><button id="audit-refresh" class="btn ghost">Обновить</button></div></div>
+    <div class="head"><h2>Журнал аудита (только чтение)</h2><div class="tools"><select id="audit-entity"><option value="">Все сущности</option><option>user</option><option>boiler_house</option><option>boiler</option><option>parameter</option><option>camera</option><option>access_point</option><option>door_command</option><option>auth</option><option>alarm</option><option>notification_rule</option><option>schedule_entry</option><option>integration</option></select><input id="audit-q" placeholder="Поиск по действию/логину"><button id="audit-refresh" class="btn ghost">Обновить</button></div></div>
     <div class="table-wrap"><table id="audit-table"><thead><tr><th>Время (UTC)</th><th>Пользователь</th><th>Роль</th><th>Действие</th><th>Сущность</th><th>Объект</th><th>Изменения</th></tr></thead><tbody></tbody></table></div>
   </section>
 </main>
@@ -74,9 +90,30 @@
       <label>Роль<select id="u-role"><option value="SUPERVISOR">Начальник смены (SUPERVISOR)</option><option value="DISPATCHER">Диспетчер (DISPATCHER)</option><option value="OBSERVER">Наблюдатель (OBSERVER)</option><option value="SPECIALIST">Специалист оповещения (SPECIALIST)</option><option value="ADMIN">Администратор (ADMIN)</option></select></label>
       <label>Телефон для обзвона<input id="u-phone" maxlength="32" placeholder="+7 900 000-00-00 (для специалиста обязательно)"></label>
       <label class="inline" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="u-call"> Обзвон при аварии</label>
+      <label>Уровень обзвона (call_level)<input id="u-call-level" list="u-call-levels" maxlength="32" placeholder="main / backup"></label>
     </div>
+    <datalist id="u-call-levels"><option value="main"></option><option value="backup"></option></datalist>
     <fieldset id="u-access-box"><legend>Доступные котельные</legend><div id="u-houses" class="checks"></div></fieldset>
     <div class="err hidden" id="user-err"></div>
+    <div class="actions"><button type="button" class="btn ghost" data-close>Отмена</button><button type="submit" class="btn">Сохранить</button></div>
+  </form>
+</div></div>
+
+<!-- MODAL: schedule entry -->
+<div class="modal hidden" id="schedule-modal"><div class="dialog">
+  <h3 id="schedule-modal-title">Запись графика</h3>
+  <form id="schedule-form">
+    <input type="hidden" id="s-id">
+    <div class="grid2">
+      <label>Сотрудник<select id="s-user" required></select></label>
+      <label>Тип<select id="s-kind"><option value="shift">Смена</option><option value="duty">Дежурство</option></select></label>
+      <label>Котельная<select id="s-house"><option value="">Все объекты</option></select></label>
+      <label>Примечание<input id="s-note" maxlength="500"></label>
+      <label>Начало (местное)<input id="s-start" type="datetime-local" required></label>
+      <label>Окончание (местное)<input id="s-end" type="datetime-local" required></label>
+    </div>
+    <p class="muted" id="s-tz-hint" style="margin:6px 0 0"></p>
+    <div class="err hidden" id="sched-form-err"></div>
     <div class="actions"><button type="button" class="btn ghost" data-close>Отмена</button><button type="submit" class="btn">Сохранить</button></div>
   </form>
 </div></div>

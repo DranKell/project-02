@@ -131,27 +131,62 @@ async def _bump_alarm_call(db: AsyncSession, alarm_id: uuid.UUID, house_id: uuid
 
 # ---------------- recipients of a ring ----------------
 
-async def ring_recipients(db: AsyncSession, ring_level: str, *, exclude_phones: set[str] | None = None) -> list[dict]:
-    """Active SPECIALIST users with alarm calling enabled, phone and call_level matching the ring value."""
+async def ring_recipients(db: AsyncSession, ring_level: str, *, exclude_phones: set[str] | None = None, house_id: uuid.UUID | None = None, now: datetime | None = None, ring_index: int | None = None) -> list[dict]:
+    """Call-ready SPECIALIST users of one escalation ring in deterministic call order.
+
+    The first ring ("main") puts scheduled on-duty/on-shift specialists first (services.schedule), then users
+    with call_level matching the ring. Later rings use call_level only (on-duty phones are already excluded
+    as called in the first ring). ``ring_level="*all*"`` returns every active call-ready specialist (fallback
+    when no main-level specialist exists).
+    """
+    from app.services.schedule import scheduled_specialists
+
+    s = get_settings()
+    levels = s.call_escalation_list
     want = (ring_level or "main").strip().lower()
+    now_dt = normalize_dt(now or utcnow())
     rows = list((await db.execute(
         select(User).where(User.role == "SPECIALIST", User.is_active.is_(True), User.alarm_call_enabled.is_(True), User.phone.is_not(None)).order_by(User.full_name, User.login)
     )).scalars().all())
-    out: list[dict] = []
+    excluded = {normalize_phone(p) for p in (exclude_phones or set()) if normalize_phone(p)}
     seen: set[str] = set()
+    out: list[dict] = []
+
+    def _add(phone_raw: str | None, user_id, full_name: str, lvl: str, source: str, schedule_kind: str | None = None, entry_id=None) -> None:
+        norm = normalize_phone(phone_raw)
+        if not norm or norm in seen or norm in excluded:
+            return
+        seen.add(norm)
+        out.append({
+            "phone": norm, "user_id": user_id, "full_name": full_name or "", "level": lvl,
+            "call_order": len(out), "source": source, "scheduled": source == "schedule",
+            "schedule_kind": schedule_kind, "schedule_entry_id": entry_id,
+        })
+
+    first_ring = (ring_index == 0) if ring_index is not None else (want == (levels[0] if levels else "main"))
+    if want == "*all*" or first_ring:
+        by_phone: dict[str, User] = {}
+        for u in rows:
+            norm = normalize_phone(u.phone)
+            if norm:
+                by_phone.setdefault(norm, u)
+        for r in await scheduled_specialists(db, house_id=house_id, now=now_dt):
+            u = by_phone.get(r["phone"])
+            if u is None:
+                continue
+            lvl = (getattr(u, "call_level", None) or "main").strip().lower()
+            _add(r["phone"], u.id, u.full_name, lvl, "schedule", r["kind"], r["entry_id"])
     for u in rows:
-        norm = normalize_phone(u.phone)
-        if not norm or norm in seen:
-            continue
         lvl = (getattr(u, "call_level", None) or "main").strip().lower()
-        if want in ("main", "") and lvl in ("main", ""):
+        if want == "*all*":
+            pass
+        elif want in ("main", "") and lvl in ("main", ""):
             pass
         elif lvl != want:
             continue
-        if exclude_phones and norm in exclude_phones:
-            continue
-        seen.add(norm)
-        out.append({"phone": norm, "user_id": u.id, "full_name": u.full_name, "level": lvl})
+        _add(u.phone, u.id, u.full_name, lvl, "call_level")
+    for i, item in enumerate(out):
+        item["call_order"] = i
     return out
 
 
@@ -165,7 +200,7 @@ async def create_escalation_deliveries(db: AsyncSession, *, alarm_id: uuid.UUID,
     if level >= len(levels):
         return []
     house_full = payload.get("house_full") or ""
-    rec = await ring_recipients(db, levels[level], exclude_phones=exclude_phones)
+    rec = await ring_recipients(db, levels[level], exclude_phones=exclude_phones, house_id=house_id, now=now, ring_index=level)
     if not rec:
         return []
     subject, body = render_template(rule, title=payload.get("title", ""), message=payload.get("message", ""), house=house_full)
@@ -174,6 +209,7 @@ async def create_escalation_deliveries(db: AsyncSession, *, alarm_id: uuid.UUID,
     for r in rec:
         d = await create_delivery(db, rule=rule, house_id=house_id, channel="miko_pbx", recipient=r["phone"], subject=subject, body=body)
         d.escalation_level = level
+        d.call_order = int(r.get("call_order") or 0)
         d.specialist_user_id = r["user_id"]
         d.tts_text = {"text": tts_text, "alarm_id": str(alarm_id), "escalation_level": level}
         d.created_at = now
@@ -257,7 +293,7 @@ async def dispatch_sequential_calls(db: AsyncSession, *, now: datetime | None = 
             continue
         # The current ring is the smallest escalation_level among pending (if an earlier ring still has pending
         # numbers, they go first — sequential in order of the ring).
-        pending_here.sort(key=lambda x: (int(x.escalation_level or 0), normalize_dt(x.created_at) or now, str(x.id)))
+        pending_here.sort(key=lambda x: (int(x.escalation_level or 0), int(getattr(x, "call_order", 0) or 0), normalize_dt(x.created_at) or now, str(x.id)))
         cur = pending_here[0]
         cur_level = int(cur.escalation_level or 0)
         same_ring = [x for x in pending_here if int(x.escalation_level or 0) == cur_level]
