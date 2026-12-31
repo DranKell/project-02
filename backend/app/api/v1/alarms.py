@@ -49,13 +49,17 @@ async def ack(alarm_id: uuid.UUID, request: Request, principal: Principal = Depe
     changed = await ack_alarm(alarm, by_id=principal.id, by_name=principal.full_name or principal.login)
     if changed:
         now = utcnow()
+        # Acknowledgment = confirmation of receipt: stop the call escalation and further repeat reminders.
+        from app.services.alarm_repeats import stop_alarm_notifications
+
+        await stop_alarm_notifications(db, alarm, reason="acked", now=now)
         db.add(OperationalEvent(house_id=alarm.house_id, parameter_id=alarm.parameter_id, kind="ack", severity="info", title="Квитирование", message=f"{alarm.message} — принято {principal.full_name or principal.login}", created_at=now))
         enqueue_event(db, "alarm.acknowledged", alarm.house_id, {"alarm_id": str(alarm.id), "acked_by": str(principal.id), "acked_by_name": alarm.acked_by_name, "acked_at": alarm.acked_at.isoformat()}, now)
         add_activity(db, text=f"Квитировано: {alarm.message}", type="ack", house_id=alarm.house_id, actor=principal, created_at=now)
         enqueue_event(db, "activity.created", alarm.house_id, {"type": "ack", "text": f"Квитировано: {alarm.message}", "actor": principal.full_name or principal.login}, now)
         await write_audit(db, action="alarm.ack", entity_type="alarm", entity_id=alarm.id, house_id=alarm.house_id, after={"level": alarm.level, "parameter_code": alarm.parameter_code, "message": alarm.message}, actor=principal, info=info)
         await db.commit()
-    return {"id": alarm.id, "house_id": alarm.house_id, "parameter_id": alarm.parameter_id, "parameter_code": alarm.parameter_code, "level": alarm.level, "value": alarm.value, "threshold": alarm.threshold, "message": alarm.message, "raised_at": alarm.raised_at, "acked_at": alarm.acked_at, "acked_by": alarm.acked_by, "acked_by_name": alarm.acked_by_name, "recovered_at": alarm.recovered_at, "recovery_cause": alarm.recovery_cause, "is_active": alarm.is_active, "has_snapshot": bool(alarm.snapshot_id), "snapshot_error": alarm.snapshot_error}
+    return {"id": alarm.id, "house_id": alarm.house_id, "parameter_id": alarm.parameter_id, "parameter_code": alarm.parameter_code, "level": alarm.level, "value": alarm.value, "threshold": alarm.threshold, "message": alarm.message, "raised_at": alarm.raised_at, "acked_at": alarm.acked_at, "acked_by": alarm.acked_by, "acked_by_name": alarm.acked_by_name, "recovered_at": alarm.recovered_at, "recovery_cause": alarm.recovery_cause, "is_active": alarm.is_active, "has_snapshot": bool(alarm.snapshot_id), "snapshot_error": alarm.snapshot_error, "repeat_count": int(alarm.repeat_count or 0), "next_repeat_at": alarm.next_repeat_at, "last_repeat_at": alarm.last_repeat_at, "repeat_stopped_at": alarm.repeat_stopped_at, "repeat_stop_reason": alarm.repeat_stop_reason}
 
 
 @router.post("/alarms/ack-batch", summary="Квитировать несколько аварий (явный список идентификаторов)")
@@ -69,10 +73,15 @@ async def ack_batch(payload: AckBatchRequest, request: Request, principal: Princ
         raise ForbiddenError("Нет доступа к котельной")
     info = client_info(request)
     acked, skipped = [], []
+    calls_cancelled = 0
     now = utcnow()
+    from app.services.alarm_repeats import stop_alarm_notifications
+
     for a in rows:
         if await ack_alarm(a, by_id=principal.id, by_name=principal.full_name or principal.login, now=now):
             acked.append(str(a.id))
+            stopped = await stop_alarm_notifications(db, a, reason="acked", now=now)
+            calls_cancelled += int(stopped.get("calls_cancelled") or 0)
             db.add(OperationalEvent(house_id=a.house_id, parameter_id=a.parameter_id, kind="ack", severity="info", title="Квитирование", message=f"{a.message} — принято {principal.full_name or principal.login}", created_at=now))
             enqueue_event(db, "alarm.acknowledged", a.house_id, {"alarm_id": str(a.id), "acked_by": str(principal.id), "acked_by_name": a.acked_by_name, "acked_at": now.isoformat()}, now)
         else:
@@ -82,7 +91,7 @@ async def ack_batch(payload: AckBatchRequest, request: Request, principal: Princ
         enqueue_event(db, "activity.created", None, {"type": "ack", "text": f"Квитирование: принято {len(acked)} событий", "actor": principal.full_name or principal.login}, now)
         await write_audit(db, action="alarm.ack_batch", entity_type="alarm", entity_id="batch", after={"acked": acked, "skipped": skipped}, actor=principal, info=info)
     await db.commit()
-    return {"acked": acked, "skipped": skipped, "not_found": [str(x) for x in payload.alarm_ids if str(x) not in {str(a.id) for a in rows}]}
+    return {"acked": acked, "skipped": skipped, "not_found": [str(x) for x in payload.alarm_ids if str(x) not in {str(a.id) for a in rows}], "calls_cancelled": calls_cancelled}
 
 
 @router.get("/alarms/{alarm_id}/snapshot", summary="Снимок камеры, сохранённый при аварии")

@@ -19,7 +19,12 @@ async def publish_outbox(db: AsyncSession, *, limit: int = 200, use_hub: bool = 
     for ev in events:
         if ev.event_type == "notification.requested":
             try:
-                created = await process_notification_request(db, ev.payload, now=utcnow())
+                payload = ev.payload if isinstance(ev.payload, dict) else {}
+                created = await process_notification_request(
+                    db, payload, now=utcnow(),
+                    is_repeat=bool(payload.get("is_repeat")),
+                    repeat_index=int(payload.get("repeat_index") or 0),
+                )
                 await db.flush()
                 for d in created:
                     if d.channel == "miko_pbx" and d.rule_id is not None:
@@ -85,10 +90,14 @@ async def _is_first_in_line(db: AsyncSession, delivery) -> bool:
     rows = list((await db.execute(
         select(NotificationDelivery).where(NotificationDelivery.channel == "miko_pbx", NotificationDelivery.house_id == delivery.house_id, NotificationDelivery.rule_id.is_not(None), NotificationDelivery.status == "pending")
     )).scalars().all())
+    # Only the deliveries of the same repeat cycle compete: a new repeat cycle starts from ring 0 again.
+    cycle = int(getattr(delivery, "repeat_index", 0) or 0)
     # Scheduled on-duty specialists have a smaller call_order and are dialed first; created_at/id break ties.
     mine = (int(delivery.escalation_level or 0), int(getattr(delivery, "call_order", 0) or 0), delivery.created_at, str(delivery.id))
     for o in rows:
         if o.id == delivery.id:
+            continue
+        if int(getattr(o, "repeat_index", 0) or 0) != cycle:
             continue
         o_alarm, _ = await _delivery_meta(db, o)
         if o_alarm != alarm_id:
@@ -116,12 +125,24 @@ async def _can_dial_now(db: AsyncSession, delivery, s) -> bool:
         return True
     ac = (await db.execute(select(AlarmCall).where(AlarmCall.alarm_id == alarm_id).limit(1))).scalar_one_or_none()
     if ac is not None and ac.state in ("answered", "closed", "exhausted"):
+        from app.services.call_tracking import close_reason_text
+
         delivery.status = "failed"
         delivery.call_state = "skipped"
-        delivery.last_error = "Авария уже подтверждена другим специалистом — звонок не выполнялся" if ac.state == "answered" else "Обзвон по аварии завершён"
+        if ac.state == "answered":
+            delivery.last_error = close_reason_text(ac.close_reason, "Авария уже подтверждена другим специалистом — звонок не выполнялся")
+        elif ac.state == "closed":
+            delivery.last_error = close_reason_text(ac.close_reason, "Обзвон по аварии закрыт")
+        else:
+            delivery.last_error = "Обзвон по аварии завершён"
         return False
+    cycle = int(getattr(delivery, "repeat_index", 0) or 0)
     siblings = list((await db.execute(
-        select(NotificationDelivery).where(NotificationDelivery.channel == "miko_pbx", NotificationDelivery.house_id == delivery.house_id, NotificationDelivery.rule_id.is_not(None), NotificationDelivery.id != delivery.id, NotificationDelivery.status.in_(["queued", "answered"]))
+        select(NotificationDelivery).where(
+            NotificationDelivery.channel == "miko_pbx", NotificationDelivery.house_id == delivery.house_id,
+            NotificationDelivery.rule_id.is_not(None), NotificationDelivery.id != delivery.id,
+            NotificationDelivery.repeat_index == cycle, NotificationDelivery.status.in_(["queued", "answered"]),
+        )
     )).scalars().all())
     for o in siblings:
         o_alarm, _ = await _delivery_meta(db, o)
@@ -134,10 +155,18 @@ async def _can_dial_now(db: AsyncSession, delivery, s) -> bool:
 async def run_background_once(db: AsyncSession, *, use_hub: bool = True, heavy: bool = True, healthchecks: bool = True) -> dict:
     """One background pass: publish the outbox, process deliveries, dial alarm calls one by one (escalation),
     close expired locks, check cameras, build aggregates."""
+    from app.services.alarm_repeats import process_alarm_repeats
     from app.services.camera_health import run_camera_healthchecks
     from app.services.energy import build_energy_aggregates
     from app.services.skud import auto_close_expired
     from app.services.telemetry import build_aggregates
+    repeats = {"repeated": 0, "stopped": 0}
+    try:
+        # Repeat reminders for active unacknowledged alarms are enqueued before the outbox pass so that the first
+        # repeat call is dialed in the same background iteration.
+        repeats = await process_alarm_repeats(db)
+    except Exception:
+        await db.rollback()
     published = await publish_outbox(db, use_hub=use_hub)
     deliveries = await process_due_deliveries(db)
     call_result = {"dialed": 0, "escalated": 0, "unanswered_closed": 0}
@@ -162,4 +191,4 @@ async def run_background_once(db: AsyncSession, *, use_hub: bool = True, heavy: 
     if heavy:
         aggs = await build_aggregates(db)
         eaggs = await build_energy_aggregates(db)
-    return {"outbox_published": published, "deliveries": deliveries, "locks_closed": closed, "aggregates": aggs, "energy_aggregates": eaggs, "_call_result": call_result, **cameras}
+    return {"outbox_published": published, "deliveries": deliveries, "locks_closed": closed, "aggregates": aggs, "energy_aggregates": eaggs, "alarm_repeats": repeats, "_call_result": call_result, **cameras}

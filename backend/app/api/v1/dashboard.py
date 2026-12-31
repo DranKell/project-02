@@ -132,7 +132,9 @@ async def list_rules(principal: Principal = Depends(get_user), db: AsyncSession 
 
 @router.get("/notification-deliveries", summary="Журнал доставки уведомлений (включая обзвон MikoPBX)")
 async def notification_deliveries(limit: int = Query(100, ge=1, le=300), channel: str | None = None, principal: Principal = Depends(get_user), house_ids: list[uuid.UUID] = Depends(user_house_scope), db: AsyncSession = Depends(get_db)):
-    return {"items": await list_deliveries(db, house_ids=house_ids, limit=limit, channel=channel), "call_status": miko_pbx_public_status()}
+    from app.services.quiet_hours import quiet_hours_public_status
+
+    return {"items": await list_deliveries(db, house_ids=house_ids, limit=limit, channel=channel), "call_status": miko_pbx_public_status(), "quiet_hours": quiet_hours_public_status()}
 
 
 def validate_rule_patch(payload: dict) -> dict:

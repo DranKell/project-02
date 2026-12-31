@@ -407,15 +407,24 @@
   var DELIVERY_STATUS = {
     pending: ['в очереди', 'warn'], queued: ['вызов инициирован (ответ не подтверждён)', 'warn'],
     sent: ['отправлено', 'ok'], retrying: ['повтор…', 'warn'], failed: ['ошибка', 'bad'],
-    answered: ['ответил', 'ok'], no_answer: ['нет ответа', 'bad']
+    answered: ['ответил', 'ok'], no_answer: ['нет ответа', 'bad'],
+    quiet_hours: ['отложено (тихое окно)', 'warn']
   };
   var CALL_STATE = {
     pending: ['ожидает ответа', 'warn'], answered: ['ответил', 'ok'], no_answer: ['нет ответа', 'bad'],
-    busy: ['занято', 'bad'], failed: ['ошибка', 'bad'], skipped: ['отменён (ответил другой)', '']
+    busy: ['занято', 'bad'], failed: ['ошибка', 'bad'], skipped: ['отменён', '']
   };
   var ALARM_CALL_STATE = {
     dialing: ['набор', 'warn'], waiting: ['ожидание', 'warn'], answered: ['ответил', 'ok'],
     exhausted: ['все номера исчерпаны', 'bad'], closed: ['закрыто', '']
+  };
+  var CLOSE_REASON = {
+    acked: 'авария подтверждена', recovered: 'авария восстановлена',
+    downgraded: 'понижена до предупреждения', repeat: 'прервано повтором', disabled: 'повторы отключены'
+  };
+  var REPEAT_STOP_REASON = {
+    acked: 'подтверждена', recovered: 'восстановлена', downgraded: 'понижена до предупреждения',
+    max_repeats: 'лимит повторов', disabled: 'повторы отключены'
   };
   function fmtUtc(v) { return v ? String(v).replace('T', ' ').slice(0, 19) : '—'; }
   async function loadDeliveries() {
@@ -429,6 +438,10 @@
       if (cs.sequential) bits.push('обзвон последовательный (круги: ' + ((cs.escalation || []).join(' → ') || '—') + ', шаг ' + (cs.step_seconds || '—') + ' с)');
       if (cs.confirm_enabled) bits.push('подтверждение ответа по AMI: включено');
       if (cs.tts_enabled) bits.push('TTS: включён (голос ' + (cs.tts_voice || '—') + ')');
+      if (cs.repeat_enabled) bits.push('повторы неподтверждённых аварий: каждые ' + (cs.repeat_interval_seconds || '—') + ' с, не более ' + (cs.repeat_max != null ? cs.repeat_max : '—'));
+      var qh = data.quiet_hours || {};
+      if (qh.enabled) bits.push('тихое окно ' + (qh.start || '—') + '–' + (qh.end || '—') + ' (' + (qh.timezone || '—') + ')' + (qh.active ? ' — сейчас активно, некритичные уведомления откладываются' : ''));
+      else bits.push('тихое окно выключено');
       $('#del-status').textContent = bits.join(' · ');
       (data.items || []).forEach(function (d) {
         var st = DELIVERY_STATUS[d.status] || [d.status || '—', ''];
@@ -439,6 +452,7 @@
           if (d.escalation_level != null) callInfo += ' <span class="muted">круг ' + esc(d.escalation_level + 1) + '</span>';
           if (d.call_answered_at) callInfo += '<div class="muted">ответ: ' + esc(fmtUtc(d.call_answered_at)) + (d.call_duration_seconds != null ? ' · ' + esc(d.call_duration_seconds) + ' с' : '') + '</div>';
         }
+        if (d.repeat_index > 0) callInfo += ' <span class="chip warn">повтор ' + esc(d.repeat_index) + '</span>';
         var tr = document.createElement('tr');
         var resp = (d.last_message || d.last_error || '') + (d.last_error && d.last_message ? ' · ' + d.last_error : '');
         tr.innerHTML = '<td class="muted">' + esc(fmtUtc(d.created_at)) + '</td><td><span class="chip">' + esc(d.channel) + '</span></td><td>' + esc(d.recipient || '—') + '</td><td><b>' + esc(d.subject || '') + '</b><div class="muted">' + esc(d.body || '') + '</div></td><td><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></td><td>' + callInfo + '</td><td>' + esc(d.attempts) + '</td><td>' + (resp ? esc(resp) : '<span class="muted">—</span>') + '</td>';
@@ -449,8 +463,13 @@
       var atb = $('#alarm-calls-table tbody'); atb.innerHTML = '';
       (ac.items || []).forEach(function (a) {
         var ast = ALARM_CALL_STATE[a.state] || [a.state || '—', ''];
+        var stateHtml = '<span class="chip ' + ast[1] + '">' + esc(ast[0]) + '</span>';
+        if (a.close_reason) stateHtml += '<div class="muted">' + esc(CLOSE_REASON[a.close_reason] || a.close_reason) + '</div>';
+        var alarmHtml = '<b>' + esc(a.alarm_parameter || '—') + '</b><div class="muted">' + esc(a.alarm_message || '') + '</div>';
+        if (a.repeat_count > 0) alarmHtml += '<div class="muted">повторов: ' + esc(a.repeat_count) + (a.last_repeat_at ? ' · последний ' + esc(fmtUtc(a.last_repeat_at)) : '') + (a.repeat_stop_reason ? ' · остановлено: ' + esc(REPEAT_STOP_REASON[a.repeat_stop_reason] || a.repeat_stop_reason) : '') + '</div>';
+        else if (a.next_repeat_at) alarmHtml += '<div class="muted">следующий повтор: ' + esc(fmtUtc(a.next_repeat_at)) + '</div>';
         var atr = document.createElement('tr');
-        atr.innerHTML = '<td class="muted">' + esc(fmtUtc(a.started_at)) + '</td><td><b>' + esc(a.alarm_parameter || '—') + '</b><div class="muted">' + esc(a.alarm_message || '') + '</div></td><td><span class="chip ' + ast[1] + '">' + esc(ast[0]) + '</span></td><td>' + esc(a.level_name || ('круг ' + (a.escalation_level + 1))) + '</td><td>' + esc(a.attempts) + '</td><td>' + esc(a.answered_by || '—') + '</td><td class="muted">' + esc(fmtUtc(a.answered_at)) + '</td><td class="muted">' + esc(fmtUtc(a.next_attempt_at)) + '</td>';
+        atr.innerHTML = '<td class="muted">' + esc(fmtUtc(a.started_at)) + '</td><td>' + alarmHtml + '</td><td>' + stateHtml + '</td><td>' + esc(a.level_name || ('круг ' + (a.escalation_level + 1))) + '</td><td>' + esc(a.attempts) + '</td><td>' + esc(a.answered_by || '—') + '</td><td class="muted">' + esc(fmtUtc(a.answered_at)) + '</td><td class="muted">' + esc(fmtUtc(a.next_attempt_at)) + '</td>';
         atb.appendChild(atr);
       });
       if (!(ac.items || []).length) atb.innerHTML = '<tr><td colspan="8" class="muted">Обзвонов по авариям пока нет</td></tr>';

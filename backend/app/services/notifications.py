@@ -13,6 +13,7 @@ from app.models.notifications import NotificationDelivery, NotificationRule
 from app.services.audit import write_audit
 from app.services.context import ClientInfo, Principal, normalize_dt, utcnow
 from app.services.outbox import enqueue_event
+from app.services.quiet_hours import quiet_window
 
 DEFAULT_RULES = [
     {"code": "alarm", "name": "Аварии", "event_type": "alarm", "channels": ["email"], "recipients": "dispatcher@example.local; supervisor@example.local", "template": "{title}: {message} · {house}", "throttle_seconds": 0},
@@ -31,16 +32,78 @@ async def ensure_default_rules(db: AsyncSession) -> None:
     await db.commit()
 
 
-async def create_delivery(db: AsyncSession, *, rule: NotificationRule | None, house_id: uuid.UUID | None, channel: str, recipient: str, subject: str, body: str) -> NotificationDelivery:
-    d = NotificationDelivery(rule_id=rule.id if rule else None, house_id=house_id, channel=channel, recipient=recipient, subject=subject[:255], body=body, status="pending", attempts=0, created_at=utcnow(), updated_at=utcnow())
+async def create_delivery(db: AsyncSession, *, rule: NotificationRule | None, house_id: uuid.UUID | None, channel: str, recipient: str, subject: str, body: str, alarm_id: uuid.UUID | None = None, repeat_index: int = 0) -> NotificationDelivery:
+    d = NotificationDelivery(
+        rule_id=rule.id if rule else None, house_id=house_id, channel=channel, recipient=recipient, subject=subject[:255], body=body,
+        status="pending", attempts=0, created_at=utcnow(), updated_at=utcnow(),
+        alarm_id=alarm_id, repeat_index=int(repeat_index or 0),
+    )
     d.tts_text = None
     db.add(d)
     return d
 
 
+async def apply_quiet_hours(db: AsyncSession, delivery: NotificationDelivery, *, now: datetime | None = None, s=None, event_type: str | None = None) -> bool:
+    """Defer a non-critical delivery during the quiet window. Return True when it was deferred.
+
+    Alarm notifications (rule.event_type == "alarm") and test sends (rule_id IS NULL) are never deferred:
+    a failure of a critical notification is worse than a late one. The audit record never contains the recipient
+    or the message body.
+    """
+    s = s or get_settings()
+    if not bool(getattr(s, "NOTIFY_QUIET_HOURS_ENABLED", False)):
+        return False
+    if getattr(delivery, "rule_id", None) is None:
+        return False  # test sends are always delivered immediately
+    now = normalize_dt(now or utcnow())
+    w = quiet_window(now, s)
+    if not w["active"] or w["until"] is None:
+        return False
+    if event_type is None:
+        rule = await db.get(NotificationRule, delivery.rule_id)
+        if rule is None:
+            return False
+        event_type = rule.event_type
+    if event_type == "alarm":
+        return False
+    until = w["until"]
+    already = delivery.status == "quiet_hours" and delivery.next_attempt_at is not None and normalize_dt(delivery.next_attempt_at) == until
+    if not already:
+        local_until = w["until_local"]
+        until_txt = local_until.strftime("%d.%m.%Y %H:%M") if local_until is not None else until.isoformat()
+        delivery.status = "quiet_hours"
+        delivery.next_attempt_at = until
+        delivery.updated_at = now
+        delivery.last_error = None
+        delivery.last_message = f"Тихое окно ({w['start']}–{w['end']}): отправка отложена до {until_txt} ({w['timezone']})"[:500]
+        await write_audit(
+            db,
+            action="notification.quiet_deferred",
+            entity_type="notification_delivery",
+            entity_id=delivery.id,
+            house_id=delivery.house_id,
+            actor_login="system",
+            actor_role="SYSTEM",
+            after={
+                "channel": delivery.channel,
+                "rule_id": str(delivery.rule_id) if delivery.rule_id else None,
+                "event_type": event_type,
+                "deferred_until": until.isoformat(),
+                "quiet_start": w["start"],
+                "quiet_end": w["end"],
+                "timezone": w["timezone"],
+            },
+            created_at=now,
+        )
+    return True
+
+
 async def attempt_delivery(db: AsyncSession, delivery: NotificationDelivery, *, channel_override=None, now: datetime | None = None, call_meta: dict | None = None) -> NotificationDelivery:
     s = get_settings()
     now = normalize_dt(now or utcnow())
+    # Quiet (night) window: non-critical deliveries are postponed until the window ends (attempts are not consumed).
+    if await apply_quiet_hours(db, delivery, now=now, s=s):
+        return delivery
     channel = channel_override or get_channel(delivery.channel)
     delivery.attempts += 1
     delivery.updated_at = now
@@ -145,10 +208,15 @@ async def alarm_call_phones(db: AsyncSession) -> list[str]:
     return phones
 
 
-async def process_notification_request(db: AsyncSession, payload: dict, *, now: datetime | None = None) -> list[NotificationDelivery]:
-    """Fan-out a notification request to enabled rules of the matching event type. Return created deliveries."""
+async def process_notification_request(db: AsyncSession, payload: dict, *, now: datetime | None = None, is_repeat: bool = False, repeat_index: int = 0) -> list[NotificationDelivery]:
+    """Fan-out a notification request to enabled rules of the matching event type. Return created deliveries.
+
+    ``is_repeat=True`` (with ``repeat_index`` >= 1) is used by the alarm repeat scheduler: it bypasses the rule
+    throttle so that a reminder is always sent for an unacknowledged active alarm.
+    """
     from app.integrations.notifications.mikopbx import tts_phrase_text
 
+    repeat_idx = int(repeat_index or 0)
     event_type = payload.get("event_type")
     house_id = uuid.UUID(payload["house_id"]) if payload.get("house_id") else None
     rules = list((await db.execute(select(NotificationRule).where(NotificationRule.event_type == event_type, NotificationRule.enabled.is_(True)))).scalars().all())
@@ -163,15 +231,33 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
     specialist_plan: list[dict] | None = None
     alarm_id_raw = payload.get("alarm_id")
     alarm_uuid: uuid.UUID | None = None
+    alarm_obj = None
     if alarm_id_raw:
         try:
             alarm_uuid = uuid.UUID(str(alarm_id_raw))
         except Exception:
             alarm_uuid = None
+        if alarm_uuid is not None:
+            from app.models.alarms import Alarm
+
+            alarm_obj = await db.get(Alarm, alarm_uuid)
+            if alarm_obj is None:
+                # The alarm may have been deleted by retention: do not violate the FK, keep the request unlinked.
+                alarm_uuid = None
+    alarm_live = bool(alarm_obj is not None and alarm_obj.is_active and alarm_obj.acked_at is None and alarm_obj.level == "alarm")
+    if is_repeat and not alarm_live:
+        # The alarm was acknowledged/recovered/downgraded/deleted before the repeat request was published.
+        return []
     for rule in rules:
         now_dt = normalize_dt(now or utcnow())
-        if rule.throttle_seconds:
-            recent = (await db.execute(select(NotificationDelivery).where(NotificationDelivery.rule_id == rule.id, NotificationDelivery.created_at > now_dt - timedelta(seconds=rule.throttle_seconds)).limit(1))).scalar_one_or_none()
+        if rule.throttle_seconds and not is_repeat:
+            recent_q = select(NotificationDelivery).where(NotificationDelivery.rule_id == rule.id, NotificationDelivery.created_at > now_dt - timedelta(seconds=rule.throttle_seconds))
+            if alarm_uuid is not None:
+                # Per-alarm throttle: a different alarm of the same house must not silence its own notification.
+                from sqlalchemy import or_ as _or
+
+                recent_q = recent_q.where(_or(NotificationDelivery.alarm_id == alarm_uuid, NotificationDelivery.alarm_id.is_(None)))
+            recent = (await db.execute(recent_q.limit(1))).scalar_one_or_none()
             if recent is not None:
                 continue
         subject, body = render_template(rule, title=payload.get("title", ""), message=payload.get("message", ""), house=house_full)
@@ -192,9 +278,13 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
                 if not targets:
                     targets = [""]
                 for rcpt in targets:
-                    d = await create_delivery(db, rule=rule, house_id=house_id, channel=ch, recipient=rcpt, subject=subject, body=body)
+                    d = await create_delivery(db, rule=rule, house_id=house_id, channel=ch, recipient=rcpt, subject=subject, body=body, alarm_id=alarm_uuid, repeat_index=repeat_idx)
                     await db.flush()
                     created.append(d)
+                continue
+            # Alarm calling is only for an actual live alarm: never call for an alarm that was acknowledged,
+            # recovered, downgraded to warn or deleted before the notification request was processed.
+            if alarm_id_raw and not alarm_live:
                 continue
             # miko_pbx: alarm calling reaches SPECIALIST users from the users list (alarm_call_enabled=true, phone set).
             # Sequential escalation: the first ring puts scheduled on-duty/on-shift specialists first, then the "main"
@@ -227,14 +317,14 @@ async def process_notification_request(db: AsyncSession, payload: dict, *, now: 
                 # No specialist phones and no explicit numbers: do not create an empty call "recipient".
                 continue
             for t in call_targets:
-                d = await create_delivery(db, rule=rule, house_id=house_id, channel="miko_pbx", recipient=t["phone"], subject=subject, body=body)
+                d = await create_delivery(db, rule=rule, house_id=house_id, channel="miko_pbx", recipient=t["phone"], subject=subject, body=body, alarm_id=alarm_uuid, repeat_index=repeat_idx)
                 d.call_order = int(t["call_order"])
                 if t.get("user_id") is not None:
                     d.specialist_user_id = t["user_id"]
                 if event_type == "alarm" and rule.code == "call":
                     d.escalation_level = 0
                 if tts_text:
-                    d.tts_text = {"text": tts_text, "alarm_id": str(alarm_uuid) if alarm_uuid else None, "escalation_level": int(d.escalation_level or 0)}
+                    d.tts_text = {"text": tts_text, "alarm_id": str(alarm_uuid) if alarm_uuid else None, "escalation_level": int(d.escalation_level or 0), "repeat_index": repeat_idx}
                 await db.flush()
                 created.append(d)
     if alarm_uuid is not None and any(d.channel == "miko_pbx" for d in created):
@@ -252,7 +342,8 @@ async def process_due_deliveries(db: AsyncSession, *, now: datetime | None = Non
     stmt = (
         select(NotificationDelivery)
         .where(
-            NotificationDelivery.status.in_(["pending", "retrying"]),
+            # quiet_hours = deferred by the quiet window; due again when next_attempt_at (= window end) has passed
+            NotificationDelivery.status.in_(["pending", "retrying", "quiet_hours"]),
             (NotificationDelivery.next_attempt_at.is_(None)) | (NotificationDelivery.next_attempt_at <= now),
         )
         .order_by(NotificationDelivery.created_at)
@@ -287,6 +378,9 @@ def _delivery_out(d: NotificationDelivery) -> dict:
         "call_state": getattr(d, "call_state", None), "call_answered_at": getattr(d, "call_answered_at", None),
         "call_ended_at": getattr(d, "call_ended_at", None), "call_duration_seconds": getattr(d, "call_duration_seconds", None),
         "call_hangup_cause": getattr(d, "call_hangup_cause", None), "escalation_level": getattr(d, "escalation_level", None),
+        "call_order": int(getattr(d, "call_order", 0) or 0),
+        # Alarm link and repeat cycle (0 = initial notification, 1..N = repeat of an unacknowledged alarm)
+        "alarm_id": getattr(d, "alarm_id", None), "repeat_index": int(getattr(d, "repeat_index", 0) or 0),
     }
 
 
@@ -325,6 +419,9 @@ def miko_pbx_public_status() -> dict:
         "escalation": s.call_escalation_list if s.MIKO_PBX_ENABLED else [],
         "step_seconds": int(s.NOTIFY_CALL_STEP_SECONDS),
         "max_wait_seconds": int(s.NOTIFY_CALL_MAX_WAIT_SECONDS),
+        "repeat_enabled": bool(s.NOTIFY_ALARM_REPEAT_ENABLED),
+        "repeat_interval_seconds": int(s.NOTIFY_ALARM_REPEAT_INTERVAL_SECONDS),
+        "repeat_max": int(s.NOTIFY_ALARM_REPEAT_MAX),
     }
 
 

@@ -150,6 +150,12 @@ class AlarmOut(ORMModel):
     is_active: bool
     has_snapshot: bool = False
     snapshot_error: str | None = None
+    # Repeats of the notification fan-out for unacknowledged active alarms
+    repeat_count: int = 0
+    next_repeat_at: datetime | None = None
+    last_repeat_at: datetime | None = None
+    repeat_stopped_at: datetime | None = None
+    repeat_stop_reason: str | None = None
 
 
 class EventOut(ORMModel):

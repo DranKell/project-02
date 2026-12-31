@@ -227,9 +227,13 @@ async def admin_alarm_calls(state: str | None = None, limit: int = Query(100, ge
             "id": r.id, "alarm_id": r.alarm_id, "house_id": r.house_id, "state": r.state, "escalation_level": r.escalation_level,
             "level_name": (get_settings().call_escalation_list[r.escalation_level] if r.escalation_level < len(get_settings().call_escalation_list) else f"ring-{r.escalation_level}"),
             "attempts": r.attempts, "started_at": r.started_at, "last_attempt_at": r.last_attempt_at, "next_attempt_at": r.next_attempt_at,
-            "answered_by": r.answered_by, "answered_at": r.answered_at, "closed_at": r.closed_at,
+            "answered_by": r.answered_by, "answered_at": r.answered_at, "closed_at": r.closed_at, "close_reason": r.close_reason,
             "alarm_parameter": alarm.parameter_code if alarm else None, "alarm_message": alarm.message if alarm else None,
             "alarm_raised_at": alarm.raised_at if alarm else None, "alarm_active": alarm.is_active if alarm else None,
+            "alarm_acked_at": alarm.acked_at if alarm else None,
+            "repeat_count": int(alarm.repeat_count or 0) if alarm else 0, "last_repeat_at": alarm.last_repeat_at if alarm else None,
+            "next_repeat_at": alarm.next_repeat_at if alarm else None,
+            "repeat_stopped_at": alarm.repeat_stopped_at if alarm else None, "repeat_stop_reason": alarm.repeat_stop_reason if alarm else None,
         })
     return {"items": items, "total": len(items), "levels": get_settings().call_escalation_list}
 
@@ -238,8 +242,9 @@ async def admin_alarm_calls(state: str | None = None, limit: int = Query(100, ge
 @router.get("/notification-deliveries", summary="Журнал доставок уведомлений (админ-панель)")
 async def admin_notification_deliveries(limit: int = Query(100, ge=1, le=300), channel: str | None = None, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
     from app.services.notifications import list_deliveries, miko_pbx_public_status
+    from app.services.quiet_hours import quiet_hours_public_status
 
-    return {"items": await list_deliveries(db, house_ids=[], limit=limit, channel=channel, all_houses=True), "call_status": miko_pbx_public_status()}
+    return {"items": await list_deliveries(db, house_ids=[], limit=limit, channel=channel, all_houses=True), "call_status": miko_pbx_public_status(), "quiet_hours": quiet_hours_public_status()}
 
 
 @router.post("/notification-deliveries/test", status_code=202, summary="Тестовое уведомление (e-mail или звонок)")
@@ -299,7 +304,9 @@ async def admin_notification_delivery_test(background_tasks: BackgroundTasks, pa
             await bg_db.commit()
 
     background_tasks.add_task(_send, created)
-    return JSONResponse(status_code=202, content={"queued": len(created), "channel": channel, "call_status": miko_pbx_public_status(), "delivery_ids": [str(x) for x in created]})
+    from app.services.quiet_hours import quiet_hours_public_status
+
+    return JSONResponse(status_code=202, content={"queued": len(created), "channel": channel, "call_status": miko_pbx_public_status(), "quiet_hours": quiet_hours_public_status(), "delivery_ids": [str(x) for x in created]})
 
 
 # ---------------- Connection tests ----------------

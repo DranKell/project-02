@@ -77,7 +77,15 @@ async def specialist_user_by_phone(db: AsyncSession, phone: str | None) -> uuid.
 # ---------------- delivery <-> alarm link ----------------
 
 async def _delivery_meta(db: AsyncSession, d: NotificationDelivery) -> tuple[uuid.UUID | None, int]:
-    """Return (alarm_id, escalation_level) for a call delivery from its payload (stored in tts_* AMI vars)."""
+    """Return (alarm_id, escalation_level) for a call delivery.
+
+    The direct ``alarm_id`` column is authoritative; legacy rows without it fall back to the stored phrase
+    metadata (``tts_text``) and then to the nearest alarm of the house.
+    """
+    level = int(getattr(d, "escalation_level", 0) or 0)
+    linked = getattr(d, "alarm_id", None)
+    if linked is not None:
+        return linked, level
     ts = getattr(d, "tts_text", None)
     if isinstance(ts, dict):
         raw = ts.get("alarm_id")
@@ -127,6 +135,104 @@ async def _bump_alarm_call(db: AsyncSession, alarm_id: uuid.UUID, house_id: uuid
     ac.escalation_level = max(int(ac.escalation_level or 0), int(level))
     ac.attempts = int(ac.attempts or 0) + 1
     ac.last_attempt_at = now
+
+
+async def reset_alarm_call(db: AsyncSession, alarm_id: uuid.UUID | None, *, now: datetime | None = None) -> AlarmCall | None:
+    """Start a new escalation cycle for an alarm (repeat reminder or escalation warn -> alarm)."""
+    if alarm_id is None:
+        return None
+    now = normalize_dt(now or utcnow())
+    ac = (await db.execute(select(AlarmCall).where(AlarmCall.alarm_id == alarm_id).limit(1))).scalar_one_or_none()
+    if ac is None:
+        return None
+    ac.state = "dialing"
+    ac.escalation_level = 0
+    ac.next_attempt_at = now
+    ac.closed_at = None
+    ac.close_reason = None
+    ac.answered_by = None
+    ac.answered_at = None
+    ac.answered_delivery_id = None
+    return ac
+
+
+CLOSE_REASON_TEXTS = {
+    "acked": "Авария подтверждена (квитирована) — звонок отменён",
+    "recovered": "Авария восстановлена — звонок отменён",
+    "downgraded": "Авария понижена до предупреждения — звонок отменён",
+    "repeat": "Повторное уведомление — предыдущий цикл обзвона прерван",
+    "alarm_deleted": "Авария удалена — звонок отменён",
+}
+
+
+def close_reason_text(reason: str | None, default: str = "Обзвон по аварии завершён") -> str:
+    if not reason:
+        return default
+    return CLOSE_REASON_TEXTS.get(str(reason), default)
+
+
+async def cancel_pending_call_deliveries(db: AsyncSession, alarm: Alarm, *, reason: str, now: datetime | None = None) -> list[uuid.UUID]:
+    """Cancel pending/queued call deliveries of an alarm (hanging up ringing legs best-effort). Return their ids."""
+    now = normalize_dt(now or utcnow())
+    text = close_reason_text(reason)
+    rows = list((await db.execute(
+        select(NotificationDelivery).where(
+            NotificationDelivery.channel == "miko_pbx",
+            NotificationDelivery.house_id == alarm.house_id,
+            NotificationDelivery.rule_id.is_not(None),
+            NotificationDelivery.status.in_(["pending", "queued"]),
+        )
+    )).scalars().all())
+    cancelled: list[uuid.UUID] = []
+    for o in rows:
+        aid, _lvl = await _delivery_meta(db, o)
+        if aid != alarm.id:
+            continue
+        if o.status == "queued":
+            try:
+                await _hangup_remote_channel(o)  # best effort: ask the PBX to hang up the ringing leg
+            except Exception:
+                pass
+        o.status = "failed"
+        o.call_state = "skipped"
+        o.last_error = text
+        o.call_ended_at = now
+        o.updated_at = now
+        cancelled.append(o.id)
+    return cancelled
+
+
+async def stop_alarm_calls(db: AsyncSession, alarm: Alarm, *, reason: str, now: datetime | None = None) -> int:
+    """Stop the active call escalation of an alarm (acknowledged/recovered/downgraded) and cancel pending dials."""
+    now = normalize_dt(now or utcnow())
+    cancelled = await cancel_pending_call_deliveries(db, alarm, reason=reason, now=now)
+    ac = (await db.execute(select(AlarmCall).where(AlarmCall.alarm_id == alarm.id).limit(1))).scalar_one_or_none()
+    changed_ac = False
+    if ac is not None:
+        ac.close_reason = reason
+        ac.closed_at = ac.closed_at or now
+        ac.next_attempt_at = None
+        if ac.state not in ("answered", "closed"):
+            ac.state = "closed"
+        changed_ac = True
+    if cancelled or changed_ac:
+        await write_audit(
+            db,
+            action="notification.call_closed",
+            entity_type="alarm",
+            entity_id=alarm.id,
+            house_id=alarm.house_id,
+            after={
+                "alarm_id": str(alarm.id),
+                "reason": reason,
+                "cancelled_deliveries": len(cancelled),
+                "call_state": ac.state if ac is not None else None,
+            },
+            actor_login="system",
+            actor_role="SYSTEM",
+            created_at=now,
+        )
+    return len(cancelled)
 
 
 # ---------------- recipients of a ring ----------------
@@ -190,7 +296,7 @@ async def ring_recipients(db: AsyncSession, ring_level: str, *, exclude_phones: 
     return out
 
 
-async def create_escalation_deliveries(db: AsyncSession, *, alarm_id: uuid.UUID, house_id: uuid.UUID | None, rule: NotificationRule, payload: dict, level: int, exclude_phones: set[str], now: datetime) -> list[NotificationDelivery]:
+async def create_escalation_deliveries(db: AsyncSession, *, alarm_id: uuid.UUID, house_id: uuid.UUID | None, rule: NotificationRule, payload: dict, level: int, exclude_phones: set[str], now: datetime, repeat_index: int | None = None) -> list[NotificationDelivery]:
     """Create call deliveries for the next ring (NOTIFY_CALL_ESCALATION[level]) of an alarm."""
     from app.integrations.notifications.mikopbx import tts_phrase_text
     from app.services.notifications import create_delivery, render_template
@@ -205,13 +311,17 @@ async def create_escalation_deliveries(db: AsyncSession, *, alarm_id: uuid.UUID,
         return []
     subject, body = render_template(rule, title=payload.get("title", ""), message=payload.get("message", ""), house=house_full)
     tts_text = tts_phrase_text(title=payload.get("title", ""), message=payload.get("message", ""), house=house_full)
+    # Link to the alarm only when it really exists (a synthetic call plan may reference an arbitrary alarm id).
+    linked_alarm = await db.get(Alarm, alarm_id)
+    linked_id = linked_alarm.id if linked_alarm is not None else None
+    ridx = int(payload.get("repeat_index") or 0) if repeat_index is None else int(repeat_index or 0)
     made: list[NotificationDelivery] = []
     for r in rec:
-        d = await create_delivery(db, rule=rule, house_id=house_id, channel="miko_pbx", recipient=r["phone"], subject=subject, body=body)
+        d = await create_delivery(db, rule=rule, house_id=house_id, channel="miko_pbx", recipient=r["phone"], subject=subject, body=body, alarm_id=linked_id, repeat_index=ridx)
         d.escalation_level = level
         d.call_order = int(r.get("call_order") or 0)
         d.specialist_user_id = r["user_id"]
-        d.tts_text = {"text": tts_text, "alarm_id": str(alarm_id), "escalation_level": level}
+        d.tts_text = {"text": tts_text, "alarm_id": str(alarm_id) if linked_id else None, "escalation_level": level, "repeat_index": ridx}
         d.created_at = now
         await db.flush()
         made.append(d)
@@ -243,13 +353,16 @@ async def dispatch_sequential_calls(db: AsyncSession, *, now: datetime | None = 
         return {"dialed": 0, "escalated": 0}
     step = max(1, int(s.NOTIFY_CALL_STEP_SECONDS))
     groups: dict[tuple, list[NotificationDelivery]] = {}
+    group_alarm: dict[tuple, uuid.UUID | None] = {}
     alarm_of: dict[uuid.UUID, uuid.UUID | None] = {}
     level_of: dict[uuid.UUID, int] = {}
     for d in pending:
         aid, lvl = await _delivery_meta(db, d)
         alarm_of[d.id] = aid
         level_of[d.id] = int(d.escalation_level if d.escalation_level is not None else lvl)
-        groups.setdefault((aid or d.house_id, d.house_id), []).append(d)
+        key = (aid or d.house_id, d.house_id)
+        groups.setdefault(key, []).append(d)
+        group_alarm.setdefault(key, aid)
     # A queued (ringing) call is not in `pending`; load queued rows of the same groups (alarm or house) so that
     # no parallel dial happens while one number is still ringing.
     queued_rows = list((await db.execute(
@@ -261,14 +374,57 @@ async def dispatch_sequential_calls(db: AsyncSession, *, now: datetime | None = 
         if key in groups:
             groups[key].append(q)
     dialed = escalated = 0
-    for (aid, hid), dels in groups.items():
+    for key, dels in groups.items():
+        aid, hid = group_alarm.get(key), key[1]
         ac = await ensure_alarm_call(db, aid, hid, now=now) if aid is not None else None
+        alarm = await db.get(Alarm, aid) if aid is not None else None
+        if aid is not None and alarm is None:
+            # The alarm was deleted (retention) while its call deliveries were still queued.
+            for x in dels:
+                if x.status in ("pending", "queued"):
+                    x.status = "failed"
+                    x.call_state = "skipped"
+                    x.last_error = close_reason_text("alarm_deleted")
+                    x.call_ended_at = x.call_ended_at or now
+            continue
+        # The alarm may have been acknowledged/recovered/downgraded before the deliveries were processed.
+        if alarm is not None and (alarm.acked_at is not None or not alarm.is_active or alarm.level != "alarm"):
+            reason = "acked" if alarm.acked_at is not None else ("recovered" if not alarm.is_active else "downgraded")
+            if ac is not None:
+                ac.state = "closed"
+                ac.close_reason = ac.close_reason or reason
+                ac.closed_at = ac.closed_at or now
+                ac.next_attempt_at = None
+            for x in dels:
+                if x.status in ("pending", "queued"):
+                    x.status = "failed"
+                    x.call_state = "skipped"
+                    x.last_error = close_reason_text(reason)
+                    x.call_ended_at = x.call_ended_at or now
+            continue
         if ac is not None and ac.state in ("answered", "closed"):
             for x in dels:
+                if x.status not in ("pending", "queued"):
+                    continue
                 x.status = "failed"
                 x.call_state = "skipped"
-                x.last_error = "Авария уже подтверждена другим специалистом — звонок не выполнялся"
+                x.last_error = close_reason_text(ac.close_reason, "Авария уже подтверждена другим специалистом — звонок не выполнялся")
+                x.call_ended_at = x.call_ended_at or now
             continue
+        # Deliveries of an older repeat cycle must never be dialed: only the current cycle is active.
+        if alarm is not None:
+            cycle = int(alarm.repeat_count or 0)
+            stale = [x for x in dels if int(getattr(x, "repeat_index", 0) or 0) != cycle and x.status in ("pending", "queued")]
+            if stale:
+                stale_ids = {x.id for x in stale}
+                for x in stale:
+                    x.status = "failed"
+                    x.call_state = "skipped"
+                    x.last_error = "Устаревшее уведомление — заменено повтором"
+                    x.call_ended_at = x.call_ended_at or now
+                dels = [x for x in dels if x.id not in stale_ids]
+                if not dels:
+                    continue
         # A call in progress? (queued and not yet answered/ended). Completed calls with the same state are ignored.
         in_flight = [x for x in dels if x.attempts > 0 and x.status == "queued" and x.call_state == "pending"]
         if not in_flight:
@@ -329,19 +485,35 @@ async def _escalate_exhausted_rings(db: AsyncSession, *, now: datetime) -> int:
     rows = list((await db.execute(select(AlarmCall).where(AlarmCall.state == "waiting"))).scalars().all())
     made = 0
     for ac in rows:
-        dels = list((await db.execute(select(NotificationDelivery).where(NotificationDelivery.channel == "miko_pbx", NotificationDelivery.house_id == ac.house_id, NotificationDelivery.rule_id == rule.id, NotificationDelivery.escalation_level == ac.escalation_level).order_by(NotificationDelivery.created_at))).scalars().all())
-        if not dels:
-            # no deliveries of this ring exist yet: create the ring 0 plan lazily from the alarm payload
-            alarm = await db.get(Alarm, ac.alarm_id)
-            if alarm is None:
-                ac.state = "closed"
-                continue
-            payload = {"title": f"{alarm.parameter_code}: {alarm.level}", "message": alarm.message or "", "house_full": ""}
-            from app.models.assets import BoilerHouse
+        alarm = await db.get(Alarm, ac.alarm_id)
+        if alarm is None:
+            ac.state = "closed"
+            ac.close_reason = ac.close_reason or "alarm_deleted"
+            ac.closed_at = ac.closed_at or now
+            ac.next_attempt_at = None
+            continue
+        # Acknowledged / recovered / downgraded alarms are not escalated any more.
+        if alarm.acked_at is not None or not alarm.is_active or alarm.level != "alarm":
+            reason = "acked" if alarm.acked_at is not None else ("recovered" if not alarm.is_active else "downgraded")
+            ac.state = "closed"
+            ac.close_reason = ac.close_reason or reason
+            ac.closed_at = ac.closed_at or now
+            ac.next_attempt_at = None
+            continue
+        cycle = int(alarm.repeat_count or 0)
+        dels = list((await db.execute(select(NotificationDelivery).where(
+            NotificationDelivery.channel == "miko_pbx", NotificationDelivery.alarm_id == ac.alarm_id,
+            NotificationDelivery.repeat_index == cycle, NotificationDelivery.rule_id == rule.id,
+            NotificationDelivery.escalation_level == ac.escalation_level,
+        ).order_by(NotificationDelivery.created_at))).scalars().all())
+        from app.models.assets import BoilerHouse
 
-            house = await db.get(BoilerHouse, alarm.house_id) if alarm.house_id else None
-            payload["house_full"] = (house.short_name or house.name) if house else ""
-            await create_escalation_deliveries(db, alarm_id=alarm.id, house_id=alarm.house_id, rule=rule, payload=payload, level=int(ac.escalation_level or 0), exclude_phones=set(), now=now)
+        house = await db.get(BoilerHouse, alarm.house_id) if alarm.house_id else None
+        house_full = (house.short_name or house.name) if house else ""
+        if not dels:
+            # no deliveries of this ring exist yet: create the plan lazily from the alarm payload
+            payload = {"title": f"{alarm.parameter_code}: {alarm.level}", "message": alarm.message or "", "house_full": house_full, "repeat_index": cycle}
+            await create_escalation_deliveries(db, alarm_id=alarm.id, house_id=alarm.house_id, rule=rule, payload=payload, level=int(ac.escalation_level or 0), exclude_phones=set(), now=now, repeat_index=cycle)
             ac.next_attempt_at = now
             continue
         if any(x.status in ("pending", "queued") for x in dels):
@@ -357,16 +529,9 @@ async def _escalate_exhausted_rings(db: AsyncSession, *, now: datetime) -> int:
             ac.next_attempt_at = None
             ac.closed_at = now
             continue
-        alarm = await db.get(Alarm, ac.alarm_id)
-        if alarm is None:
-            ac.state = "closed"
-            continue
-        from app.models.assets import BoilerHouse
-
-        house = await db.get(BoilerHouse, alarm.house_id) if alarm.house_id else None
-        payload = {"title": f"{alarm.parameter_code}: {alarm.level}", "message": alarm.message or "", "house_full": (house.short_name or house.name) if house else ""}
+        payload = {"title": f"{alarm.parameter_code}: {alarm.level}", "message": alarm.message or "", "house_full": house_full, "repeat_index": cycle}
         exclude = {normalize_phone(x.recipient) for x in dels if normalize_phone(x.recipient)}
-        created = await create_escalation_deliveries(db, alarm_id=ac.alarm_id, house_id=ac.house_id, rule=rule, payload=payload, level=nxt, exclude_phones={p for p in exclude if p}, now=now)
+        created = await create_escalation_deliveries(db, alarm_id=ac.alarm_id, house_id=ac.house_id, rule=rule, payload=payload, level=nxt, exclude_phones={p for p in exclude if p}, now=now, repeat_index=cycle)
         if not created:
             # no specialists in the next ring: skip to the next level on the following pass
             ac.escalation_level = nxt

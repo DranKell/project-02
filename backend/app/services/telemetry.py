@@ -277,6 +277,10 @@ async def _apply_transition(db: AsyncSession, *, p: HouseParameter, house: Boile
                     active_by_pid[p.id] = alarm
             if alarm is not None and alarm.snapshot_id is None and alarm.snapshot_error is None:
                 await capture_snapshot_safe(db, alarm, house)
+            if alarm is not None:
+                from app.services.alarm_repeats import schedule_initial_repeat
+
+                schedule_initial_repeat(alarm, now=now)
             db.add(OperationalEvent(house_id=house.id, parameter_id=p.id, kind="alarm" if state == "alarm" else "warn", severity=state, title=f"{p.name}: {state}", message=msg, created_at=now))
             if alarm is not None:
                 await record_energy_at_alarm(db, house, parameter=p)
@@ -290,6 +294,18 @@ async def _apply_transition(db: AsyncSession, *, p: HouseParameter, house: Boile
             active.value = value
             active.threshold = threshold
             active.message = msg
+            from app.services.alarm_repeats import schedule_initial_repeat
+
+            if active.repeat_stop_reason == "downgraded":
+                # The alarm has escalated to "alarm" again: resume repeat reminders until acknowledged.
+                active.repeat_stopped_at = None
+                active.repeat_stop_reason = None
+                active.next_repeat_at = None
+            schedule_initial_repeat(active, now=now)
+            if active.acked_at is None:
+                from app.services.call_tracking import reset_alarm_call
+
+                await reset_alarm_call(db, active.id, now=now)
             db.add(OperationalEvent(house_id=house.id, parameter_id=p.id, kind="alarm", severity="alarm", title=f"{p.name}: alarm", message=msg, created_at=now))
             enqueue_event(db, "alarm.raised", house.id, {"alarm_id": str(active.id), "parameter_code": p.code, "level": state, "value": value, "threshold": threshold, "message": msg, "escalated": True}, now)
             enqueue_event(db, "notification.requested", house.id, {"event_type": "alarm", "house_id": str(house.id), "house_full": house.short_name or house.name, "title": f"{p.name}: alarm", "message": msg, "alarm_id": str(active.id) if active is not None else None}, now)
@@ -298,6 +314,9 @@ async def _apply_transition(db: AsyncSession, *, p: HouseParameter, house: Boile
             active.is_active = False
             active.recovered_at = now
             active.recovery_cause = "recovered"
+            from app.services.alarm_repeats import stop_alarm_notifications
+
+            await stop_alarm_notifications(db, active, reason="recovered", now=now)
             msg = f"{p.name} {_fmt(value)} {p.unit} — параметр вернулся в норму".strip()
             db.add(OperationalEvent(house_id=house.id, parameter_id=p.id, kind="ok", severity="ok", title=f"{p.name}: норма", message=msg, created_at=now))
             enqueue_event(db, "alarm.cleared", house.id, {"alarm_id": str(active.id), "parameter_code": p.code, "value": value, "message": msg}, now)
@@ -311,6 +330,9 @@ async def _apply_transition(db: AsyncSession, *, p: HouseParameter, house: Boile
             active.value = value
             active.threshold = threshold
             active.message = msg
+            from app.services.alarm_repeats import stop_alarm_notifications
+
+            await stop_alarm_notifications(db, active, reason="downgraded", now=now)
             db.add(OperationalEvent(house_id=house.id, parameter_id=p.id, kind="warn", severity="warn", title=f"{p.name}: warn", message=msg, created_at=now))
             enqueue_event(db, "event.created", house.id, {"kind": "warn", "parameter_code": p.code, "message": msg}, now)
 

@@ -138,6 +138,20 @@ class Settings(BaseSettings):
     NOTIFY_CALL_STEP_SECONDS: int = 45
     NOTIFY_CALL_ESCALATION: str = "main,backup"
 
+    # Quiet (night) window for NON-critical notifications (warn/skud/energy): they are deferred until the window
+    # ends (status quiet_hours, next_attempt_at = window end). Alarm notifications (event_type=alarm) and test
+    # sends are never suppressed. The window is evaluated in SHIFT_TIMEZONE. Disabled by default.
+    NOTIFY_QUIET_HOURS_ENABLED: bool = False
+    NOTIFY_QUIET_START: str = "23:00"
+    NOTIFY_QUIET_END: str = "07:00"
+
+    # Repeats for unacknowledged active alarms: the alarm notification fan-out (email + call escalation) is repeated
+    # every NOTIFY_ALARM_REPEAT_INTERVAL_SECONDS, at most NOTIFY_ALARM_REPEAT_MAX times, until the alarm is
+    # acknowledged, recovered or downgraded.
+    NOTIFY_ALARM_REPEAT_ENABLED: bool = True
+    NOTIFY_ALARM_REPEAT_INTERVAL_SECONDS: int = 600
+    NOTIFY_ALARM_REPEAT_MAX: int = 3
+
     # OpenSCADA (read-only adapter; disabled without official documentation)
     OPENSCADA_ADAPTER_ENABLED: bool = False
     OPENSCADA_BASE_URL: str = ""

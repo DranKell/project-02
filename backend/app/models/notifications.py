@@ -27,7 +27,7 @@ class NotificationRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class NotificationDelivery(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "notification_deliveries"
-    __table_args__ = (Index("ix_notification_deliveries_created", "created_at"), Index("ix_notification_deliveries_rule", "rule_id", "created_at"), Index("ix_notification_deliveries_call_state", "channel", "call_state"))
+    __table_args__ = (Index("ix_notification_deliveries_created", "created_at"), Index("ix_notification_deliveries_rule", "rule_id", "created_at"), Index("ix_notification_deliveries_call_state", "channel", "call_state"), Index("ix_notification_deliveries_alarm", "alarm_id", "repeat_index"))
 
     rule_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("notification_rules.id", ondelete="SET NULL"), nullable=True)
     house_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("boiler_houses.id", ondelete="SET NULL"), nullable=True)
@@ -54,6 +54,10 @@ class NotificationDelivery(UUIDPrimaryKeyMixin, Base):
     # Deterministic order inside an escalation ring (on-duty specialist first, then call_level, by name).
     call_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     specialist_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Direct link to the alarm (preferred over the legacy tts_text/nearest-alarm fallback) and repeat cycle index:
+    # 0 = initial notification, 1..N = repeat notification cycles for an unacknowledged active alarm.
+    alarm_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("alarms.id", ondelete="SET NULL"), nullable=True)
+    repeat_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     # Not a DB column: the spoken phrase handed to the miko_pbx TTS channel when the delivery is sent.
     tts_text: ClassVar[str | None] = None
@@ -95,4 +99,6 @@ class AlarmCall(UUIDPrimaryKeyMixin, Base):
     answered_delivery_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("notification_deliveries.id", ondelete="SET NULL"), nullable=True)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Why the call escalation was stopped externally: acked | recovered | downgraded | alarm_deleted.
+    close_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
