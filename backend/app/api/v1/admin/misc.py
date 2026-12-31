@@ -210,6 +210,74 @@ async def admin_patch_rule(rule_id: uuid.UUID, payload: dict, request: Request, 
     return _rule_out(rule)
 
 
+# ---------------- Notification deliveries (admin view) ----------------
+@router.get("/notification-deliveries", summary="?????? ???????? ??????????? (?????-??????)")
+async def admin_notification_deliveries(limit: int = Query(100, ge=1, le=300), channel: str | None = None, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    from app.services.notifications import list_deliveries, miko_pbx_public_status
+
+    return {"items": await list_deliveries(db, house_ids=[], limit=limit, channel=channel, all_houses=True), "call_status": miko_pbx_public_status()}
+
+
+@router.post("/notification-deliveries/test", status_code=202, summary="???????? ???????? ??????????? (? ????)")
+async def admin_notification_delivery_test(background_tasks: BackgroundTasks, payload: dict, request: Request, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    """Queue a real test delivery through the selected channel (email or miko_pbx) to check the adapter settings.
+
+    The delivery is created synchronously (status pending), sent in a background task and then visible in the
+    delivery log. Recipient: explicit payload['recipient']; for miko_pbx empty -> calls all active SPECIALIST phones."""
+    from app.integrations.notifications.mikopbx import normalize_phone
+    from app.models.notifications import NotificationDelivery
+    from app.services.notifications import attempt_delivery, create_delivery, miko_pbx_public_status
+
+    channel = str(payload.get("channel") or "email")
+    if channel not in ("email", "miko_pbx"):
+        raise ValidationError("????? ?????: email ??? miko_pbx")
+    recipient = str(payload.get("recipient") or "").strip()
+    title = str(payload.get("title") or "???????? ??????????? ?????????????").strip()[:200]
+    message = str(payload.get("message") or "???????? ?????? ???????????").strip()[:500]
+    targets: list[str] = []
+    if channel == "email":
+        if not recipient or "@" not in recipient:
+            raise ValidationError("??????? e-mail ?????????? ??? ?????")
+        targets = [recipient]
+    else:
+        norm = normalize_phone(recipient) if recipient else None
+        if recipient and not norm:
+            raise ValidationError("???????????? ????? ???????? ??? ?????")
+        if norm:
+            targets = [norm]
+        else:
+            from app.services.notifications import alarm_call_phones
+
+            targets = await alarm_call_phones(db)
+            if not targets:
+                raise ValidationError("??? ???????? ???????????? ? ????????? ? ?????? ????????; ??????? ????? ????")
+    created: list[uuid.UUID] = []
+    for tgt in targets:
+        d = await create_delivery(db, rule=None, house_id=None, channel=channel, recipient=tgt, subject=title, body=message)
+        if channel == "miko_pbx":
+            from app.integrations.notifications.mikopbx import tts_phrase_text
+
+            d.tts_text = tts_phrase_text(title=title, message=message)
+        await db.flush()
+        created.append(d.id)
+    await write_audit(db, action="notification.test_send", entity_type="notification_delivery", entity_id=created[0] if created else None, after={"channel": channel, "count": len(created), "title": title}, actor=admin, info=client_info(request))
+    await db.commit()
+
+    async def _send(ids: list[uuid.UUID]) -> None:
+        from app.db.session import get_sessionmaker
+
+        async with get_sessionmaker()() as bg_db:
+            for did in ids:
+                d = await bg_db.get(NotificationDelivery, did)
+                if d is None:
+                    continue
+                await attempt_delivery(bg_db, d)
+            await bg_db.commit()
+
+    background_tasks.add_task(_send, created)
+    return JSONResponse(status_code=202, content={"queued": len(created), "channel": channel, "call_status": miko_pbx_public_status(), "delivery_ids": [str(x) for x in created]})
+
+
 # ---------------- Connection tests ----------------
 # Both probes run as FastAPI background tasks (after the response is sent) with a hard timeout, so a slow or
 # unreachable gateway never blocks the admin panel. The response reports the current known state and the task id;

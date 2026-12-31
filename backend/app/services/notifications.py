@@ -227,13 +227,16 @@ def _delivery_out(d: NotificationDelivery) -> dict:
     }
 
 
-async def list_deliveries(db: AsyncSession, *, house_ids: list[uuid.UUID], limit: int = 100, channel: str | None = None) -> list[dict]:
-    """Recent notification deliveries for the delivery log UI, scoped to accessible houses."""
-    stmt = select(NotificationDelivery).order_by(NotificationDelivery.created_at.desc()).limit(max(1, min(int(limit), 300)))
-    if house_ids:
-        stmt = stmt.where((NotificationDelivery.house_id.is_(None)) | (NotificationDelivery.house_id.in_(house_ids)))
-    else:
-        stmt = stmt.where(NotificationDelivery.house_id.is_(None))
+async def list_deliveries(db: AsyncSession, *, house_ids: list[uuid.UUID], limit: int = 100, channel: str | None = None, all_houses: bool = False) -> list[dict]:
+    """Recent notification deliveries for the delivery log UI, scoped to accessible houses.
+
+    all_houses=True is used by the admin panel (every delivery, including system-wide test sends)."""
+    stmt = select(NotificationDelivery).order_by(NotificationDelivery.created_at.desc(), NotificationDelivery.id.desc()).limit(max(1, min(int(limit), 300)))
+    if not all_houses:
+        if house_ids:
+            stmt = stmt.where((NotificationDelivery.house_id.is_(None)) | (NotificationDelivery.house_id.in_(house_ids)))
+        else:
+            stmt = stmt.where(NotificationDelivery.house_id.is_(None))
     if channel:
         stmt = stmt.where(NotificationDelivery.channel == channel)
     rows = list((await db.execute(stmt)).scalars().all())

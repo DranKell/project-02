@@ -71,6 +71,7 @@
       if (b.dataset.tab === 'houses') loadHouses();
       if (b.dataset.tab === 'people') loadPeople();
       if (b.dataset.tab === 'rules') loadRules();
+      if (b.dataset.tab === 'deliveries') loadDeliveries();
       if (b.dataset.tab === 'audit') loadAudit();
     });
   });
@@ -275,6 +276,55 @@
       $('#rule-modal').classList.add('hidden');
       toast('Правило сохранено', 'ok'); loadRules();
     } catch (e) { showErr($('#rule-err'), e); }
+  });
+
+  // ---------- NOTIFICATION DELIVERIES ----------
+  var DELIVERY_STATUS = {
+    pending: ['в очереди', 'warn'], queued: ['вызов инициирован (ответ не подтверждён)', 'warn'],
+    sent: ['отправлено', 'ok'], retrying: ['повтор…', 'warn'], failed: ['ошибка', 'bad']
+  };
+  async function loadDeliveries() {
+    hideErr($('#del-err'));
+    try {
+      var ch = $('#del-channel').value;
+      var data = await api('GET', '/admin/notification-deliveries?limit=200' + (ch ? '&channel=' + encodeURIComponent(ch) : ''));
+      var tb = $('#del-table tbody'); tb.innerHTML = '';
+      var cs = data.call_status || {};
+      var bits = ['Обзвон MikoPBX: ' + (cs.enabled ? 'включён' : 'выключен') + ', ' + (cs.configured ? 'настроен' : 'не настроен')];
+      if (cs.tts_enabled) bits.push('TTS: включён (голос ' + (cs.tts_voice || '—') + ')');
+      $('#del-status').textContent = bits.join(' · ');
+      (data.items || []).forEach(function (d) {
+        var st = DELIVERY_STATUS[d.status] || [d.status || '—', ''];
+        var tr = document.createElement('tr');
+        var resp = (d.last_message || d.last_error || '') + (d.last_error && d.last_message ? ' · ' + d.last_error : '');
+        tr.innerHTML = '<td class="muted">' + esc((d.created_at || '').replace('T', ' ').slice(0, 19)) + '</td><td><span class="chip">' + esc(d.channel) + '</span></td><td>' + esc(d.recipient || '—') + '</td><td><b>' + esc(d.subject || '') + '</b><div class="muted">' + esc(d.body || '') + '</div></td><td><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></td><td>' + esc(d.attempts) + '</td><td>' + (resp ? esc(resp) : '<span class="muted">—</span>') + '</td>';
+        tb.appendChild(tr);
+      });
+      if (!data.items || !data.items.length) tb.innerHTML = '<tr><td colspan="7" class="muted">Доставок пока нет</td></tr>';
+    } catch (e) { showErr($('#del-err'), e); }
+  }
+  $('#del-refresh').addEventListener('click', loadDeliveries);
+  $('#del-channel').addEventListener('change', loadDeliveries);
+  function tnHint() {
+    var ch = $('#tn-channel').value;
+    $('#tn-recipient-wrap').style.display = ch === 'miko_pbx' ? '' : '';
+    $('#tn-recipient').placeholder = ch === 'miko_pbx' ? 'Телефон (пусто — все специалисты с флагом «Обзвон»)' : 'E-mail получателя';
+    $('#tn-hint').textContent = ch === 'miko_pbx'
+      ? 'Будет выполнен реальный Originate; если включён TTS (MIKO_PBX_TTS_ENABLED), фраза синтезируется из заголовка и текста. Статус «вызов инициирован» не подтверждает ответ абонента.'
+      : 'Будет выполнена реальная отправка через SMTP (нужен SMTP_HOST).';
+  }
+  $('#del-test').addEventListener('click', function () { hideErr($('#tn-err')); tnHint(); $('#test-notify-modal').classList.remove('hidden'); });
+  $('#tn-channel').addEventListener('change', tnHint);
+  $('#test-notify-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault(); hideErr($('#tn-err'));
+    var ch = $('#tn-channel').value;
+    var body = { channel: ch, recipient: $('#tn-recipient').value.trim(), title: $('#tn-title').value.trim(), message: $('#tn-message').value.trim() };
+    try {
+      var r = await api('POST', '/admin/notification-deliveries/test', body);
+      $('#test-notify-modal').classList.add('hidden');
+      toast('Запущено тестовых доставок: ' + r.queued + ' — журнал обновится', 'ok');
+      loadDeliveries();
+    } catch (e) { showErr($('#tn-err'), e); }
   });
 
   // ---------- AUDIT ----------

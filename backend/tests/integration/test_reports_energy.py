@@ -226,6 +226,8 @@ async def test_web_entry_points_and_admin_assets(client, db):
         assert marker in r.text and '<html lang="ru">' in r.text
     r = await client.get("/static/admin/admin.js")
     assert r.status_code == 200 and "/full" in r.text and "Idempotency" not in r.text
+    for marker in ("/admin/notification-rules", "/admin/notification-deliveries", "/admin/notification-deliveries/test"):
+        assert marker in r.text, marker
     r = await client.get("/static/admin/admin.css")
     assert r.status_code == 200
     # The admin login page calls the admin login endpoint; the user page calls the user login endpoint
