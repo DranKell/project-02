@@ -96,9 +96,11 @@ async def test_energy_below_efficiency_creates_notification(client, db):
     params = list((await db.execute(select(HouseParameter).where(HouseParameter.house_id == hid))).scalars().all())
     tags = {p.code: p.source_tag for p in params}
     now = datetime.now(timezone.utc).replace(microsecond=0)
+    # Ingested as the simulator source: the simulator never mixes into parameters created in "real" mode, so the
+    # sample stays "текущим" value between the background passes regardless of external processes/schedulers.
     await ingest_samples(db, samples=[
-        {"source_tag": tags["flue_temp"], "value": 212.0, "quality": "good", "source_ts": now, "source": "api"},
-        {"source_tag": tags["draft"], "value": -2.0, "quality": "good", "source_ts": now, "source": "api"},
+        {"source_tag": tags["flue_temp"], "value": 212.0, "quality": "good", "source_ts": now, "source": "simulator"},
+        {"source_tag": tags["draft"], "value": -2.0, "quality": "good", "source_ts": now, "source": "simulator"},
     ], source_code="t", bound_house_ids={hid}, now=now)
     await db.commit()
     from app.services.energy import build_energy_aggregates
@@ -120,7 +122,7 @@ async def test_energy_below_efficiency_creates_notification(client, db):
     await run_background_once(db, use_hub=False, heavy=False, healthchecks=False)
     rows = list((await db.execute(select(NotificationDelivery).where(NotificationDelivery.house_id == hid))).scalars().all())
     erows = _energy_rows(rows)
-    assert len(erows) == 1, [(r.subject, r.recipient, r.rule_id) for r in rows]
+    assert len(erows) == 1, [(r.subject, r.recipient, r.rule_id, r.status, r.last_error) for r in rows]
     d = erows[0]
     assert d.recipient == "energy@example.local" and "Энергоэффективность" in d.subject and "КПД" in d.body
     # Second pass within the 300 s throttle window does not duplicate the delivery

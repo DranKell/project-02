@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -175,6 +175,24 @@ async def notification_deliveries(limit: int = Query(100, ge=1, le=300), channel
     from app.services.quiet_hours import quiet_hours_public_status
 
     return {"items": await list_deliveries(db, house_ids=house_ids, limit=limit, channel=channel), "call_status": miko_pbx_public_status(), "quiet_hours": quiet_hours_public_status()}
+
+
+@router.post("/notification-deliveries/test", status_code=202, summary="Тестовое уведомление из панели (e-mail или звонок)")
+async def notification_delivery_test(background_tasks: BackgroundTasks, payload: dict, request: Request, principal: Principal = Depends(get_user), db: AsyncSession = Depends(get_db)):
+    """Send a real test notification (e-mail via SMTP or a call via MikoPBX) from the server-mode dashboard.
+
+    Available to DISPATCHER and SUPERVISOR (403 for OBSERVER); the delivery is created synchronously, sent in
+    the background, appears in the delivery log and is audited (notification.test_send, without the recipient
+    or the message body). Empty recipient for miko_pbx calls every active SPECIALIST phone."""
+    from fastapi.responses import JSONResponse
+
+    from app.services.notifications import TEST_SEND_ALLOWED_ROLES, send_test_deliveries
+
+    res = await send_test_deliveries(
+        db, payload=payload, actor=principal, info=client_info(request), background_tasks=background_tasks,
+        allow_roles=TEST_SEND_ALLOWED_ROLES,
+    )
+    return JSONResponse(status_code=202, content=res)
 
 
 def validate_rule_patch(payload: dict) -> dict:

@@ -186,6 +186,94 @@ async def attempt_delivery(db: AsyncSession, delivery: NotificationDelivery, *, 
     return delivery
 
 
+TEST_SEND_ALLOWED_ROLES = ("DISPATCHER", "SUPERVISOR")
+
+
+async def send_test_deliveries(
+    db: AsyncSession,
+    *,
+    payload: dict,
+    actor: Principal,
+    info: ClientInfo | None,
+    background_tasks=None,
+    allow_roles: tuple[str, ...] | None = None,
+) -> dict:
+    """Create a test notification (e-mail or call) and send it in the background.
+
+    Shared by the admin panel and the server-mode dashboard (POST /api/v1/notification-deliveries/test).
+    The delivery is created synchronously (status pending), audited (notification.test_send, without the
+    recipient or the message body) and committed; sending is registered as a FastAPI background task
+    (``background_tasks``). Returns queued, channel, call_status, quiet_hours, delivery_ids.
+    """
+    from app.core.exceptions import ForbiddenError, ValidationError
+    from app.integrations.notifications.mikopbx import tts_phrase_text
+    from app.services.quiet_hours import quiet_hours_public_status
+
+    if allow_roles is not None and actor.role not in allow_roles:
+        raise ForbiddenError("Тестовое уведомление доступно диспетчеру и начальнику смены")
+    if not isinstance(payload, dict):
+        raise ValidationError("Ожидается JSON-объект")
+    channel = str(payload.get("channel") or "email")
+    if channel not in ("email", "miko_pbx"):
+        raise ValidationError("Неверный канал: email или miko_pbx")
+    recipient = str(payload.get("recipient") or "").strip()[:255]
+    title = str(payload.get("title") or "Тестовое уведомление диспетчерской").strip()[:200] or "Тестовое уведомление диспетчерской"
+    message = str(payload.get("message") or "Проверка канала уведомлений").strip()[:500] or "Проверка канала уведомлений"
+    targets: list[str] = []
+    if channel == "email":
+        if not recipient or "@" not in recipient or recipient.startswith("@") or recipient.endswith("@"):
+            raise ValidationError("Адрес e-mail указан неверно")
+        targets = [recipient]
+    else:
+        norm = normalize_phone(recipient) if recipient else None
+        if recipient and not norm:
+            raise ValidationError("Неверный номер телефона для звонка")
+        if norm:
+            targets = [norm]
+        else:
+            targets = await alarm_call_phones(db)
+            if not targets:
+                raise ValidationError("Нет специалистов с телефоном и флагом обзвона; укажите номер вручную")
+    created: list[uuid.UUID] = []
+    for tgt in targets:
+        d = await create_delivery(db, rule=None, house_id=None, channel=channel, recipient=tgt, subject=title, body=message)
+        if channel == "miko_pbx":
+            d.tts_text = tts_phrase_text(title=title, message=message)
+        await db.flush()
+        created.append(d.id)
+    await write_audit(
+        db,
+        action="notification.test_send",
+        entity_type="notification_delivery",
+        entity_id=created[0] if created else None,
+        after={"channel": channel, "count": len(created), "title": title},
+        actor=actor,
+        info=info,
+    )
+    await db.commit()
+
+    async def _send(ids: list[uuid.UUID]) -> None:
+        from app.db.session import get_sessionmaker
+
+        async with get_sessionmaker()() as bg_db:
+            for did in ids:
+                d = await bg_db.get(NotificationDelivery, did)
+                if d is None:
+                    continue
+                await attempt_delivery(bg_db, d)
+            await bg_db.commit()
+
+    if background_tasks is not None:
+        background_tasks.add_task(_send, created)
+    return {
+        "queued": len(created),
+        "channel": channel,
+        "call_status": miko_pbx_public_status(),
+        "quiet_hours": quiet_hours_public_status(),
+        "delivery_ids": [str(x) for x in created],
+    }
+
+
 def render_template(rule: NotificationRule, *, title: str, message: str, house: str = "") -> tuple[str, str]:
     tpl = rule.template or "{title}: {message}"
     body = tpl.replace("{title}", title).replace("{message}", message).replace("{house}", house)

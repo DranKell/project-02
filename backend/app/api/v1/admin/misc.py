@@ -252,61 +252,12 @@ async def admin_notification_delivery_test(background_tasks: BackgroundTasks, pa
     """Queue a real test delivery through the selected channel (email or miko_pbx) to check the adapter settings.
 
     The delivery is created synchronously (status pending), sent in a background task and then visible in the
-    delivery log. Recipient: explicit payload['recipient']; for miko_pbx empty -> calls all active SPECIALIST phones."""
-    from app.integrations.notifications.mikopbx import normalize_phone
-    from app.models.notifications import NotificationDelivery
-    from app.services.notifications import attempt_delivery, create_delivery, miko_pbx_public_status
+    delivery log. Recipient: explicit payload['recipient']; for miko_pbx empty -> calls all active SPECIALIST phones.
+    The shared logic lives in services.notifications.send_test_deliveries (also used by the dashboard API)."""
+    from app.services.notifications import send_test_deliveries
 
-    channel = str(payload.get("channel") or "email")
-    if channel not in ("email", "miko_pbx"):
-        raise ValidationError("Неверный канал: email или miko_pbx")
-    recipient = str(payload.get("recipient") or "").strip()
-    title = str(payload.get("title") or "Тестовое уведомление диспетчерской").strip()[:200]
-    message = str(payload.get("message") or "Проверка канала уведомлений").strip()[:500]
-    targets: list[str] = []
-    if channel == "email":
-        if not recipient or "@" not in recipient:
-            raise ValidationError("Адрес e-mail указан неверно")
-        targets = [recipient]
-    else:
-        norm = normalize_phone(recipient) if recipient else None
-        if recipient and not norm:
-            raise ValidationError("Неверный номер телефона для звонка")
-        if norm:
-            targets = [norm]
-        else:
-            from app.services.notifications import alarm_call_phones
-
-            targets = await alarm_call_phones(db)
-            if not targets:
-                raise ValidationError("Нет специалистов с телефоном и флагом обзвона; укажите номер вручную")
-    created: list[uuid.UUID] = []
-    for tgt in targets:
-        d = await create_delivery(db, rule=None, house_id=None, channel=channel, recipient=tgt, subject=title, body=message)
-        if channel == "miko_pbx":
-            from app.integrations.notifications.mikopbx import tts_phrase_text
-
-            d.tts_text = tts_phrase_text(title=title, message=message)
-        await db.flush()
-        created.append(d.id)
-    await write_audit(db, action="notification.test_send", entity_type="notification_delivery", entity_id=created[0] if created else None, after={"channel": channel, "count": len(created), "title": title}, actor=admin, info=client_info(request))
-    await db.commit()
-
-    async def _send(ids: list[uuid.UUID]) -> None:
-        from app.db.session import get_sessionmaker
-
-        async with get_sessionmaker()() as bg_db:
-            for did in ids:
-                d = await bg_db.get(NotificationDelivery, did)
-                if d is None:
-                    continue
-                await attempt_delivery(bg_db, d)
-            await bg_db.commit()
-
-    background_tasks.add_task(_send, created)
-    from app.services.quiet_hours import quiet_hours_public_status
-
-    return JSONResponse(status_code=202, content={"queued": len(created), "channel": channel, "call_status": miko_pbx_public_status(), "quiet_hours": quiet_hours_public_status(), "delivery_ids": [str(x) for x in created]})
+    res = await send_test_deliveries(db, payload=payload, actor=admin, info=client_info(request), background_tasks=background_tasks)
+    return JSONResponse(status_code=202, content=res)
 
 
 # ---------------- Connection tests ----------------

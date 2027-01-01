@@ -67,6 +67,10 @@ class Simulator:
     def inject(self, house_id: str, code: str, scenario: str, now: datetime, duration: int = SCENARIO_DURATION_SECONDS) -> None:
         self._scenario[(str(house_id), code)] = (scenario, normalize_dt(now) + timedelta(seconds=duration))
 
+    def clear(self, house_id: str, code: str) -> None:
+        """Drop a pinned scenario value (the parameter returns to the normal base drift)."""
+        self._scenario.pop((str(house_id), code), None)
+
     async def generate_batch(self, db: AsyncSession, *, now: datetime | None = None, house_ids: list[str] | None = None, scenarios: dict | None = None) -> list[dict]:
         now = normalize_dt(now or utcnow())
         q = select(HouseParameter, TelemetryCurrent).join(TelemetryCurrent, TelemetryCurrent.parameter_id == HouseParameter.id).where(HouseParameter.simulator_mode == "simulated")

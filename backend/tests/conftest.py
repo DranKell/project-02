@@ -51,6 +51,20 @@ from app.core.config import get_settings  # noqa: E402
 get_settings.cache_clear()
 
 
+@pytest.fixture(autouse=True)
+def _safe_default_adapters():
+    """Real notification adapters disabled by default for every test.
+
+    Some tests override MIKO_PBX_ENABLED / SMTP_HOST on the shared Settings object directly (not via monkeypatch);
+    reset them after each test so that no test leaks real-adapter flags into the following ones.
+    """
+    s = get_settings()
+    saved = {k: getattr(s, k) for k in ("MIKO_PBX_ENABLED", "SMTP_HOST", "DEMO_MODE", "SIMULATOR_ENABLED")}
+    yield
+    for k, v in saved.items():
+        setattr(s, k, v)
+
+
 def is_postgres(url: str) -> bool:
     return url.startswith("postgres")
 

@@ -1070,9 +1070,22 @@ body[data-role="observer"] .role-box svg{color:#fcd34d}
 .shift-check small{display:block; color:var(--muted); font-size:11.5px; line-height:1.4}
 .shift-check .sh-comment{grid-column:2; width:100%; box-sizing:border-box; margin-top:2px; padding:6px 9px; border-radius:8px; border:1px solid #263a4e; background:#0a121b; color:var(--text); font-size:12px}
 .shift-field{display:block; margin-top:10px; font-size:12px; color:var(--muted)}
-.shift-field input, .shift-field textarea{display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:8px 10px; border-radius:9px; border:1px solid #263a4e; background:#0a121b; color:var(--text); font-size:12.5px; font-family:inherit}
+.shift-field input, .shift-field textarea, .shift-field select{display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:8px 10px; border-radius:9px; border:1px solid #263a4e; background:#0a121b; color:var(--text); font-size:12.5px; font-family:inherit}
 .shift-field textarea{resize:vertical; min-height:70px}
 .shift-actions{display:flex; justify-content:flex-end; gap:9px; margin-top:14px}
+.shift-hint{margin-top:10px; padding:8px 10px; border-radius:9px; border:1px solid var(--line-soft); background:rgba(8,14,21,.55); color:#c8d8e6; font-size:12px; line-height:1.45}
+.modal-backdrop .err{margin-top:10px; padding:8px 10px; border-radius:9px; border:1px solid rgba(248,113,113,.42); background:rgba(248,113,113,.1); color:#fecaca; font-size:12.5px}
+.demo-scenarios-panel{margin-top:14px}
+.demo-scenarios-body{font-size:12.5px; color:#d6e4f1; line-height:1.5}
+.demo-scenarios-body .ds-hint{color:var(--muted); margin-bottom:8px}
+.demo-sc-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px}
+.demo-sc-card{padding:10px 12px; border-radius:11px; border:1px solid var(--line-soft); background:rgba(8,14,21,.5); display:flex; flex-direction:column; gap:6px}
+.demo-sc-card b{color:#f2f8fd; font-size:12.5px}
+.demo-sc-card small{color:var(--muted); font-size:11.5px; line-height:1.4}
+.demo-sc-card .ds-vals{font-family:var(--mono); font-size:11.5px; color:#9adcff}
+.demo-sc-card .ds-row{display:flex; gap:8px; align-items:center; margin-top:2px}
+.demo-sc-card.is-active{border-color:rgba(248,113,113,.55); background:rgba(248,113,113,.07)}
+.demo-sc-card.is-active .ds-vals{color:#fca5a5}
 .report-doc{padding:28px 32px 24px; background:linear-gradient(180deg,rgba(17,28,41,.94),rgba(10,17,26,.96))}
 .report-head{display:flex; align-items:flex-start; justify-content:space-between; gap:18px; flex-wrap:wrap; border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:16px}
 .report-title{font-size:24px; font-weight:700; letter-spacing:-.01em; color:#f2f8fd}
@@ -2396,6 +2409,16 @@ body.kiosk .srv-user, body.kiosk .srv-logout, body.kiosk #btn-srv-sync{display:n
       </div>
     </div>
     <div class="notify-summary" id="notify-summary"></div>
+    <section class="panel demo-scenarios-panel server-only" id="demo-scenarios-panel" aria-label="Сценарии демо-аварий" hidden>
+      <div class="panel-head">
+        <h2>Сценарии демо-аварий (обучение)</h2>
+        <div class="arch-actions">
+          <span class="panel-meta" id="demo-scenarios-meta">доступно только при DEMO_MODE=true · симулированные параметры</span>
+          <button class="btn btn-sm" id="demo-scenarios-refresh" type="button">Обновить</button>
+        </div>
+      </div>
+      <div id="demo-scenarios-body" class="demo-scenarios-body">Загрузка сценариев…</div>
+    </section>
     <div class="notify-grid" id="notify-rules"></div>
     <section class="panel notify-log-panel">
       <div class="panel-head">
@@ -2408,6 +2431,32 @@ body.kiosk .srv-user, body.kiosk .srv-logout, body.kiosk #btn-srv-sync{display:n
       <div class="notify-log-scroll"><table class="jtable notify-log-table" id="notify-log"></table></div>
     </section>
   </section>
+
+  <!-- MODAL: тестовое уведомление (серверный режим) -->
+  <div class="modal-backdrop" id="notify-test-modal" hidden>
+    <div class="shift-dialog" role="dialog" aria-modal="true" aria-labelledby="notify-test-title">
+      <button class="modal-x" id="notify-test-x" type="button" aria-label="Закрыть окно">×</button>
+      <h3 id="notify-test-title">Тестовое уведомление</h3>
+      <p class="sub">Реальная отправка через канал сервера: E-mail (SMTP) или звонок (MikoPBX). Результат появится в журнале доставки ниже.</p>
+      <label class="shift-field">Канал
+        <select id="notify-test-channel" class="select">
+          <option value="email">E-mail (SMTP)</option>
+          <option value="miko_pbx">Звонок (MikoPBX)</option>
+        </select>
+      </label>
+      <label class="shift-field"><span id="notify-test-recipient-label">Получатель (e-mail или номер телефона)</span>
+        <input id="notify-test-recipient" type="text" maxlength="255" autocomplete="off" placeholder="ops@example.local">
+      </label>
+      <label class="shift-field">Заголовок<input id="notify-test-title-input" type="text" maxlength="200" placeholder="Тестовое уведомление диспетчерской"></label>
+      <label class="shift-field">Сообщение (для звонка — текст фразы TTS)<textarea id="notify-test-message" rows="3" maxlength="500" placeholder="Проверка канала уведомлений"></textarea></label>
+      <div class="shift-hint" id="notify-test-hint"></div>
+      <div class="err" id="notify-test-err" hidden></div>
+      <div class="shift-actions">
+        <button class="btn" id="notify-test-cancel" type="button">Отмена</button>
+        <button class="btn btn-accent" id="notify-test-submit" type="button">Отправить тест</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ============ ENERGY EFFICIENCY ============ -->
   <section id="view-energy" aria-label="Энергоэффективность" hidden>
@@ -5198,7 +5247,7 @@ function renderAlarmBanner(counts) {
         `<span class="ab-title">${isAlarm ? 'Аварийная ситуация' : 'Предупреждение'}</span>` +
         `<span class="ab-count">${noun}</span>` +
         `<span class="ab-sub">${isAlarm ? 'Требуется немедленное внимание диспетчера' : 'Отклонение параметров · усиленный контроль'} · ${SERVER_MODE ? 'уведомления по правилам сервера' : 'уведомления по правилам (демо)'}${ackNote}</span>` +
-        `<button class="alert-mute-btn" type="button" data-alert-mute aria-pressed="false" title="?????????? ???? ??????? ? ?????? ? ???????????? ?? ???????? ?????????">🔇Остановить звук тревоги</button>` +
+        `<button class="alert-mute-btn" type="button" data-alert-mute aria-pressed="false" title="Остановить звук тревоги до подтверждения диспетчером">🔇Остановить звук тревоги</button>` +
       `</div>` +
       `<div class="ab-items">` +
         items.map(it => {
@@ -5584,6 +5633,7 @@ function openNotify() {
   updateNav();
   buildNotifyRules();
   renderNotifyLive(true);
+  if (SERVER_MODE) { try { srvLoadDemoScenarios(); } catch (err) {} }
   if (!same) window.scrollTo(0, 0);
 }
 
@@ -7536,8 +7586,11 @@ function renderNotifyLive(force) {
   const testBtn = $('#notify-test'), saveBtn = $('#notify-save');
   if (testBtn) {
     testBtn.disabled = APP.role === 'observer';
-    testBtn.title = APP.role === 'observer' ? `Недоступно для роли «${roleLabel()}»` : 'Отправить тестовое уведомление по выбранным каналам (демо)';
+    testBtn.title = APP.role === 'observer' ? `Недоступно для роли «${roleLabel()}»` : (SERVER_MODE ? 'Отправить реальное тестовое уведомление: e-mail (SMTP) или звонок (MikoPBX)' : 'Отправить тестовое уведомление по выбранным каналам (демо)');
   }
+  const dsp = $('#demo-scenarios-panel');
+  if (dsp && SERVER_MODE) { dsp.hidden = false; if (!DEMO_SCENARIOS.data && !DEMO_SCENARIOS.loading) srvLoadDemoScenarios(); else renderDemoScenarios(); }
+  if (dsp && !SERVER_MODE) dsp.hidden = true;
   if (saveBtn) {
     saveBtn.disabled = !role().canNotify;
     saveBtn.title = role().canNotify ? 'Сохранить изменения правил уведомлений' : `Настройка правил доступна только начальнику смены (сейчас «${roleLabel()}»)` ;
@@ -8404,6 +8457,18 @@ function bindExtraControls() {
   }
   const notifyTest = $('#notify-test');
   if (notifyTest) notifyTest.addEventListener('click', notifyTestSend);
+  // тестовое уведомление (серверный режим): модалка с реальной отправкой e-mail / звонка
+  for (const id of ['notify-test-x', 'notify-test-cancel']) { const b = $('#' + id); if (b) b.addEventListener('click', srvNotifyTestClose); }
+  { const b = $('#notify-test-submit'); if (b) b.addEventListener('click', srvNotifyTestSubmit);
+    const ch = $('#notify-test-channel'); if (ch) ch.addEventListener('change', srvNotifyTestChannelUi); }
+  // сценарии демо-аварий (серверный режим)
+  { const b = $('#demo-scenarios-refresh'); if (b) b.addEventListener('click', () => { DEMO_SCENARIOS.data = null; srvLoadDemoScenarios(true); });
+    const body = $('#demo-scenarios-body');
+    if (body) body.addEventListener('click', e => {
+      const btn = e.target.closest('[data-demo-action]');
+      if (!btn || btn.disabled) return;
+      srvDemoScenarioAction(btn.dataset.demoAction, btn.dataset.demoSc, btn.dataset.house);
+    }); }
   const notifySave = $('#notify-save');
   if (notifySave) notifySave.addEventListener('click', saveNotifyRules);
   const notifyExport = $('#notify-export');
@@ -9604,6 +9669,8 @@ const SRV = {
 };
 let SHIFT = { data: null, loadedAt: 0, loading: false, viewingReport: null };
 let DOOR_LIMITS = { data: null, loadedAt: 0, loading: false };
+let DEMO_SCENARIOS = { data: null, loadedAt: 0, loading: false, houseId: '', busy: false, canMe: undefined, canRunChecked: false };
+let NOTIFY_TEST_STATE = { sending: false, recipient: '' };
 const ROLE_MAP = { ADMIN: 'supervisor', SUPERVISOR: 'supervisor', DISPATCHER: 'dispatcher', OBSERVER: 'observer' };
 const ROLE_LABELS = { ADMIN: 'Администратор', SUPERVISOR: 'Начальник смены', DISPATCHER: 'Диспетчер', OBSERVER: 'Наблюдатель' };
 const srvHouseByAp = new Map();
@@ -10115,7 +10182,7 @@ function srvUpsertEvent(e) {
 
 function srvMapRule(r) {
   const id = r.code === 'skud' ? 'door' : r.code;
-  const def = NOTIFY_RULES_DEF.find(x => x.id === id) || {};
+  const def = NOTIFY_RULES_DEF.find(x => x.id === id) || (r.code === 'source' ? { title: 'Источники телеметрии (нет данных с ПЛК)', desc: 'Нет данных с активного источника телеметрии дольше порога · уведомление диспетчеру' } : {});
   const ch = Array.isArray(r.channels) ? r.channels : [];
   return {
     id, srvId: r.id, code: r.code, title: r.name || def.title || r.code,
@@ -10127,9 +10194,19 @@ function srvMapRule(r) {
 function srvSetRules(list) {
   if (!Array.isArray(list)) return;
   NOTIFY.rules.length = 0;
-  const order = ['alarm', 'call', 'warn', 'skud', 'energy'];
+  const order = ['alarm', 'warn', 'skud', 'energy', 'source'];
   const sorted = list.slice().sort((a, b) => (order.indexOf(a.code) < 0 ? 99 : order.indexOf(a.code)) - (order.indexOf(b.code) < 0 ? 99 : order.indexOf(b.code)));
-  for (const r of sorted) NOTIFY.rules.push(srvMapRule(r));
+  for (const r of sorted) {
+    const mapped = srvMapRule(r);
+    if (r.code === 'call') {
+      // В демо-наборе нет отдельной карточки «Обзвон»: правило обзвона показывается как канал «Обзвон (MikoPBX)» в правиле «Аварии».
+      // В серверном режиме переключатель этого канала меняет и правило обзвона (PATCH /notification-rules/{call_rule_id}).
+      const alarm = NOTIFY.rules.find(x => x.id === 'alarm');
+      if (alarm) { alarm.call = !!r.enabled; alarm.callSrv = r; }
+      continue;
+    }
+    NOTIFY.rules.push(mapped);
+  }
   notifyDirty = true; notifyDirtyUi = true;
 }
 /* Серверный журнал доставки уведомлений (включая обзвон MikoPBX); данные приходят из GET /notification-deliveries. */
@@ -10163,6 +10240,8 @@ async function srvLoadNotifyDeliveries() {
     const sub = document.querySelector('#view-notify .page-head .sub');
     if (sub && APP.srvUiApplied) sub.textContent = cs.enabled ? 'доставка E-mail/MAX и обзвон специалистов через MikoPBX · журнал доставки с сервера' : 'доставка через SMTP/MAX-адаптеры сервера · обзвон MikoPBX отключён (MIKO_PBX_ENABLED=false)';
   }
+  APP.notifyCallStatus = cs;
+  if (SERVER_MODE) { try { renderDemoScenarios(); } catch (e) {} }
   notifyDirty = true; notifyDirtyUi = true;
 }
 
@@ -11542,6 +11621,14 @@ async function srvSaveNotifyRules() {
       const updated = await srvHttp('PATCH', '/notification-rules/' + encodeURIComponent(r.srvId), { body: { enabled: !!r.enabled, channels, recipients: r.recipients, template: r.template } });
       r.enabled = !!updated.enabled; r.email = (updated.channels || []).includes('email'); r.max = (updated.channels || []).includes('max'); r.call = (updated.channels || []).includes('miko_pbx');
       r.recipients = updated.recipients || ''; r.template = updated.template || ''; r.updated_at = updated.updated_at || r.updated_at;
+      if (r.id === 'alarm' && r.callSrv && r.callSrv.id) {
+        // Канал «Обзвон (MikoPBX)» в правиле «Аварии» управляет отдельным серверным правилом обзвона (code=call).
+        const c = r.callSrv;
+        if (!!c.enabled !== !!r.call) {
+          const updCall = await srvHttp('PATCH', '/notification-rules/' + encodeURIComponent(c.id), { body: { enabled: !!r.call } });
+          c.enabled = !!updCall.enabled; c.updated_at = updCall.updated_at || c.updated_at;
+        }
+      }
     }
     notifyDirty = true; notifyDirtyUi = true;
     buildNotifyRules();
@@ -11551,6 +11638,173 @@ async function srvSaveNotifyRules() {
     if (!(e.status === 401 || e.session)) srvErrToast(e.data, e.status, 'НЕ УДАЛОСЬ СОХРАНИТЬ ПРАВИЛА');
     buildNotifyRules();
   } finally { if (btn) btn.disabled = !role().canNotify; }
+}
+
+/* ---------- тестовое уведомление из панели (серверный режим: реальная отправка e-mail / звонка) ---------- */
+function srvNotifyTestOpen() {
+  if (!SERVER_MODE) return;
+  if (!role().canAck) { denyAction('Тестовое уведомление'); return; }
+  const bd = $('#notify-test-modal');
+  if (!bd) return;
+  const d = NOTIFY_TEST_STATE || {};
+  const sel = $('#notify-test-channel'); if (sel) sel.value = 'email';
+  const rc = $('#notify-test-recipient'); if (rc) rc.value = d.last_email || '';
+  const ti = $('#notify-test-title-input'); if (ti) ti.value = '';
+  const ms = $('#notify-test-message'); if (ms) ms.value = '';
+  shiftShowErr('#notify-test-err', '');
+  srvNotifyTestChannelUi();
+  bd.hidden = false;
+  document.body.classList.add('modal-open');
+  if (rc) { try { rc.focus(); } catch (err) {} }
+}
+function srvNotifyTestChannelUi() {
+  const sel = $('#notify-test-channel');
+  const ch = sel ? sel.value : 'email';
+  const rc = $('#notify-test-recipient'), lbl = $('#notify-test-recipient-label'), hint = $('#notify-test-hint'), ms = $('#notify-test-message');
+  const cs = APP.notifyCallStatus || null;
+  if (rc) rc.placeholder = ch === 'miko_pbx' ? '+7 900 000-00-00 (пусто — все специалисты с обзвоном)' : 'ops@example.local';
+  if (lbl) lbl.textContent = ch === 'miko_pbx' ? 'Номер телефона (пусто — обзвон всех специалистов с флагом обзвона)' : 'Адрес e-mail получателя';
+  if (ms) ms.placeholder = ch === 'miko_pbx' ? 'Текст фразы для голосового сообщения (TTS)' : 'Проверка канала уведомлений';
+  if (hint) {
+    if (ch === 'miko_pbx') {
+      const parts = [];
+      if (cs && !cs.enabled) parts.push('MikoPBX отключён на сервере (MIKO_PBX_ENABLED=false): звонок не будет выполнен, в журнале будет честная ошибка.');
+      else parts.push('Звонок выполняется через MikoPBX (последовательно, ответ абонента подтверждается только событиями AMI).');
+      if (cs && cs.enabled && cs.tts_enabled) parts.push('Текст фразы озвучивается через «Студию фраз» (Piper TTS).');
+      else parts.push('TTS выключен: фраза будет стандартной.');
+      hint.textContent = parts.join(' ');
+    } else {
+      hint.textContent = 'Письмо отправляется через SMTP-адаптер сервера; без SMTP_HOST доставка завершится ошибкой с пояснением в журнале. Тестовое уведомление доставляется сразу (тихое окно его не откладывает).';
+    }
+  }
+}
+function srvNotifyTestClose() {
+  const bd = $('#notify-test-modal');
+  if (!bd) return;
+  bd.hidden = true;
+  document.body.classList.remove('modal-open');
+}
+async function srvNotifyTestSubmit() {
+  if (!SERVER_MODE) return;
+  const ch = ($('#notify-test-channel') || {}).value || 'email';
+  const recipient = ($('#notify-test-recipient') || {}).value.trim();
+  const title = ($('#notify-test-title-input') || {}).value.trim() || 'Тестовое уведомление диспетчерской';
+  const message = ($('#notify-test-message') || {}).value.trim() || 'Проверка канала уведомлений';
+  const err = $('#notify-test-err'), sub = $('#notify-test-submit');
+  shiftShowErr('#notify-test-err', '');
+  if (ch === 'email' && (!recipient || recipient.indexOf('@') < 1)) { shiftShowErr('#notify-test-err', 'Укажите корректный адрес e-mail'); return; }
+  if (NOTIFY_TEST_STATE && NOTIFY_TEST_STATE.sending) return;
+  NOTIFY_TEST_STATE.sending = true;
+  if (sub) sub.disabled = true;
+  try {
+    const r = await srvHttp('POST', '/notification-deliveries/test', { body: { channel: ch, recipient, title, message } });
+    if (ch === 'email' && recipient) NOTIFY_TEST_STATE.last_email = recipient;
+    srvNotifyTestClose();
+    const n = (r && r.queued) || 1;
+    showToast('ok', 'ТЕСТОВОЕ УВЕДОМЛЕНИЕ ОТПРАВЛЕНО', ch === 'miko_pbx' ? 'Звонок (MikoPBX)' : 'E-mail (SMTP)',
+      ch === 'miko_pbx' ? `Очередь звонка: номеров ${n}. Звонок инициируется в фоне — результат и статус в журнале доставки.` : `Поставлено в отправку: ${n}. Результат доставки — в журнале ниже.`,
+      { channels: false, ttl: 5200 });
+    try { await srvLoadNotifyDeliveries(); } catch (e) { if (e && e.status === 401) throw e; }
+    if (state.view === 'notify') renderNotifyLive(true);
+    setTimeout(() => { srvLoadNotifyDeliveries().then(() => { if (state.view === 'notify') renderNotifyLive(true); }).catch(() => {}); }, 1200);
+    srvSyncNow(true).catch(() => {});
+  } catch (e) {
+    if (e && (e.status === 401 || e.session)) { srvNotifyTestClose(); return; }
+    const msg = srvApiErrorText(e && e.data, e && e.status ? e.status : 0) || (e && e.message) || 'Не удалось отправить тестовое уведомление';
+    if (err) shiftShowErr('#notify-test-err', msg); else srvErrToast(e && e.data, e && e.status, 'НЕ УДАЛОСЬ ОТПРАВИТЬ ТЕСТ');
+  } finally {
+    NOTIFY_TEST_STATE.sending = false;
+    if (sub) sub.disabled = false;
+  }
+}
+
+/* ---------- сценарии демо-аварий (серверный режим, DEMO_MODE=true, только симулированные параметры) ---------- */
+async function srvLoadDemoScenarios(force) {
+  const panel = $('#demo-scenarios-panel'), body = $('#demo-scenarios-body');
+  if (!SERVER_MODE || !panel || !body) return;
+  if (DEMO_SCENARIOS.loading) return;
+  if (role().canAck && !DEMO_SCENARIOS.canRunChecked) { try { const me = await srvHttp('GET', '/auth/user/me'); if (me && Array.isArray(me.permissions)) DEMO_SCENARIOS.canMe = me.permissions.includes('ack_alarms'); DEMO_SCENARIOS.canRunChecked = true; } catch (e) { if (e && (e.status === 401 || e.session)) return; } }
+  if (DEMO_SCENARIOS.data && Date.now() - DEMO_SCENARIOS.loadedAt < 15000 && !force) { renderDemoScenarios(); return; }
+  DEMO_SCENARIOS.loading = true;
+  try {
+    const q = DEMO_SCENARIOS.houseId ? '?house_id=' + encodeURIComponent(DEMO_SCENARIOS.houseId) : '';
+    DEMO_SCENARIOS.data = await srvHttp('GET', '/demo/scenarios' + q);
+    DEMO_SCENARIOS.loadedAt = Date.now();
+    renderDemoScenarios();
+  } catch (e) {
+    if (e && (e.status === 401 || e.session)) return;
+    if (body) body.innerHTML = `<span class="ds-hint">Не удалось загрузить сценарии: ${esc((e && e.message) || 'ошибка')}</span>`;
+  } finally { DEMO_SCENARIOS.loading = false; }
+}
+function demoScenarioActiveAlarm(houseId, paramCode, paramName) {
+  // Параметры серверного снимка хранятся под кодами демо-набора (gas_pressure, supply_temp…), но у объектов,
+  // созданных администратором, коды могут отличаться — тогда сверяем по началу текста аварии («<Имя параметра> …»).
+  return ALARMS.find(r => r.houseId === houseId && !r.clearedAt && (r.paramKey === paramCode || (paramName && r.text && String(r.text).indexOf(paramName + ' ') === 0))) || null;
+}
+function renderDemoScenarios() {
+  const panel = $('#demo-scenarios-panel'), body = $('#demo-scenarios-body');
+  if (!panel || !body || !SERVER_MODE) return;
+  const d = DEMO_SCENARIOS.data;
+  if (!d) { body.textContent = 'Загрузка сценариев…'; return; }
+  if (!d.enabled) {
+    body.innerHTML = `<div class="ds-hint">${esc(d.note || 'Демо-режим выключен: сценарии демо-аварий недоступны.')} Учебные тревоги запускаются только при <b>DEMO_MODE=true</b> и только для параметров с симулятором — реальная телеметрия не изменяется.</div>`;
+    DEMO_SCENARIOS_CARDS = '';
+    return;
+  }
+  const canRun = !!d.can_run && role().canAck && (DEMO_SCENARIOS.canMe === undefined || DEMO_SCENARIOS.canMe === true);
+  const houses = d.houses || [];
+  if (!houses.length) { body.innerHTML = '<div class="ds-hint">Нет доступных котельных с симулированными параметрами.</div>'; return; }
+  let houseId = DEMO_SCENARIOS.houseId;
+  if (!houseId || !houses.some(h => h.house_id === houseId)) { houseId = houses[0].house_id; DEMO_SCENARIOS.houseId = houseId; }
+  const cur = houses.find(h => h.house_id === houseId) || houses[0];
+  const sig = houseId + '|' + canRun + '|' + cur.scenarios.map(s => s.id + ':' + s.target_value).join(',') + '|' + ALARMS.map(r => r.id + ':' + (r.clearedAt || 0)).join(';');
+  if (DEMO_SCENARIOS_CARDS === sig) return;
+  DEMO_SCENARIOS_CARDS = sig;
+  const cards = cur.scenarios.map(s => {
+    const active = demoScenarioActiveAlarm(cur.house_id, s.param, s.parameter_name);
+    const fv = v => fmtVal({ decimals: 2 }, v);
+    return `<div class="demo-sc-card${active ? ' is-active' : ''}" data-demo-sc="${esc(s.id)}" data-house="${esc(cur.house_id)}">` +
+      `<b>${esc(s.title)}</b>` +
+      `<small>${esc(s.description || '')}</small>` +
+      `<div class="ds-vals">${esc(s.parameter_name || s.param)}: ${fmtVal({ decimals: 2 }, active && active.value != null ? active.value : s.base_value)} → ${fv(s.target_value)} ${esc(s.unit || '')} (аварийный порог ${s.direction === 'low' ? '≤' : '≥'} ${fv(s.threshold)})</div>` +
+      `<div class="ds-row">` +
+        (active ? `<span class="status-chip err">авария активна</span>` : `<span class="status-chip ok">параметр в норме</span>`) +
+        `<button class="btn btn-sm btn-accent" type="button" data-demo-action="start" data-demo-sc="${esc(s.id)}" data-house="${esc(cur.house_id)}" ${canRun ? '' : 'disabled'} title="${canRun ? 'Запустить учебную аварию и выполнить всю цепочку уведомлений' : 'Недоступно для роли «' + esc(roleLabel()) + '»'}">Запустить</button>` +
+        `<button class="btn btn-sm" type="button" data-demo-action="reset" data-demo-sc="${esc(s.id)}" data-house="${esc(cur.house_id)}" ${canRun ? '' : 'disabled'} title="${canRun ? 'Вернуть параметр к базовому значению (восстановление аварии)' : 'Недоступно для роли «' + esc(roleLabel()) + '»'}">Сбросить</button>` +
+      `</div>` +
+    `</div>`;
+  }).join('');
+  body.innerHTML =
+    `<div class="ds-hint">Учебная тревога по симулированному параметру: авария → уведомления и обзвон → квитирование → восстановление. Объектов доступно: ${houses.length}. ${canRun ? '' : 'Роль «' + esc(roleLabel()) + '»: только просмотр.'}</div>` +
+    `<div class="ds-row" style="display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap"><label class="sh-muted" for="demo-sc-house">Объект:</label><select class="select" id="demo-sc-house" ${houses.length > 1 ? '' : 'disabled'}>` +
+      houses.map(h => `<option value="${esc(h.house_id)}" ${h.house_id === cur.house_id ? 'selected' : ''}>${esc(h.house_code + ' · ' + (h.house_short || h.house_name))}</option>`).join('') +
+    `</select></div>` +
+    (cards ? `<div class="demo-sc-list">${cards}</div>` : '<div class="ds-hint">Для выбранного объекта нет симулированных параметров с аварийными порогами.</div>');
+  const sel = $('#demo-sc-house');
+  if (sel) sel.addEventListener('change', () => { DEMO_SCENARIOS.houseId = sel.value; DEMO_SCENARIOS.data = null; DEMO_SCENARIOS_CARDS = ''; srvLoadDemoScenarios(true); });
+}
+let DEMO_SCENARIOS_CARDS = '';
+async function srvDemoScenarioAction(action, scenarioId, houseId) {
+  if (!SERVER_MODE) return;
+  if (!role().canAck) { denyAction('Сценарии демо-аварий'); return; }
+  if (DEMO_SCENARIOS.busy) return;
+  DEMO_SCENARIOS.busy = true;
+  const h = houseById(houseId);
+  try {
+    const r = await srvHttp('POST', '/demo/scenarios/' + (action === 'reset' ? 'reset' : 'start'), { body: { scenario_id: scenarioId, house_id: houseId } });
+    const sc = (r && r.scenario) || {};
+    if (action === 'reset') showToast('ok', 'СЦЕНАРИЙ СБРОШЕН', sc.title || scenarioId, `Параметр возвращён к базовому значению ${r.value} ${r.unit || ''} — авария восстанавливается.`, { channels: false, ttl: 4800 });
+    else showToast('warn', 'УЧЕБНАЯ ТРЕВОГА ЗАПУЩЕНА', sc.title || scenarioId, `${(sc.parameter_name || r.parameter_code)} = ${r.value} ${r.unit || ''} (порог ${sc.direction === 'low' ? '≤' : '≥'} ${sc.threshold}). Уведомления и обзвон запущены по обычной цепочке; авария появится в журнале.`, { channels: false, ttl: 8000 });
+    DEMO_SCENARIOS.loadedAt = 0; DEMO_SCENARIOS.data = null; DEMO_SCENARIOS_CARDS = '';
+    await srvSyncNow(true).catch(() => {});
+    try { await srvLoadNotifyDeliveries(); } catch (e) { if (e && e.status === 401) throw e; }
+    await srvLoadDemoScenarios(true);
+    if (r && r.house_id && state.view === 'log') renderLogPage(Date.now(), true);
+    _ = h;
+  } catch (e) {
+    if (e && (e.status === 401 || e.session)) return;
+    srvErrToast(e && e.data, e && e.status, action === 'reset' ? 'НЕ УДАЛОСЬ СБРОСИТЬ СЦЕНАРИЙ' : 'НЕ УДАЛОСЬ ЗАПУСТИТЬ СЦЕНАРИЙ');
+  } finally { DEMO_SCENARIOS.busy = false; }
 }
 
 /* ---------- серверный тик и жизненный цикл ---------- */
@@ -11628,10 +11882,7 @@ function srvOverrideFunctions() {
   // Уведомления
   saveNotifyRules = function() { if (SERVER_MODE) srvSaveNotifyRules(); };
   notifyTestSend = function() {
-    if (SERVER_MODE) {
-      showToast('info', 'ТЕСТОВОЕ УВЕДОМЛЕНИЕ', 'Серверный режим', 'Отправка тестовых уведомлений через API не предусмотрена: проверьте правила и каналы доставки в журнале уведомлений на сервере.', { channels: false, ttl: 6000 });
-      return;
-    }
+    if (SERVER_MODE) { srvNotifyTestOpen(); return; }
   };
   notifyTick = function() { /* в серверном режиме уведомления обрабатывает backend */ };
   notifyCheckEnergy = function() {};
@@ -11699,7 +11950,9 @@ function srvOverrideFunctions() {
   // (кнопка уже скрыта CSS-классом demo-only, обработчик не конфликтует)
   // Правки шапки/футера для серверного режима
   const foot = document.querySelector('.foot');
-  if (foot) foot.innerHTML = 'Диспетчерская котельных · серверный режим: данные получены через REST API (/api/v1) и обновляются по WebSocket · телеметрия и СКУД — только просмотр, удалённое открытие двери выполняется командой с подтверждением пароля и причины · погода запрашивается в браузере у Open-Meteo (при отсутствии сети — офлайн-модель) · экспорт CSV формируется в браузере';
+  if (foot) foot.innerHTML = 'Диспетчерская котельных · серверный режим: данные получены через REST API (/api/v1) и обновляются по WebSocket · телеметрия и СКУД — только просмотр, удалённое открытие двери выполняется командой с подтверждением пароля и причины · тестовые уведомления и сценарии демо-аварий (при DEMO_MODE=true) выполняются на сервере · погода запрашивается в браузере у Open-Meteo (при отсутствии сети — офлайн-модель) · экспорт CSV формируется в браузере';
+  { const nt = $('#notify-test'); if (nt) nt.title = 'Отправить реальное тестовое уведомление: e-mail (SMTP) или звонок (MikoPBX)';
+    const dm = document.querySelector('#view-notify .page-head .sub'); if (dm) dm.textContent = 'Кому и по каким событиям уходят E-mail, MAX и обзвон · журнал доставки с сервера · тестовое уведомление и учебные демо-аварии (DEMO_MODE=true)'; }
   const pageSub = document.querySelector('#view-overview .page-head .sub');
   if (pageSub) pageSub.textContent = 'Данные обновляются с сервера по WebSocket · телеметрия и СКУД · звуковая и визуальная сигнализация · управление котлами и ГТУ недоступно, открытие дверей — в разделе СКУД';
   // Нейтрализуем демо-подписи в статической разметке серверного режима (внешний вид и вёрстка не меняются).
