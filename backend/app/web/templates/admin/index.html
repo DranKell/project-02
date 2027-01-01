@@ -16,6 +16,7 @@
     <button data-tab="people">Люди и карты</button>
     <button data-tab="rules">Правила уведомлений</button>
     <button data-tab="deliveries">Журнал уведомлений</button>
+    <button data-tab="sources">Источники</button>
     <button data-tab="shifts">Смены</button>
     <button data-tab="audit">Журнал аудита</button>
   </nav>
@@ -71,6 +72,14 @@
     <p class="muted" style="margin-top:8px">Здесь видны все доставки со статусами: «отправлено», «вызов инициирован (ответ не подтверждён)» для обзвона MikoPBX, «в очереди», «повтор», «ошибка», «отложено (тихое окно)». Колонка «Подтверждение / круг» показывает результат звонка по AMI-событиям (<b>answered</b> — ответил, <b>no_answer</b>, <b>busy</b>, <b>failed</b>, <b>skipped</b> — звонок отменён после ответа, квитирования или восстановления аварии) и круг эскалации. Активные неподтверждённые аварии повторяются (e-mail и обзвон) с интервалом из <b>NOTIFY_ALARM_REPEAT_INTERVAL_SECONDS</b> до квитирования; в тихое окно (<b>NOTIFY_QUIET_START</b>–<b>NOTIFY_QUIET_END</b>) откладываются только некритичные уведомления (предупреждения, СКУД, энергоэффективность), аварии и тестовые отправки уходят всегда. Кнопка «Тестовое уведомление» реально отправляет письмо или инициирует звонок MikoPBX (с TTS-фразой, если включено голосовое оповещение).</p>
     <h3 style="margin:16px 0 8px">Журнал обзвона по авариям</h3>
     <div class="table-wrap"><table id="alarm-calls-table"><thead><tr><th>Начало (UTC)</th><th>Авария</th><th>Состояние</th><th>Круг</th><th>Попыток</th><th>Кто ответил</th><th>Ответ (UTC)</th><th>Следующая попытка</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <!-- SOURCES -->
+  <section id="tab-sources" class="tab">
+    <div class="head"><h2>Источники данных (ПЛК)</h2><div class="tools"><button id="src-refresh" class="btn ghost">Обновить</button></div></div>
+    <div id="src-status" class="muted" style="margin-bottom:10px"></div>
+    <div class="err hidden" id="src-err"></div>
+    <div class="table-wrap"><table id="src-table"><thead><tr><th>Код</th><th>Название</th><th>Объекты</th><th>Статус</th><th>Последние данные (UTC)</th><th>Heartbeat (UTC)</th><th>Порог, с</th><th>Счётчики</th><th>Последняя ошибка</th><th>Мониторинг</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted" style="margin-top:8px">Мониторинг источников телеметрии (ПЛК): если активный ключ со scope <b>telemetry:write</b> не передаёт принятые данные дольше порога <b>SOURCE_NO_DATA_TIMEOUT_SECONDS</b> (или индивидуального порога источника), поднимается тревога «Нет данных с ПЛК»: событие, уведомление по правилу <b>source</b> и запись в журнале аудита. Повторные проходы не дублируют тревогу; при возобновлении телеметрии, отключении ключа или мониторинга она снимается автоматически. Heartbeat (<b>POST /api/v1/integrations/{код}/heartbeat</b>) подтверждает только связь и не считается данными телеметрии и не снимает тревогу. Секреты и хэши токенов в статусах и счётчиках не хранятся.</p>
   </section>
   <!-- SHIFTS -->
   <section id="tab-shifts" class="tab">

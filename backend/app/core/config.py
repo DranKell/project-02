@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     CONNECTION_ENCRYPTION_KEY: str = ""
 
     # Telemetry
+    # Source monitoring: alert "нет данных с ПЛК" when an active telemetry source has not delivered accepted
+    # samples (and did not send telemetry) for longer than SOURCE_NO_DATA_TIMEOUT_SECONDS. A source may override
+    # the threshold by no_data_timeout_seconds. Heartbeats are tracked separately and never hide missing data.
+    SOURCE_MONITORING_ENABLED: bool = True
+    SOURCE_NO_DATA_TIMEOUT_SECONDS: int = 300
     TELEMETRY_CONNECTION_TIMEOUT_SECONDS: int = 120
     TELEMETRY_ARCHIVE_DAYS: int = 90
     AGGREGATE_INTERVAL_MINUTES: int = 10

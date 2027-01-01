@@ -159,12 +159,20 @@ async def run_background_once(db: AsyncSession, *, use_hub: bool = True, heavy: 
     from app.services.camera_health import run_camera_healthchecks
     from app.services.energy import build_energy_aggregates
     from app.services.skud import auto_close_expired
+    from app.services.source_monitoring import check_sources
     from app.services.telemetry import build_aggregates
     repeats = {"repeated": 0, "stopped": 0}
     try:
         # Repeat reminders for active unacknowledged alarms are enqueued before the outbox pass so that the first
         # repeat call is dialed in the same background iteration.
         repeats = await process_alarm_repeats(db)
+    except Exception:
+        await db.rollback()
+    sources = {"checked": 0, "raised": 0, "resolved": 0, "active": 0}
+    try:
+        # "No data from PLC" alerts are raised/resolved before the outbox pass so the notification request is
+        # delivered in the same background iteration.
+        sources = await check_sources(db)
     except Exception:
         await db.rollback()
     published = await publish_outbox(db, use_hub=use_hub)
@@ -191,4 +199,4 @@ async def run_background_once(db: AsyncSession, *, use_hub: bool = True, heavy: 
     if heavy:
         aggs = await build_aggregates(db)
         eaggs = await build_energy_aggregates(db)
-    return {"outbox_published": published, "deliveries": deliveries, "locks_closed": closed, "aggregates": aggs, "energy_aggregates": eaggs, "alarm_repeats": repeats, "_call_result": call_result, **cameras}
+    return {"outbox_published": published, "deliveries": deliveries, "locks_closed": closed, "aggregates": aggs, "energy_aggregates": eaggs, "alarm_repeats": repeats, "source_monitoring": sources, "_call_result": call_result, **cameras}

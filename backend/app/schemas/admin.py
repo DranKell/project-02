@@ -479,6 +479,13 @@ class ScheduleEntryUpdate(StrictModel):
     note: str | None = Field(default=None, max_length=500)
 
 
+# ---------------- Integration source monitoring ----------------
+class IntegrationSourceUpdate(StrictModel):
+    is_active: bool | None = None
+    monitor_enabled: bool | None = None
+    no_data_timeout_seconds: int | None = Field(default=None, ge=1, le=86400)
+
+
 class AuditRecordOut(ORMModel):
     id: UUID
     actor_id: UUID | None = None

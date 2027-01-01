@@ -22,6 +22,15 @@ from app.services.audit import write_audit
 from app.services.context import client_info, normalize_dt, utcnow
 from app.services.outbox import enqueue_event
 from app.services.skud import apply_states, ingest_access_events
+from app.services.source_monitoring import (
+    mark_auth_failure,
+    mark_error,
+    mark_request,
+    mark_success,
+    record_heartbeat,
+    record_telemetry,
+    resolve_source_alert,
+)
 from app.services.telemetry import ingest_samples
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
@@ -34,7 +43,10 @@ SCOPE_FOR = {
 }
 
 
-async def _auth_source(request: Request, db: AsyncSession, source_code: str, scope: str) -> IntegrationCredential:
+async def _auth_source(request: Request, db: AsyncSession, source_code: str, scope: str | None) -> IntegrationCredential:
+    """Authenticate an integration source by token and count the request (no secrets are ever stored).
+
+    scope=None is used by the heartbeat endpoint: a valid active key is enough, no special scope is required."""
     token = request.headers.get("x-integration-token") or ""
     auth = request.headers.get("authorization", "")
     if not token and auth.lower().startswith("bearer "):
@@ -43,15 +55,30 @@ async def _auth_source(request: Request, db: AsyncSession, source_code: str, sco
     th = hashlib.sha256(token.encode("utf-8")).hexdigest() if token else ""
     ok = bool(cred and cred.is_active and token and th == cred.token_hash)
     if not ok:
-        await write_audit(db, action="integration.auth_failed", entity_type="integration", entity_id=source_code, after={"source_code": source_code, "reason": "invalid_credentials", "ip": request.client.host if request.client else None})
+        if cred is not None:
+            mark_auth_failure(cred, code="INVALID_CREDENTIALS", message="Ошибка аутентификации источника")
+        await write_audit(
+            db, action="integration.auth_failed", entity_type="integration",
+            entity_id=str(cred.id) if cred is not None else source_code,
+            after={"source_code": source_code, "reason": "invalid_credentials", "ip": request.client.host if request.client else None},
+        )
         await db.commit()
         raise SourceAuthError("Ошибка аутентификации источника")
-    if scope not in (cred.scopes or []):
+    mark_request(cred)
+    if scope is not None and scope not in (cred.scopes or []):
+        mark_error(cred, code="SCOPE_FORBIDDEN", message=f"Нет scope {scope}")
+        cred.last_used_at = utcnow()
         await write_audit(db, action="integration.auth_failed", entity_type="integration", entity_id=str(cred.id), after={"source_code": source_code, "reason": "missing_scope", "scope": scope})
         await db.commit()
         raise AppError("У интеграционного ключа нет нужного scope", status_code=403, code="SCOPE_FORBIDDEN")
     cred.last_used_at = utcnow()
     return cred
+
+
+async def _fail_request(db: AsyncSession, cred: IntegrationCredential, *, code: str, message: str) -> None:
+    """Account a failed request after successful authentication and persist the counters before raising."""
+    mark_error(cred, code=code, message=message)
+    await db.commit()
 
 
 async def _bounded_json(request: Request, max_bytes: int) -> bytes:
@@ -93,14 +120,39 @@ async def telemetry_batch(source_code: str, request: Request, idempotency_key: s
     try:
         payload = TelemetryBatchIn.model_validate_json(body)
     except Exception as exc:
+        await _fail_request(db, cred, code="VALIDATION_ERROR", message=f"Некорректный пакет телеметрии ({type(exc).__name__})")
         raise AppError(f"Некорректный пакет телеметрии: {exc}", status_code=422, code="VALIDATION_ERROR")
     if len(payload.samples) > s.MAX_TELEMETRY_BATCH:
+        await _fail_request(db, cred, code="PAYLOAD_TOO_LARGE", message=f"Пакет больше {s.MAX_TELEMETRY_BATCH} отсчётов")
         raise PayloadTooLargeError(f"Пакет больше {s.MAX_TELEMETRY_BATCH} отсчётов")
     bound = await _bound_house_ids(db, cred)
     result = await ingest_samples(db, samples=[x.model_dump() for x in payload.samples], source_code=source_code, bound_house_ids=bound)
+    now = utcnow()
+    record_telemetry(cred, result, now=now)
+    if int(result.get("accepted") or 0) > 0:
+        # Accepted telemetry proves the PLC is delivering data again: resolve the "no data" alert.
+        await resolve_source_alert(db, cred, reason="telemetry_resumed", now=now)
     await _store_idem(db, source_code, "telemetry", idempotency_key, result)
     await db.commit()
     return result
+
+
+@router.post("/{source_code}/heartbeat", summary="Heartbeat источника (подтверждение связи; не заменяет телеметрию)")
+async def source_heartbeat(source_code: str, request: Request, db: AsyncSession = Depends(get_db)):
+    """Liveness check of an integration source: a valid active key is required, no extra scope is needed.
+
+    A heartbeat updates last_heartbeat_at and the heartbeat counter only; it never counts as telemetry data and
+    never resolves the "нет данных с ПЛК" alert."""
+    cred = await _auth_source(request, db, source_code, None)
+    now = utcnow()
+    record_heartbeat(cred, now=now)
+    await db.commit()
+    return {
+        "ok": True,
+        "source_code": cred.code,
+        "received_at": now.isoformat().replace("+00:00", "Z"),
+        "alert_state": cred.alert_state or "ok",
+    }
 
 
 @router.post("/{source_code}/skud/events", summary="Приём событий доступа от контроллера СКУД")
@@ -114,8 +166,10 @@ async def skud_events(source_code: str, request: Request, idempotency_key: str |
     try:
         payload = SkudEventsBatch.model_validate_json(body)
     except Exception as exc:
+        await _fail_request(db, cred, code="VALIDATION_ERROR", message=f"Некорректный пакет событий СКУД ({type(exc).__name__})")
         raise AppError(f"Некорректный пакет событий СКУД: {exc}", status_code=422, code="VALIDATION_ERROR")
     if len(payload.events) > s.MAX_SKUD_BATCH:
+        await _fail_request(db, cred, code="PAYLOAD_TOO_LARGE", message=f"Пакет больше {s.MAX_SKUD_BATCH} событий")
         raise PayloadTooLargeError(f"Пакет больше {s.MAX_SKUD_BATCH} событий")
     bound = await _bound_house_ids(db, cred)
     # Group events by controller (by code or the single controller of a bound house)
@@ -155,6 +209,7 @@ async def skud_events(source_code: str, request: Request, idempotency_key: str |
         totals["results"].extend(res["results"])
         totals["house_ids"].append(str(ctrl.house_id))
     totals["house_ids"] = sorted(set(totals["house_ids"]))
+    mark_success(cred)
     await _store_idem(db, source_code, "skud_events", idempotency_key, totals)
     await db.commit()
     return totals
@@ -171,6 +226,7 @@ async def skud_states(source_code: str, request: Request, idempotency_key: str |
     try:
         payload = SkudStatesBatch.model_validate_json(body)
     except Exception as exc:
+        await _fail_request(db, cred, code="VALIDATION_ERROR", message=f"Некорректный пакет состояний ({type(exc).__name__})")
         raise AppError(f"Некорректный пакет состояний: {exc}", status_code=422, code="VALIDATION_ERROR")
     bound = await _bound_house_ids(db, cred)
     info = client_info(request)
@@ -184,6 +240,7 @@ async def skud_states(source_code: str, request: Request, idempotency_key: str |
             res = await apply_states(db, house_id=hid, controller=ctrls[0], states=states, info=info)
             total += res["updated"]
     result = {"updated": total}
+    mark_success(cred)
     await _store_idem(db, source_code, "skud_states", idempotency_key, result)
     await db.commit()
     return result
@@ -200,6 +257,7 @@ async def camera_states(source_code: str, request: Request, idempotency_key: str
     try:
         payload = CameraStatesBatch.model_validate_json(body)
     except Exception as exc:
+        await _fail_request(db, cred, code="VALIDATION_ERROR", message=f"Некорректный пакет состояний камер ({type(exc).__name__})")
         raise AppError(f"Некорректный пакет состояний камер: {exc}", status_code=422, code="VALIDATION_ERROR")
     bound = await _bound_house_ids(db, cred)
     info = client_info(request)
@@ -231,6 +289,7 @@ async def camera_states(source_code: str, request: Request, idempotency_key: str
         if old != cam.state:
             enqueue_event(db, "camera.status_changed", cam.house_id, {"camera_id": str(cam.id), "code": cam.code, "state": cam.state, "simulated": cam.is_simulated}, now)
     result = {"updated": updated}
+    mark_success(cred)
     await _store_idem(db, source_code, "camera_states", idempotency_key, result)
     await db.commit()
     return result

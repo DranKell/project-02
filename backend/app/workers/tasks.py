@@ -24,9 +24,19 @@ async def _with_db(fn):
 
 @celery_app.task(name="app.workers.tasks.publish_outbox")
 def publish_outbox():
+    from app.services.source_monitoring import check_sources
     from app.workers.outbox_publisher import publish_outbox as _pub
-    # hub.publish fans out to local connections and to Redis pub/sub for all API workers (JOB_RUNNER=celery).
-    return _run(_with_db(lambda db: _pub(db, use_hub=True)))
+
+    async def go(db):
+        # "No data from PLC" alerts are checked before the outbox pass so their notification requests are
+        # published by the same task.
+        try:
+            await check_sources(db)
+        except Exception:
+            await db.rollback()
+        # hub.publish fans out to local connections and to Redis pub/sub for all API workers (JOB_RUNNER=celery).
+        return await _pub(db, use_hub=True)
+    return _run(_with_db(go))
 
 
 @celery_app.task(name="app.workers.tasks.close_expired_locks")

@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
@@ -98,3 +98,24 @@ class IntegrationCredential(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Monitoring of the data source (section 10 of README): heartbeat, last accepted telemetry, error diagnostics.
+    last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_telemetry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    last_error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Request/data counters (no secrets are stored here).
+    request_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    success_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    auth_failure_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    heartbeat_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    telemetry_batches: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    samples_accepted: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    samples_rejected: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Alert "нет данных с ПЛК": state ok | no_data, raised/resolved timestamps.
+    monitor_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    no_data_timeout_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    alert_state: Mapped[str] = mapped_column(String(16), nullable=False, default="ok", server_default="ok")
+    alert_raised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    alert_resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

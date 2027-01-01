@@ -73,6 +73,7 @@
       if (b.dataset.tab === 'people') loadPeople();
       if (b.dataset.tab === 'rules') loadRules();
       if (b.dataset.tab === 'deliveries') loadDeliveries();
+      if (b.dataset.tab === 'sources') loadSources();
       if (b.dataset.tab === 'shifts') loadShifts();
       if (b.dataset.tab === 'audit') loadAudit();
     });
@@ -348,7 +349,8 @@
     call: '',
     warn: 'dispatcher@example.local',
     skud: 'security@example.local',
-    energy: 'energy@example.local'
+    energy: 'energy@example.local',
+    source: 'dispatcher@example.local'
   };
   var rulesCache = [];
   async function loadRules() {
@@ -503,6 +505,45 @@
       loadDeliveries();
     } catch (e) { showErr($('#tn-err'), e); }
   });
+
+  // ---------- SOURCES (мониторинг источников данных / ПЛК) ----------
+  var SOURCE_STATUS = {
+    ok: ['данные поступают', 'ok'],
+    no_data: ['НЕТ ДАННЫХ С ПЛК', 'bad'],
+    disabled: ['ключ отключён', ''],
+    unmonitored: ['не отслеживается', 'warn']
+  };
+  async function loadSources() {
+    hideErr($('#src-err'));
+    try {
+      var data = await api('GET', '/admin/integration-sources');
+      var tb = $('#src-table tbody'); tb.innerHTML = '';
+      var bits = ['Мониторинг источников: ' + (data.monitoring_enabled ? 'включён' : 'выключен') + ', порог по умолчанию ' + (data.default_timeout_seconds || '—') + ' с'];
+      if (data.no_data_count) bits.push('источников без данных с ПЛК: ' + data.no_data_count);
+      $('#src-status').textContent = bits.join(' · ');
+      (data.items || []).forEach(function (s) {
+        var st = SOURCE_STATUS[s.status] || [s.status || '—', ''];
+        var houses = (s.bound_houses || []).map(function (h) { return h.code; }).join(', ') || '—';
+        var c = s.counters || {};
+        var counters = 'запросов: ' + (c.requests || 0) + ' · успешно: ' + (c.success || 0) + ' · ошибок: ' + (c.errors || 0) + ' · отказов аутентификации: ' + (c.auth_failures || 0) + '<div class="muted">heartbeat: ' + (c.heartbeats || 0) + ' · пакетов: ' + (c.telemetry_batches || 0) + ' · принято: ' + (c.samples_accepted || 0) + ' · отклонено: ' + (c.samples_rejected || 0) + '</div>';
+        var last = s.last_telemetry_at ? esc(fmtUtc(s.last_telemetry_at)) + (s.last_telemetry_age_seconds != null ? '<div class="muted">' + esc(s.last_telemetry_age_seconds) + ' с назад</div>' : '') : '<span class="muted">данных не было</span>';
+        var hb = s.last_heartbeat_at ? esc(fmtUtc(s.last_heartbeat_at)) : '<span class="muted">—</span>';
+        var errHtml = s.last_error_code ? '<b>' + esc(s.last_error_code) + '</b><div class="muted">' + esc(fmtUtc(s.last_error_at)) + (s.last_error_message ? ' · ' + esc(s.last_error_message) : '') + '</div>' : '<span class="muted">—</span>';
+        var mon = '<button class="btn sm" data-act="monitor">' + (s.monitor_enabled ? 'Мониторинг вкл.' : 'Мониторинг выкл.') + '</button>';
+        if (!s.is_active) mon += ' <span class="chip bad">ключ отключён</span>';
+        if (s.alert_state === 'no_data') mon += '<div class="muted">тревога с ' + esc(fmtUtc(s.alert_raised_at)) + '</div>';
+        else if (s.alert_resolved_at) mon += '<div class="muted">восстановлено ' + esc(fmtUtc(s.alert_resolved_at)) + '</div>';
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td><b>' + esc(s.code) + '</b><div class="muted">' + esc((s.scopes || []).join(', ')) + '</div></td><td>' + esc(s.name) + '</td><td>' + esc(houses) + '</td><td><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></td><td class="muted">' + last + '</td><td class="muted">' + hb + '</td><td>' + esc(s.timeout_seconds) + '</td><td>' + counters + '</td><td>' + errHtml + '</td><td>' + mon + '</td>';
+        tr.querySelector('[data-act="monitor"]').addEventListener('click', function (s) { return async function () {
+          try { await api('PATCH', '/admin/integration-sources/' + s.id, { monitor_enabled: !s.monitor_enabled }); toast('Мониторинг источника обновлён', 'ok'); loadSources(); } catch (e) { toast(e.message, 'bad'); }
+        }; }(s));
+        tb.appendChild(tr);
+      });
+      if (!(data.items || []).length) tb.innerHTML = '<tr><td colspan="10" class="muted">Интеграционные источники не заведены</td></tr>';
+    } catch (e) { showErr($('#src-err'), e); }
+  }
+  $('#src-refresh').addEventListener('click', loadSources);
 
   // ---------- SHIFTS (приём / передача смены) ----------
   var SH_KIND = { accept: ['Приём смены', 'ok'], handover: ['Передача смены', 'warn'] };

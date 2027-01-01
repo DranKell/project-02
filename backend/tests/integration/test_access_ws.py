@@ -409,8 +409,8 @@ async def test_notification_rules_permissions(client, db):
     from app.services.notifications import ensure_default_rules
     await ensure_default_rules(db)
     r = await client.get("/api/v1/notification-rules", headers=disp["headers"])
-    assert r.status_code == 200 and len(r.json()) == 5
-    assert {x["code"] for x in r.json()} == {"alarm", "call", "warn", "skud", "energy"}
+    assert r.status_code == 200 and len(r.json()) == 6
+    assert {x["code"] for x in r.json()} == {"alarm", "call", "warn", "skud", "energy", "source"}
     rule = r.json()[0]
     payload = {"enabled": False, "recipients": "new@example.local"}
     # Dispatcher and observer cannot change rules; supervisor can
@@ -428,7 +428,7 @@ async def test_notification_rules_permissions(client, db):
     assert (await client.patch(f"/api/v1/notification-rules/{rule['id']}", headers=adm["headers"], json=payload)).status_code == 403
     # Admin manages notification rules through the admin API (admin panel) with the same validation and audit
     ra = await client.get("/api/v1/admin/notification-rules", headers=adm["headers"])
-    assert ra.status_code == 200 and len(ra.json()) == 5 and {x["code"] for x in ra.json()} == {"alarm", "call", "warn", "skud", "energy"}
+    assert ra.status_code == 200 and len(ra.json()) == 6 and {x["code"] for x in ra.json()} == {"alarm", "call", "warn", "skud", "energy", "source"}
     # User tokens cannot access the admin rules API; anonymous -> 401
     assert (await client.get("/api/v1/admin/notification-rules", headers=sup["headers"])).status_code == 403
     assert (await client.get("/api/v1/admin/notification-rules", headers=disp["headers"])).status_code == 403

@@ -21,6 +21,7 @@ DEFAULT_RULES = [
     {"code": "warn", "name": "Предупреждения", "event_type": "warn", "channels": ["email"], "recipients": "dispatcher@example.local", "template": "{title}: {message} · {house}", "throttle_seconds": 60},
     {"code": "skud", "name": "СКУД", "event_type": "skud", "channels": ["email"], "recipients": "security@example.local", "template": "{title}: {message}", "throttle_seconds": 30},
     {"code": "energy", "name": "Энергоэффективность", "event_type": "energy", "channels": ["email"], "recipients": "energy@example.local", "template": "{title}: {message}", "throttle_seconds": 300},
+    {"code": "source", "name": "Источники телеметрии (нет данных с ПЛК)", "event_type": "source", "channels": ["email"], "recipients": "dispatcher@example.local", "template": "{title}: {message} · {house}", "throttle_seconds": 0},
 ]
 
 
@@ -46,9 +47,9 @@ async def create_delivery(db: AsyncSession, *, rule: NotificationRule | None, ho
 async def apply_quiet_hours(db: AsyncSession, delivery: NotificationDelivery, *, now: datetime | None = None, s=None, event_type: str | None = None) -> bool:
     """Defer a non-critical delivery during the quiet window. Return True when it was deferred.
 
-    Alarm notifications (rule.event_type == "alarm") and test sends (rule_id IS NULL) are never deferred:
-    a failure of a critical notification is worse than a late one. The audit record never contains the recipient
-    or the message body.
+    Alarm notifications (rule.event_type == "alarm"), "no data from PLC" source alerts (event_type="source")
+    and test sends (rule_id IS NULL) are never deferred: a failure of a critical notification is worse than a
+    late one. The audit record never contains the recipient or the message body.
     """
     s = s or get_settings()
     if not bool(getattr(s, "NOTIFY_QUIET_HOURS_ENABLED", False)):
@@ -64,7 +65,7 @@ async def apply_quiet_hours(db: AsyncSession, delivery: NotificationDelivery, *,
         if rule is None:
             return False
         event_type = rule.event_type
-    if event_type == "alarm":
+    if event_type in ("alarm", "source"):
         return False
     until = w["until"]
     already = delivery.status == "quiet_hours" and delivery.next_attempt_at is not None and normalize_dt(delivery.next_attempt_at) == until

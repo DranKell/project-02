@@ -2,8 +2,9 @@
 
 The window is configured by NOTIFY_QUIET_HOURS_ENABLED, NOTIFY_QUIET_START and NOTIFY_QUIET_END ("HH:MM") and is
 evaluated in SHIFT_TIMEZONE (the same timezone as the shift schedule). Critical alarm notifications
-(event_type=alarm) and admin test sends (rule_id IS NULL) are never suppressed; warn/skud/energy deliveries are
-deferred until the end of the window (status ``quiet_hours``, ``next_attempt_at`` = window end).
+(event_type=alarm), "no data from PLC" source alerts (event_type=source) and admin test sends (rule_id IS NULL)
+are never suppressed; warn/skud/energy deliveries are deferred until the end of the window (status
+``quiet_hours``, ``next_attempt_at`` = window end).
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from app.core.config import get_settings
 from app.services.context import normalize_dt, utcnow
 
 DEFERRED_EVENT_TYPES = ("warn", "skud", "energy")
-ALWAYS_DELIVERED = ("alarm", "test")
+ALWAYS_DELIVERED = ("alarm", "source", "test")
 
 
 def _tz():
