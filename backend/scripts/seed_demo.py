@@ -35,6 +35,12 @@ DEMO_HOUSES = [
     {"code": "KT-012", "num": "12", "short_name": "Луговая", "name": "Котельная №12 «Луговая»", "address": "ул. Луговая, 22", "lat": 56.790, "lon": 60.730, "map_x": 850, "map_y": 470, "boilers": 2, "turbine": None},
 ]
 
+# Демо-базы расхода газа по счётчику (м³/ч), согласованы с оценкой газа по КПД котлов.
+DEMO_GAS_FLOW_BASES = {
+    "KT-001": 1960, "KT-002": 2330, "KT-003": 1310, "KT-004": 1650, "KT-005": 1420, "KT-006": 2420,
+    "KT-007": 2080, "KT-008": 1380, "KT-009": 1770, "KT-010": 1550, "KT-011": 2240, "KT-012": 1470,
+}
+
 # code, name, unit, decimals, min, warn_low, warn_high, alarm_low, alarm_high, max, base, boiler index (None = house)
 PARAM_TYPES = [
     ("gas_pressure", "Давление газа", "кПа", 2, 1.0, 1.7, 3.4, 1.4, 3.8, 4.4, 2.48, None),
@@ -45,6 +51,9 @@ PARAM_TYPES = [
     ("water_level", "Уровень воды в котле", "%", 0, 15, 33, 76, 25, 82, 95, 56, 0),
     ("draft", "Разрежение в топке", "Па", 0, -90, -68, -20, -76, -12, 0, -42, 0),
     ("flue_temp", "Температура уходящих газов", "°C", 0, 90, 110, 180, 95, 195, 215, 148, 0),
+    # Глобальный параметр учёта: расход газа по счётчику ПЛК (м³/ч). Пороги: нет аварийных (учётная величина) —
+    # warn/alarm совпадают с границами шкалы; используется в разделе «Энергия» (день/час/минуту).
+    ("gas_flow", "Расход газа", "м³/ч", 1, 0, 0, 5000, 0, 5000, 5000, 1960, None),
 ]
 
 DEMO_USERS = [
@@ -86,8 +95,9 @@ async def seed_demo(*, demo_mode: bool | None = None, password: str | None = Non
             for order, (code, name, unit, decimals, mn, wl, wh, al, ah, mx, base, bidx) in enumerate(PARAM_TYPES):
                 target = boilers[bidx] if bidx is not None and bidx < len(boilers) else None
                 bp = target.code if target else "H"
+                base_v = DEMO_GAS_FLOW_BASES.get(hdef["code"], base) if code == "gas_flow" else base
                 p = HouseParameter(house_id=house.id, boiler_id=target.id if target else None, code=code, name=name, unit=unit, data_type="number", decimals=decimals, source_tag=f"{tag_prefix}.{bp}.{code.upper()}",
-                                   min_value=mn, max_value=mx, warn_low=wl, warn_high=wh, alarm_low=al, alarm_high=ah, base_value=base + (0.0 if code in ("draft", "water_level") else 0.0), sort_order=(order + 1) * 10, simulator_mode="simulated")
+                                   min_value=mn, max_value=mx, warn_low=wl, warn_high=wh, alarm_low=al, alarm_high=ah, base_value=base_v + (0.0 if code in ("draft", "water_level") else 0.0), sort_order=(order + 1) * 10, simulator_mode="simulated")
                 db.add(p)
                 await db.flush()
                 db.add(TelemetryCurrent(parameter_id=p.id, house_id=house.id, value=p.base_value, quality="good", state="normal", source="simulator", source_ts=None, received_at=None))

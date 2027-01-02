@@ -281,6 +281,9 @@ class BoilerHouseFullCreate(StrictModel):
                 {"code": "gas_pressure", "name": "Давление газа", "unit": "кПа", "data_type": "number", "decimals": 2,
                  "source_tag": "KT13.GAS.PRESSURE", "min_value": 1.0, "max_value": 4.4, "warn_low": 1.7, "warn_high": 3.4,
                  "alarm_low": 1.4, "alarm_high": 3.8, "base_value": 2.48, "boiler_code": None, "sort_order": 10},
+                {"code": "gas_flow", "name": "Расход газа", "unit": "м³/ч", "data_type": "number", "decimals": 1,
+                 "source_tag": "KT13.H.GAS_FLOW", "min_value": 0, "max_value": 5000, "warn_low": 0, "warn_high": 5000,
+                 "alarm_low": 0, "alarm_high": 5000, "base_value": 1500, "boiler_code": None, "sort_order": 90},
             ],
             "cameras": [
                 {"code": "CAM-B01", "name": "Котёл №1 · общий план", "location": "Котельный зал", "protocol": "rtsp",

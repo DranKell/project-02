@@ -43,7 +43,7 @@ async def dashboard_summary(principal: Principal = Depends(get_user), house_ids:
         "warn": sum(1 for h in items if h["status"] == "warn"), "alarm": sum(1 for h in items if h["status"] == "alarm"),
         "offline": sum(1 for h in items if h["status"] == "offline"),
         "unacked": sum(h["counters"]["unacked"] for h in items),
-        "houses": items, "energy": {"total_electric_kw": nrg["total_electric_kw"], "total_electric_kwh": nrg["total_electric_kwh"], "avg_specific_gas": nrg["avg_specific_gas"]},
+        "houses": items, "energy": {"total_electric_kw": nrg["total_electric_kw"], "total_electric_kwh": nrg["total_electric_kwh"], "avg_specific_gas": nrg["avg_specific_gas"], "total_gas_flow_m3h": nrg["total_gas_flow_m3h"], "total_gas_flow_m3_min": nrg["total_gas_flow_m3_min"], "total_gas_m3_day": nrg["total_gas_m3_day"]},
         "skud": sk, "feed": feed,
     }
 

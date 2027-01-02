@@ -90,6 +90,10 @@ async def house_list_items(db: AsyncSession, houses: list[BoilerHouse], *, now: 
             "status": status, "state": h.state, "last_seen_at": h.last_seen_at, "version": h.version,
             "counters": cnt, "electric_power_kw": e["electric_power_kw"], "power_source": e["power_source"],
             "power_mode": e["power_mode"], "kwh_shift": e["electric_kwh_shift"],
+            "gas_metered": e.get("gas_metered", False), "gas_flow_m3h": e.get("gas_flow_m3h", 0.0),
+            "gas_flow_m3_min": e.get("gas_flow_m3_min", 0.0), "gas_flow_m3_day": e.get("gas_flow_m3_day", 0.0),
+            "gas_m3_day_estimated": e.get("gas_m3_day_estimated", 0.0),
+            "gas_m3h": e.get("gas_m3h", 0.0),
             "turbine": ({"name": b["turbine"].name, "rated_power_kw": b["turbine"].rated_power_kw, "state": b["turbine"].state, "code": b["turbine"].code} if b["turbine"] else None),
         })
     return out
@@ -135,6 +139,9 @@ async def house_detail(db: AsyncSession, house: BoilerHouse, *, now: datetime | 
         "latitude": house.latitude, "longitude": house.longitude, "map_x": house.map_x, "map_y": house.map_y, "timezone": house.timezone,
         "status": status, "state": house.state, "last_seen_at": house.last_seen_at, "version": house.version, "description": house.description,
         "counters": cnt, "electric_power_kw": e["electric_power_kw"], "power_source": e["power_source"], "power_mode": e["power_mode"], "kwh_shift": e["electric_kwh_shift"],
+        "gas_metered": e.get("gas_metered", False), "gas_flow_m3h": e.get("gas_flow_m3h", 0.0),
+        "gas_flow_m3_min": e.get("gas_flow_m3_min", 0.0), "gas_flow_m3_day": e.get("gas_flow_m3_day", 0.0),
+        "gas_m3_day_estimated": e.get("gas_m3_day_estimated", 0.0),
         "turbine": b["turbine"], "boilers": b["boilers"], "parameters": params_out,
         "cameras": [{"id": c.id, "house_id": c.house_id, "code": c.code, "name": c.name, "location": c.location, "protocol": c.protocol, "state": c.state, "last_seen_at": c.last_seen_at, "sort_order": c.sort_order, "simulated": c.is_simulated, "last_check_error": c.last_check_error} for c in cams],
         "access_points": [{"id": a.id, "house_id": a.house_id, "controller_id": a.controller_id, "code": a.code, "name": a.name, "kind": a.kind, "location": a.location, "remote_open_enabled": a.remote_open_enabled, "default_open_seconds": a.default_open_seconds, "connection_state": a.connection_state, "lock_state": a.lock_state, "door_state": a.door_state, "lock_until": a.lock_until, "simulated": a.is_simulated} for a in aps],

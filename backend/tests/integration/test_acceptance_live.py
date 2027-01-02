@@ -115,7 +115,7 @@ async def test_acceptance_flow_live(live):
         r = await c.post("/api/v1/admin/boiler-houses/full", headers=adm_h, json=payload)
         assert r.status_code == 201, r.text
         body = r.json()
-        assert len(body["boilers"]) == 2 and len(body["parameters"]) == 8 and len(body["cameras"]) == 4 and len(body["access_points"]) == 4 and body["turbine"]["code"] == "GTU-200"
+        assert len(body["boilers"]) == 2 and len(body["parameters"]) == 9 and len(body["cameras"]) == 4 and len(body["access_points"]) == 4 and body["turbine"]["code"] == "GTU-200"
         # 4. One /full request: the audit log has exactly one full_create record for the house
         au = (await c.get(f"/api/v1/admin/audit-log?action=boiler_house.full_create&entity_id={body['id']}", headers=adm_h)).json()
         assert au["total"] == 1

@@ -304,7 +304,7 @@ async def test_simulator_generates_values_and_scenarios(client, db, clean_db):
     await db.commit()
     sim = Simulator(seed=1)
     res = await sim.process_tick(db, now=datetime.now(timezone.utc))
-    assert res["accepted"] == 8, res
+    assert res["accepted"] == 9, res  # 8 технологических параметров + глобальный параметр учёта газа gas_flow
     # Threshold violation scenario: the alarm is raised on the next tick and recovers after scenario duration
     now = datetime.now(timezone.utc).replace(microsecond=0)
     sim2 = Simulator(seed=2)

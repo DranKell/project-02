@@ -246,6 +246,13 @@ class HouseEnergyOut(BaseModel):
     plan_pct: float
     electric_power_kw: float
     electric_kwh_shift: float
+    # Учёт газа по счётчику ПЛК (параметр gas_flow, м³/ч): час/минута, накоплено за сутки и прогноз.
+    gas_metered: bool = False
+    gas_flow_m3h: float = 0.0
+    gas_flow_m3_min: float = 0.0
+    gas_flow_m3_day: float = 0.0
+    gas_flow_m3_day_forecast: float = 0.0
+    gas_m3_day_estimated: float = 0.0
     units: list[EnergyUnitOut]
     power_mode: str  # grid | reserve | turbine | mixed
     power_source: str
@@ -260,6 +267,12 @@ class EnergySummaryOut(BaseModel):
     avg_specific_gas: float
     total_gas_m3h: float
     total_thermal_gcalh: float
+    total_gas_flow_m3h: float = 0.0
+    total_gas_flow_m3_min: float = 0.0
+    total_gas_m3_day: float = 0.0
+    total_gas_flow_m3_day_forecast: float = 0.0
+    total_gas_m3_day_estimated: float = 0.0
+    gas_metered_houses: int = 0
     plan_pct: float
     source: str = "calculated"
 

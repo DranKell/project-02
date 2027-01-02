@@ -66,6 +66,36 @@ async def test_energy_summary_sources_turbine_deficit_surplus_kwh(client, db):
     # CSV export includes the source column
     rc = await client.get("/api/v1/energy/export", headers=H)
     assert rc.status_code == 200 and "Источник" in rc.text and "calculated" in rc.text
+    # Gas accounting (global gas_flow parameter, m³/h): per-day accumulation from the meter reading and day/forecast.
+    assert h4["gas_metered"] is True and h4["gas_flow_m3h"] == 1500.0 and abs(h4["gas_flow_m3_min"] - 25.0) < 0.01
+    assert h4["gas_flow_m3_day_forecast"] == 36000.0 and h4["gas_flow_m3_day"] > 0
+    # 00:00 local of the house timezone: the metered day total is 0 right after midnight, then grows with time × reading.
+    from zoneinfo import ZoneInfo
+    from app.services.context import utcnow
+    from app.services.energy import energy_data_for_house
+    tz = ZoneInfo("Asia/Yekaterinburg")
+    now_local = utcnow().astimezone(tz)
+    midnight = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    house_obj = await db.get(BoilerHouse, hid)
+    at_midnight = await energy_data_for_house(db, house_obj, now=midnight.astimezone(timezone.utc))
+    assert at_midnight["gas_flow_m3_day"] == 0.0
+    at_two = await energy_data_for_house(db, house_obj, now=(midnight + timedelta(hours=2)).astimezone(timezone.utc))
+    assert abs(at_two["gas_flow_m3_day"] - 3000.0) < 2.0  # 1500 м³/ч × 2 ч
+    js = (await client.get("/api/v1/energy/summary", headers=H)).json()
+    assert js["total_gas_flow_m3h"] == 1500.0 and js["total_gas_flow_m3_min"] == 25.0 and js["gas_metered_houses"] == 1
+    assert js["total_gas_flow_m3_day_forecast"] == 36000.0 and js["total_gas_m3_day"] > 0
+    rc2 = await client.get("/api/v1/energy/export", headers=H)
+    assert "Расход газа по счётчику, м³/ч" in rc2.text and "Газ накоплено за сутки, м³" in rc2.text
+    # A house without the gas_flow parameter (e.g. created before the parameter existed) is not metered.
+    from app.models.telemetry import HouseParameter
+    p_flow = (await db.execute(select(HouseParameter).where(HouseParameter.house_id == hid, HouseParameter.code == "gas_flow"))).scalar_one()
+    # A cast value is set on the current row so the estimate is not zero (the flow parameter stays for the boiler calc).
+    r_no = await client.delete(f"/api/v1/admin/boiler-houses/{hid}/parameters/{p_flow.id}", headers=adm["headers"])
+    assert r_no.status_code == 200, r_no.text
+    h5 = (await client.get("/api/v1/energy/summary", headers=H)).json()
+    assert h5["gas_metered_houses"] == 0 and h5["total_gas_flow_m3h"] == 0.0
+    assert h5["houses"][0]["gas_metered"] is False and h5["houses"][0]["gas_flow_m3_day"] == 0.0
+    assert h5["houses"][0]["gas_m3_day_estimated"] > 0
 
 
 @pytest.mark.asyncio
@@ -110,7 +140,7 @@ async def test_shift_report_json_csv_and_timezone(client, db):
     rd = await client.get(f"/api/v1/houses/{hid}", headers=disp["headers"])
     assert rd.status_code == 200
     dj = rd.json()
-    assert dj["map_x"] == 640 and len(dj["boilers"]) == 2 and len(dj["parameters"]) == 8 and len(dj["cameras"]) == 4 and len(dj["access_points"]) == 4
+    assert dj["map_x"] == 640 and len(dj["boilers"]) == 2 and len(dj["parameters"]) == 9 and len(dj["cameras"]) == 4 and len(dj["access_points"]) == 4
     assert dj["parameters"][0]["source"] == "simulator" and tz_ok(dj["parameters"][0]["source_ts"])
     # Camera state never exposes secrets
     for secret in ("CAM-SECRET", "rtsp://", "SKUD-SECRET"):
@@ -341,7 +371,8 @@ async def test_seed_admin_and_demo_idempotent(client, db, clean_db, monkeypatch)
     assert (await db.execute(select(func.count()).select_from(BoilerHouse))).scalar_one() == 12
     assert (await db.execute(select(func.count()).select_from(Camera))).scalar_one() == 48
     assert (await db.execute(select(func.count()).select_from(AccessPoint))).scalar_one() == 48
-    assert (await db.execute(select(func.count()).select_from(__import__("app.models.telemetry", fromlist=["HouseParameter"]).HouseParameter))).scalar_one() == 96
+    # 12 котельных × 9 параметров (8 технологических + газовый учёт gas_flow)
+    assert (await db.execute(select(func.count()).select_from(__import__("app.models.telemetry", fromlist=["HouseParameter"]).HouseParameter))).scalar_one() == 108
     # Demo users can log in through the user login and see only assigned houses
     ru = await client.post("/api/v1/auth/user/login", json={"login": "demo.observer", "password": "DemoPass-12345"})
     assert ru.status_code == 200
@@ -353,6 +384,6 @@ async def test_seed_admin_and_demo_idempotent(client, db, clean_db, monkeypatch)
     # Simulator produces telemetry for the demo houses and readiness of the demo object
     from scripts.simulate import run_simulation
     stats = await run_simulation(ticks=1, interval=0, with_skud=True)
-    assert stats["telemetry_ticks"] == 1 and stats["accepted"] >= 96
+    assert stats["telemetry_ticks"] == 1 and stats["accepted"] >= 108
     rd2 = (await client.get("/api/v1/houses", headers={"Authorization": "Bearer " + rd.json()["access_token"]})).json()
     assert all(h["status"] == "normal" for h in rd2), [(h["code"], h["status"]) for h in rd2 if h["status"] != "normal"]

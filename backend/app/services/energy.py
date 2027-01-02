@@ -28,10 +28,14 @@ def _stable_offset(code: str) -> float:
     return float(sum(ord(ch) for ch in code) % 23)
 
 
-def compute_energy(house: BoilerHouse, boilers: list[Boiler], turbine: Turbine | None, params: list[HouseParameter], cur: list[TelemetryCurrent], *, kwh_by_boiler: dict[uuid.UUID, float] | None = None, kwh_total: float | None = None, turbine_kwh: float | None = None, source: str = "calculated", now: datetime | None = None) -> dict:
+def compute_energy(house: BoilerHouse, boilers: list[Boiler], turbine: Turbine | None, params: list[HouseParameter], cur: list[TelemetryCurrent], *, kwh_by_boiler: dict[uuid.UUID, float] | None = None, kwh_total: float | None = None, turbine_kwh: float | None = None, gas_day_m3: float | None = None, source: str = "calculated", now: datetime | None = None) -> dict:
     pm = {p.code: p for p in params}
     cm = {c.parameter_id: c for c in cur}
     flow, flow_base, _ = _param(pm, cm, "flow")
+    # Глобальный параметр учёта газа: расход газа по счётчику ПЛК (м³/ч). Если параметра нет — учёт не ведётся.
+    gas_flow_raw, gas_flow_base, _ = _param(pm, cm, "gas_flow")
+    gas_metered = "gas_flow" in pm
+    gas_flow_h = gas_flow_raw if gas_flow_raw is not None else (gas_flow_base if gas_metered else 0.0)
     supply, supply_base, _ = _param(pm, cm, "supply_temp")
     ret, ret_base, _ = _param(pm, cm, "return_temp")
     flue, flue_base, _ = _param(pm, cm, "flue_temp")
@@ -90,10 +94,15 @@ def compute_energy(house: BoilerHouse, boilers: list[Boiler], turbine: Turbine |
     makeup = 0.45 + (0.15 if house.status in ("warn", "alarm") else 0.0)
     plan = round(q * 24.0, 1)
     fact = round(q * 24.0 * 1.04, 1)
+    # Учёт газа по счётчику ПЛК: за час (м³/ч), за минуту, прогноз за сутки и накоплено за сутки (по агрегатам).
+    gas_flow_day = float(gas_day_m3) if gas_day_m3 is not None else 0.0
     return {
         "house_id": house.id, "code": house.code, "num": "%02d" % (int.from_bytes(house.id.bytes[:2], "big") % 90 + 10),
         "name": house.name, "short_name": house.short_name,
         "thermal_power_gcalh": round(q, 3), "gas_m3h": round(gas_m3h, 1), "specific_gas": round(specific, 2),
+        "gas_metered": gas_metered, "gas_flow_m3h": round(gas_flow_h, 1), "gas_flow_m3_min": round(gas_flow_h / 60.0, 2),
+        "gas_flow_m3_day": round(gas_flow_day, 1), "gas_flow_m3_day_forecast": round(gas_flow_h * 24.0, 1),
+        "gas_m3_day_estimated": round(gas_m3h * 24.0, 1),
         "efficiency_pct": round(efficiency, 1), "makeup_pct": round(makeup, 2), "plan_gcal": plan, "fact_gcal": fact,
         "plan_pct": round(fact / plan * 100.0, 0) if plan > 0 else 0.0,
         "electric_power_kw": round(total_kw, 1),
@@ -142,6 +151,38 @@ async def _shift_kwh(db: AsyncSession, house: BoilerHouse, now: datetime) -> tup
     return per_boiler, total, turb
 
 
+async def _metered_gas_day_m3(db: AsyncSession, house: BoilerHouse, now: datetime) -> float:
+    """Metered gas for the current local day (00:00 in the house timezone).
+
+    The meter reading is ``gas_flow`` (м³/ч, счётчик ПЛК): past closed 10-minute buckets come from
+    EnergyAggregate (sum of metered gas), the current unfinished hour — from the current reading × hours since the last
+    bucket (or since 00:00). Without the ``gas_flow`` parameter the metered total is 0 (учёт не ведётся)."""
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo(house.timezone or "Asia/Yekaterinburg")
+    now_n = normalize_dt(now)
+    local = now_n.astimezone(tz)
+    day_start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    p = (await db.execute(select(HouseParameter).where(HouseParameter.house_id == house.id, HouseParameter.code == "gas_flow"))).scalar_one_or_none()
+    if p is None:
+        return 0.0
+    cur = (await db.execute(select(TelemetryCurrent).where(TelemetryCurrent.parameter_id == p.id))).scalar_one_or_none()
+    if cur is None or cur.value is None or cur.quality == "bad":
+        return 0.0
+    rows = (await db.execute(
+        select(EnergyAggregate.gas_m3, EnergyAggregate.bucket_start).where(EnergyAggregate.house_id == house.id, EnergyAggregate.bucket_start >= day_start, EnergyAggregate.bucket_start < now_n).order_by(EnergyAggregate.bucket_start)
+    )).all()
+    done = sum(float(g or 0.0) for g, _b in rows)
+    if rows:
+        # Закрытые 10-минутные интервалы уже учтены; добавляем только ещё не закрытый «хвост» до начала текущего интервала.
+        from app.services.telemetry import floor_bucket
+
+        current_bucket = floor_bucket(now_n, 600)
+        tail_hours = min(600 / 3600.0, max(0.0, (now_n - current_bucket).total_seconds() / 3600.0))
+        return done + float(cur.value) * tail_hours
+    return float(cur.value) * max(0.0, (now_n - day_start).total_seconds() / 3600.0)
+
+
 async def energy_data_for_house(db: AsyncSession, house: BoilerHouse, *, now: datetime | None = None, source: str = "calculated") -> dict:
     now = normalize_dt(now or utcnow())
     boilers = list((await db.execute(select(Boiler).where(Boiler.house_id == house.id).order_by(Boiler.sort_order, Boiler.code))).scalars().all())
@@ -149,7 +190,8 @@ async def energy_data_for_house(db: AsyncSession, house: BoilerHouse, *, now: da
     params = list((await db.execute(select(HouseParameter).where(HouseParameter.house_id == house.id))).scalars().all())
     cur = list((await db.execute(select(TelemetryCurrent).where(TelemetryCurrent.house_id == house.id))).scalars().all())
     per_boiler, total, turb = await _shift_kwh(db, house, now)
-    return compute_energy(house, boilers, turbine, params, cur, kwh_by_boiler=per_boiler, kwh_total=total, turbine_kwh=turb, source=source, now=now)
+    gas_day = await _metered_gas_day_m3(db, house, now)
+    return compute_energy(house, boilers, turbine, params, cur, kwh_by_boiler=per_boiler, kwh_total=total, turbine_kwh=turb, gas_day_m3=gas_day, source=source, now=now)
 
 
 async def record_house_energy_reading(db: AsyncSession, house: BoilerHouse, *, now: datetime | None = None, source: str = "calculated") -> EnergyReading:
@@ -179,9 +221,18 @@ async def energy_summary(db: AsyncSession, house_ids: list[uuid.UUID], *, now: d
     total_q = sum(i["thermal_power_gcalh"] for i in items)
     plan = sum(i["plan_gcal"] for i in items)
     fact = sum(i["fact_gcal"] for i in items)
+    # Учёт газа по счётчикам ПЛК: час, минута, накоплено за сутки (м³) и прогноз за сутки; объектов с gas_flow.
+    gas_flow_h = sum(i["gas_flow_m3h"] for i in items)
+    gas_day = sum(i["gas_flow_m3_day"] for i in items)
+    gas_forecast = sum(i["gas_flow_m3_day_forecast"] for i in items)
+    gas_estimated_day = sum(i["gas_m3_day_estimated"] for i in items)
+    metered = sum(1 for i in items if i["gas_metered"])
     return {
         "houses": items, "total_electric_kw": round(total_kw, 1), "total_electric_kwh": round(total_kwh, 1),
         "avg_specific_gas": round(avg_specific, 2), "total_gas_m3h": round(total_gas, 1), "total_thermal_gcalh": round(total_q, 3),
+        "total_gas_flow_m3h": round(gas_flow_h, 1), "total_gas_flow_m3_min": round(gas_flow_h / 60.0, 2),
+        "total_gas_m3_day": round(gas_day, 1), "total_gas_flow_m3_day_forecast": round(gas_forecast, 1),
+        "total_gas_m3_day_estimated": round(gas_estimated_day, 1), "gas_metered_houses": metered,
         "plan_pct": round(fact / plan * 100.0, 0) if plan > 0 else 0.0, "source": "calculated",
     }
 
@@ -215,10 +266,12 @@ async def build_energy_aggregates(db: AsyncSession, *, now: datetime | None = No
             data = await energy_data_for_house(db, house, now=bucket + timedelta(seconds=interval), source="calculated")
             hours = interval / 3600.0
             share_sum = sum(b.load_share for b in boilers) or 1.0
+            # Газ: при наличии счётчика (gas_flow) — фактический расход по счётчику за интервал, иначе оценка по КПД.
+            gas_bucket = (data["gas_flow_m3h"] if data["gas_metered"] else data["gas_m3h"]) * hours
             for b in boilers:
                 share = b.load_share / share_sum
                 kw = data["electric_power_kw"] * share * hours
-                db.add(EnergyAggregate(house_id=house.id, boiler_id=b.id, bucket_start=bucket, electric_kwh=kw, thermal_gcal=data["thermal_power_gcalh"] * hours, gas_m3=data["gas_m3h"] * hours, turbine_kwh=(data["turbine"]["generation_kw"] * hours if data["turbine"] else 0.0), sample_count=1, source="calculated", bucket_start_key=bucket.isoformat()))
+                db.add(EnergyAggregate(house_id=house.id, boiler_id=b.id, bucket_start=bucket, electric_kwh=kw, thermal_gcal=data["thermal_power_gcalh"] * hours, gas_m3=gas_bucket * share, turbine_kwh=(data["turbine"]["generation_kw"] * hours if data["turbine"] else 0.0), sample_count=1, source="calculated", bucket_start_key=bucket.isoformat()))
                 created += 1
             bucket += timedelta(seconds=interval)
     await db.commit()

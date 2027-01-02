@@ -30,11 +30,13 @@ async def test_full_creation_commits_parent_and_all_children(client, db):
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["code"] == "KT-013" and body["version"] == 1
-    assert len(body["boilers"]) == 2 and len(body["parameters"]) == 8 and len(body["cameras"]) == 4
+    assert len(body["boilers"]) == 2 and len(body["parameters"]) == 9 and len(body["cameras"]) == 4
+    pcodes = {p["code"] for p in body["parameters"]}
+    assert "gas_flow" in pcodes  # глобальный параметр учёта газа заводится вместе с объектом
     assert body["access_controller"]["code"] == "ACS-01" and len(body["access_points"]) == 4
     assert body["turbine"]["code"] == "GTU-200"
     c = await _counts(db)
-    assert c == {"houses": 1, "boilers": 2, "params": 8, "current": 8, "cameras": 4, "controllers": 1, "points": 4, "turbines": 1}
+    assert c == {"houses": 1, "boilers": 2, "params": 9, "current": 9, "cameras": 4, "controllers": 1, "points": 4, "turbines": 1}
     # Boiler references are resolved through the supplied boiler codes
     bp = (await db.execute(select(HouseParameter).where(HouseParameter.code == "boiler_pressure"))).scalar_one()
     b1 = (await db.execute(select(Boiler).where(Boiler.code == "B01"))).scalar_one()
@@ -122,7 +124,7 @@ async def test_full_creation_reports_duplicate_code_as_conflict(client, db):
     assert dup.status_code == 409
     assert dup.json()["error"]["code"] == "CONFLICT"
     c = await _counts(db)
-    assert c == {"houses": 1, "boilers": 2, "params": 8, "current": 8, "cameras": 4, "controllers": 1, "points": 4, "turbines": 0}
+    assert c == {"houses": 1, "boilers": 2, "params": 9, "current": 9, "cameras": 4, "controllers": 1, "points": 4, "turbines": 0}
 
 
 @pytest.mark.asyncio
@@ -169,7 +171,7 @@ async def test_children_crud_bulk_optimistic_lock_and_soft_delete(client, db):
     rd = await client.delete(f"/api/v1/admin/boiler-houses/{hid}", headers=H)
     assert rd.status_code == 200 and rd.json()["is_deleted"] is True
     c = await _counts(db)
-    assert c["houses"] == 1 and c["params"] == 8 and c["current"] == 8 and c["points"] == 4
+    assert c["houses"] == 1 and c["params"] == 9 and c["current"] == 9 and c["points"] == 4
     db.expire_all()
     house = await db.get(BoilerHouse, uuid.UUID(hid))
     assert house.is_deleted is True

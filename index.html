@@ -130,6 +130,7 @@ body.paused .demo-badge .dot{animation:none; background:var(--dim); box-shadow:n
 
 /* ---------- overview ---------- */
 .stats-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px}
+#energy-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
 .stat{
   display:flex; align-items:center; gap:14px; padding:14px 18px; border-radius:14px;
   background:linear-gradient(180deg,rgba(17,28,41,.9),rgba(10,17,26,.9)); border:1px solid var(--line);
@@ -380,6 +381,12 @@ body.paused #mimic-svg *{animation-play-state:paused !important}
 .sensor-row[data-state="alarm"] .sensor-val{color:#fecaca}
 .sensor-unit{font-size:11px; color:var(--dim)}
 .sensor-norm{margin-left:auto; font-size:11px; color:var(--dim); white-space:nowrap}
+.sensor-row-extra .sensor-dot{background:#f59e0b; box-shadow:0 0 7px rgba(245,158,11,.6)}
+.sensor-row-extra .sensor-state{color:#fcd34d}
+.sensor-row-extra .sensor-fill{background:linear-gradient(90deg,#f59e0b33,#f59e0bcc); opacity:.7}
+.sensor-tag{margin-left:5px; padding:1px 5px; border-radius:5px; font-size:9px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; background:rgba(245,158,11,.16); color:#fcd34d; vertical-align:1px; white-space:nowrap}
+.sensor-sub{min-height:0; margin:-2px 0 4px; font-size:11px; color:#b9cfe0; font-variant-numeric:tabular-nums}
+.sensor-sub:empty{display:none}
 .sensor-bar{position:relative; height:6px; border-radius:6px; background:#152435}
 .sensor-fill{
   position:absolute; inset:0; border-radius:6px; opacity:.6;
@@ -1164,6 +1171,10 @@ body[data-role="observer"] .role-box svg{color:#fcd34d}
 .energy-table td:first-child{text-align:left; font-family:inherit; font-weight:600; color:#e6f2fc}
 .energy-table tr:last-child td{border-bottom:0}
 .energy-table tr:hover td{background:rgba(255,255,255,.025)}
+.energy-table th.th-gas-group{text-align:center; color:#fcd34d; border-left:1px solid rgba(245,158,11,.35); border-right:1px solid rgba(245,158,11,.35); background:rgba(245,158,11,.07)}
+.energy-table td.num-gas-flow{color:#fde68a}
+.energy-table td.strong{font-weight:700; color:#fff}
+.energy-table .gas-na{color:var(--dim); cursor:help}
 .eff-wrap{display:flex; align-items:center; justify-content:flex-end; gap:7px}
 .eff-bar{width:74px; height:6px; border-radius:6px; background:#17283a; overflow:hidden; flex:none}
 .eff-bar i{display:block; height:100%; border-radius:6px; background:linear-gradient(90deg,#f87171,#fbbf24,#34d399)}
@@ -1994,7 +2005,7 @@ body.kiosk .srv-user, body.kiosk .srv-logout, body.kiosk #btn-srv-sync{display:n
         <section class="panel sensors-panel">
           <div class="panel-head">
             <h2>Датчики и пороги</h2>
-            <span class="panel-meta">клик по датчику — открыть график</span>
+            <span class="panel-meta">клик по датчику — открыть график · «Расход газа» — параметр учёта (м³/ч, сутки)</span>
           </div>
           <div id="sensor-list" class="sensor-list"></div>
         </section>
@@ -2634,6 +2645,12 @@ const LEVEL_WORD = { alarm:'Авария', warn:'Внимание', ok:'Норм
 
 /* ======================= data model ======================= */
 const PARAM_KEYS = ['gas_pressure','boiler_pressure','supply_temp','return_temp','flow','water_level','draft','flue_temp'];
+// Дополнительные параметры с собственной шкалой (не входят в аварийную классификацию PARAM_KEYS, но
+// отображаются в «Датчики и пороги» и на графиках: расход газа, учёт газа).
+const EXTRA_PARAM_KEYS = ['gas_flow'];
+const ALL_PARAM_KEYS = PARAM_KEYS.concat(EXTRA_PARAM_KEYS);
+// Демо-базы расхода газа (м³/ч), согласованы с оценкой energyMetrics: gas = Q × 116,3 / КПД.
+const GAS_FLOW_BASES = { severnaya: 1960, centralnaya: 2330, yuzhnaya: 1310, vostochnaya: 1650, shkolnaya: 1420, vokzalnaya: 2420, bolnichnaya: 2080, zarechnaya: 1380, stroiteley: 1770, tekstil: 1550, solnechnaya: 2240, lugovaya: 1470 };
 
 const PARAMS = {
   gas_pressure:    { name:'Давление газа',          short:'Газ',        unit:'кПа', decimals:2, min:1.0,  max:4.4,  warnLow:1.7,  warnHigh:3.4,  alarmLow:1.4,  alarmHigh:3.8,  sigma:0.035, color:'#fbbf24' },
@@ -2643,38 +2660,43 @@ const PARAMS = {
   flow:            { name:'Расход воды',             short:'Расход',     unit:'т/ч', decimals:1, min:60,   max:210,  warnLow:95,   warnHigh:180,  alarmLow:80,   alarmHigh:190,  sigma:1.7,   color:'#60a5fa' },
   water_level:     { name:'Уровень воды в котле',    short:'Уровень',    unit:'%',   decimals:0, min:15,   max:95,   warnLow:33,   warnHigh:76,   alarmLow:25,   alarmHigh:82,   sigma:0.75,  color:'#22d3ee' },
   draft:           { name:'Разрежение в топке',      short:'Разрежение', unit:'Па',  decimals:0, min:-90,  max:0,    warnLow:-68,  warnHigh:-20,  alarmLow:-76,  alarmHigh:-12,  sigma:1.3,   color:'#a78bfa' },
-  flue_temp:       { name:'Темп. уходящих газов',    short:'Уход. газы', unit:'°C',  decimals:0, min:90,   max:215,  warnLow:110,  warnHigh:180,  alarmLow:95,   alarmHigh:195,  sigma:1.6,   color:'#fb923c' }
+  flue_temp:       { name:'Темп. уходящих газов',    short:'Уход. газы', unit:'°C',  decimals:0, min:90,   max:215,  warnLow:110,  warnHigh:180,  alarmLow:95,   alarmHigh:195,  sigma:1.6,   color:'#fb923c' },
+  // Расход газа по счётчику ПЛК (м³/ч): учитывается в разделе «Энергия» (день/час/минуту, накопление за сутки),
+  // показывается в «Датчики и пороги». Аварийных порогов в демо по умолчанию нет (min=0, max — шкала графика).
+  gas_flow:        { name:'Расход газа',             short:'Газ, м³/ч',  unit:'м³/ч', decimals:1, min:0,   max:5000, warnLow:0,    warnHigh:5000, alarmLow:0,    alarmHigh:5000, sigma:6.0,   color:'#f59e0b', extra:true, noClass:true }
 };
 
 const HOUSE_DEFS = [
   { id:'severnaya',   num:'01', name:'Котельная №1 «Северная»',   short:'Северная',   address:'промзона Северная, 12', unitCount:2, turbine:{ name:'ГТУ-200', power:200 },
-    bases:{ gas_pressure:2.48, boiler_pressure:0.62, supply_temp:94.2, return_temp:60.8, flow:142, water_level:56, draft:-42, flue_temp:148 } },
+    bases:{ gas_pressure:2.48, boiler_pressure:0.62, supply_temp:94.2, return_temp:60.8, flow:142, water_level:56, draft:-42, flue_temp:148, gas_flow:1960 } },
   { id:'centralnaya', num:'02', name:'Котельная №2 «Центральная»', short:'Центральная', address:'ул. Заводская, 3', unitCount:3,
-    bases:{ gas_pressure:2.55, boiler_pressure:0.66, supply_temp:98.5, return_temp:63.4, flow:168, water_level:61, draft:-38, flue_temp:156 } },
+    bases:{ gas_pressure:2.55, boiler_pressure:0.66, supply_temp:98.5, return_temp:63.4, flow:168, water_level:61, draft:-38, flue_temp:156, gas_flow:2330 } },
   { id:'yuzhnaya',    num:'03', name:'Котельная №3 «Южная»',      short:'Южная',      address:'мкр. Южный, 27', unitCount:2,
-    bases:{ gas_pressure:2.42, boiler_pressure:0.58, supply_temp:88.4, return_temp:57.2, flow:96,  water_level:52, draft:-45, flue_temp:141 } },
+    bases:{ gas_pressure:2.42, boiler_pressure:0.58, supply_temp:88.4, return_temp:57.2, flow:96,  water_level:52, draft:-45, flue_temp:141, gas_flow:1310 } },
   { id:'vostochnaya', num:'04', name:'Котельная №4 «Восточная»',  short:'Восточная',  address:'ул. Энергетиков, 8', unitCount:2,
-    bases:{ gas_pressure:2.51, boiler_pressure:0.60, supply_temp:91.6, return_temp:59.1, flow:121, water_level:58, draft:-41, flue_temp:144 } },
+    bases:{ gas_pressure:2.51, boiler_pressure:0.60, supply_temp:91.6, return_temp:59.1, flow:121, water_level:58, draft:-41, flue_temp:144, gas_flow:1650 } },
   { id:'shkolnaya',   num:'05', name:'Котельная №5 «Школьная»',   short:'Школьная',   address:'ул. Школьная, 14', unitCount:2,
-    bases:{ gas_pressure:2.38, boiler_pressure:0.55, supply_temp:86.5, return_temp:55.4, flow:104, water_level:47, draft:-49, flue_temp:134 } },
+    bases:{ gas_pressure:2.38, boiler_pressure:0.55, supply_temp:86.5, return_temp:55.4, flow:104, water_level:47, draft:-49, flue_temp:134, gas_flow:1420 } },
   { id:'vokzalnaya',  num:'06', name:'Котельная №6 «Вокзальная»', short:'Вокзальная', address:'Привокзальная пл., 2', unitCount:3, turbine:{ name:'ГТУ-800', power:800 },
-    bases:{ gas_pressure:2.60, boiler_pressure:0.69, supply_temp:101.8, return_temp:66.2, flow:173, water_level:67, draft:-33, flue_temp:167 } },
+    bases:{ gas_pressure:2.60, boiler_pressure:0.69, supply_temp:101.8, return_temp:66.2, flow:173, water_level:67, draft:-33, flue_temp:167, gas_flow:2420 } },
   { id:'bolnichnaya', num:'07', name:'Котельная №7 «Больничный городок»', short:'Больничная', address:'ул. Медиков, 5', unitCount:3,
-    bases:{ gas_pressure:2.44, boiler_pressure:0.64, supply_temp:96.3, return_temp:61.7, flow:151, water_level:59, draft:-40, flue_temp:152 } },
+    bases:{ gas_pressure:2.44, boiler_pressure:0.64, supply_temp:96.3, return_temp:61.7, flow:151, water_level:59, draft:-40, flue_temp:152, gas_flow:2080 } },
   { id:'zarechnaya',  num:'08', name:'Котельная №8 «Заречная»',   short:'Заречная',   address:'ул. Заречная, 41', unitCount:2,
-    bases:{ gas_pressure:2.36, boiler_pressure:0.53, supply_temp:84.7, return_temp:54.1, flow:101, water_level:45, draft:-52, flue_temp:131 } },
+    bases:{ gas_pressure:2.36, boiler_pressure:0.53, supply_temp:84.7, return_temp:54.1, flow:101, water_level:45, draft:-52, flue_temp:131, gas_flow:1380 } },
   { id:'stroiteley',  num:'09', name:'Котельная №9 «Строителей»', short:'Строителей', address:'пр-т Строителей, 19', unitCount:2,
-    bases:{ gas_pressure:2.52, boiler_pressure:0.61, supply_temp:92.8, return_temp:59.9, flow:129, water_level:57, draft:-43, flue_temp:146 } },
+    bases:{ gas_pressure:2.52, boiler_pressure:0.61, supply_temp:92.8, return_temp:59.9, flow:129, water_level:57, draft:-43, flue_temp:146, gas_flow:1770 } },
   { id:'tekstil',     num:'10', name:'Котельная №10 «Текстильщиков»', short:'Текстильная', address:'ул. Фабричная, 7', unitCount:2,
-    bases:{ gas_pressure:2.47, boiler_pressure:0.59, supply_temp:90.1, return_temp:58.3, flow:114, water_level:53, draft:-46, flue_temp:139 } },
+    bases:{ gas_pressure:2.47, boiler_pressure:0.59, supply_temp:90.1, return_temp:58.3, flow:114, water_level:53, draft:-46, flue_temp:139, gas_flow:1550 } },
   { id:'solnechnaya', num:'11', name:'Котельная №11 «Солнечная»', short:'Солнечная',  address:'мкр. Солнечный, 3', unitCount:3,
-    bases:{ gas_pressure:2.57, boiler_pressure:0.67, supply_temp:99.4, return_temp:64.3, flow:162, water_level:64, draft:-36, flue_temp:161 } },
+    bases:{ gas_pressure:2.57, boiler_pressure:0.67, supply_temp:99.4, return_temp:64.3, flow:162, water_level:64, draft:-36, flue_temp:161, gas_flow:2240 } },
   { id:'lugovaya',    num:'12', name:'Котельная №12 «Луговая»',   short:'Луговая',    address:'ул. Луговая, 22', unitCount:2,
-    bases:{ gas_pressure:2.41, boiler_pressure:0.56, supply_temp:87.6, return_temp:56.5, flow:108, water_level:49, draft:-50, flue_temp:137 } }
+    bases:{ gas_pressure:2.41, boiler_pressure:0.56, supply_temp:87.6, return_temp:56.5, flow:108, water_level:49, draft:-50, flue_temp:137, gas_flow:1470 } }
 ];
 const HOUSES = HOUSE_DEFS.map((h, idx) => ({
   ...h, idx, params:{}, incident:null, scenarioIdx:0, status:'normal',
   units:[], totalKwh:0, lastEnergyT:0,
+  // Учёт газа: накоплено за текущие сутки (м³), последняя метка накопления; сбрасывается в 00:00.
+  gasDay:0, gasDayKey:'', lastGasT:0,
   turbine: h.turbine ? { ...h.turbine, state:'reserve', kwh:0 } : null
 }));
 
@@ -2875,12 +2897,57 @@ function initSim() {
       if (classify(p, v) !== 'normal') { v = base; seeded.pts[seeded.pts.length - 1].v = base; }
       h.params[k] = { key:k, base, value:v, state:classify(p, v), history:seeded.pts };
     }
+    // Дополнительные параметры (расход газа): без аварийной классификации, база из GAS_FLOW_BASES.
+    for (const k of EXTRA_PARAM_KEYS) {
+      const p = PARAMS[k];
+      const base = h.bases[k] != null ? h.bases[k] : (GAS_FLOW_BASES[h.id] != null ? GAS_FLOW_BASES[h.id] : 1500);
+      const seeded = seedHistory(base, p, now);
+      h.params[k] = { key:k, base, value:seeded.last, state:'normal', history:seeded.pts };
+    }
+    // Учёт газа за сутки: к текущему времени накоплено примерно средний расход × часы с начала суток.
+    h.gasDay = gasDayAccrued(h, now);
+    h.gasDayKey = dayKeyOf(now);
+    h.lastGasT = now;
   }
   initUnits();
 }
+function dayKeyOf(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+}
+function dayStart(ts) {
+  const d = new Date(ts);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+function gasFlowOf(h) {
+  const st = h.params && h.params.gas_flow;
+  if (st && isFinite(st.value)) return Math.max(0, st.value);
+  // В серверном режиме детальный параметр gas_flow может прийти в списке /houses (gas_flow_m3h) — не сбрасываем в 0.
+  if (h.gasServerFlow != null && isFinite(h.gasServerFlow)) return Math.max(0, h.gasServerFlow);
+  return 0;
+}
+// Демо-накопление за сутки: базовая оценка расхода (по энергорасчёту) × часы с начала суток × 0,96..1,07 (детерминированно).
+function gasDayAccrued(h, now) {
+  const d = new Date(now);
+  const dayKey = dayKeyOf(now);
+  const rnd = mulberry32(strSeed('gasday:' + h.id + ':' + dayKey));
+  const hours = Math.max(0, (now - dayStart(now)) / 3600000);
+  const base = h.bases.gas_flow != null ? h.bases.gas_flow : 1500;
+  return Math.max(0, base * hours * (0.96 + rnd() * 0.11));
+}
+function accrueGas(h, now) {
+  // Учёт газа ведётся локально только в демо-режиме; в серверном режиме значение за сутки приходит с сервера (gas_m3_day).
+  const dtH = clamp(now - (h.lastGasT || now), 0, 5000) / 3600000;
+  h.lastGasT = now;
+  const key = dayKeyOf(now);
+  if (h.gasDayKey !== key) { h.gasDay = 0; h.gasDayKey = key; }
+  if (dtH <= 0 || SERVER_MODE) return;
+  h.gasDay = (h.gasDay || 0) + gasFlowOf(h) * dtH;
+}
 
 function trimHistories(cutoff) {
-  for (const h of HOUSES) for (const k of PARAM_KEYS) {
+  for (const h of HOUSES) for (const k of ALL_PARAM_KEYS) {
+    if (!h.params[k]) continue;
     const arr = h.params[k].history;
     let i = 0;
     while (i < arr.length - 2 && arr[i].t < cutoff) i++;
@@ -2891,7 +2958,7 @@ function trimHistories(cutoff) {
 function simTick() {
   const now = Date.now();
   if (state.paused) {
-    for (const h of HOUSES) h.lastEnergyT = now;
+    for (const h of HOUSES) { h.lastEnergyT = now; h.lastGasT = now; }
     notifyTick(now);
     const changed = skudTick(now, true);
     if (changed || skudAnyActive()) renderLive(now);
@@ -2919,6 +2986,16 @@ function simTick() {
         handleTransition(h, k, prev, ns, now);
       }
     }
+    // Дополнительные параметры (расход газа): плавный дрейф вокруг базового значения без аварий.
+    for (const k of EXTRA_PARAM_KEYS) {
+      const p = PARAMS[k], st = h.params[k];
+      if (!st) continue;
+      let v = st.value + (st.base - st.value) * 0.07 + (Math.random() - 0.5) * 2 * p.sigma;
+      v = clamp(v, Math.max(p.min, st.base * 0.86), Math.min(p.max, st.base * 1.14));
+      st.value = v; st.state = 'normal';
+      st.history.push({ t: now, v });
+    }
+    accrueGas(h, now);
     accrueEnergy(h, now);
     h.status = worstState(h);
   }
@@ -3356,24 +3433,49 @@ function pctInParam(p, v) {
   return clamp((v - p.min) / (p.max - p.min) * 100, 0, 100);
 }
 
+function fmtIntRu(v, dec = 0) {
+  const n = Number(v);
+  if (!isFinite(n)) return '—';
+  return n.toLocaleString('ru-RU', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+// Сводка учёта газа объекта (раздел «Энергия» и карточка датчика): расход за сутки/час/минуту и накоплено за сутки.
+function gasFlowMetrics(h) {
+  const flowH = gasFlowOf(h);                         // м³/ч — текущий расход по счётчику ПЛК
+  // Накоплено за сутки: с сервера (газовый учёт), иначе локальное накопление (демо/сервер без учёта газа).
+  const flowDay = h.gasServer && h.gasFlowDayServer != null ? h.gasFlowDayServer
+    : (h.gasDay != null ? h.gasDay : gasDayAccrued(h, Date.now()));
+  return {
+    flowH,
+    flowMin: flowH / 60,
+    flowDay,
+    dayKey: h.gasDayKey || dayKeyOf(Date.now()),
+  };
+}
+function hasParam(h, k) { return !!(h.params && h.params[k]); }
+
 function renderSensors(h) {
   const box = $('#sensor-list');
   box.innerHTML = '';
   sensorRefs = {};
-  for (const k of PARAM_KEYS) {
+  const keys = PARAM_KEYS.concat(EXTRA_PARAM_KEYS.filter(k => hasParam(h, k)));
+  for (const k of keys) {
     const p = PARAMS[k];
-    const p1 = pctInParam(p, p.alarmLow).toFixed(3), p2 = pctInParam(p, p.warnLow).toFixed(3);
-    const p3 = pctInParam(p, p.warnHigh).toFixed(3), p4 = pctInParam(p, p.alarmHigh).toFixed(3);
+    const extra = !!p.extra;
+    const p1 = extra ? 0 : pctInParam(p, p.alarmLow).toFixed(3), p2 = extra ? 0 : pctInParam(p, p.warnLow).toFixed(3);
+    const p3 = extra ? 100 : pctInParam(p, p.warnHigh).toFixed(3), p4 = extra ? 100 : pctInParam(p, p.alarmHigh).toFixed(3);
     const row = document.createElement('button');
     row.type = 'button';
-    row.className = 'sensor-row';
+    row.className = 'sensor-row' + (extra ? ' sensor-row-extra' : '');
     row.dataset.param = k;
     row.dataset.state = 'normal';
     row.title = 'Открыть график: ' + p.name;
+    const norm = extra
+      ? `<span class="sensor-norm sensor-norm-extra">шкала ${fmtVal(p, p.min)}–${fmtIntRu(p.max)} ${p.unit}</span>`
+      : `<span class="sensor-norm">норма ${fmtVal(p, p.warnLow)}–${fmtVal(p, p.warnHigh)} ${p.unit}</span>`;
     row.innerHTML =
-      `<div class="sensor-top"><span class="sensor-dot"></span><span class="sensor-name">${esc(p.name)}</span><span class="sensor-state">норма</span></div>` +
-      `<div class="sensor-mid"><span class="sensor-val">--</span><span class="sensor-unit">${p.unit}</span>` +
-      `<span class="sensor-norm">норма ${fmtVal(p, p.warnLow)}–${fmtVal(p, p.warnHigh)} ${p.unit}</span></div>` +
+      `<div class="sensor-top"><span class="sensor-dot"></span><span class="sensor-name">${esc(p.name)}${extra ? ' <span class="sensor-tag" title="Расход по счётчику ПЛК: используется в разделе «Энергия» для учёта газа за сутки, час и минуту">учёт газа</span>' : ''}</span><span class="sensor-state">${extra ? 'учёт' : 'норма'}</span></div>` +
+      `<div class="sensor-mid"><span class="sensor-val">--</span><span class="sensor-unit">${p.unit}</span>${norm}</div>` +
+      `<div class="sensor-sub" data-sensor-sub></div>` +
       `<div class="sensor-bar"><div class="sensor-fill" style="--p1:${p1}%;--p2:${p2}%;--p3:${p3}%;--p4:${p4}%"></div>` +
       `<div class="sensor-marker" style="left:50%"></div></div>`;
     row.addEventListener('click', () => {
@@ -3382,19 +3484,32 @@ function renderSensors(h) {
       navigate(`#/house/${h.id}/charts`);
     });
     box.appendChild(row);
-    sensorRefs[k] = { row, val: $('.sensor-val', row), marker: $('.sensor-marker', row), stateEl: $('.sensor-state', row) };
+    sensorRefs[k] = { row, val: $('.sensor-val', row), marker: $('.sensor-marker', row), stateEl: $('.sensor-state', row), sub: $('[data-sensor-sub]', row) };
   }
+  sensorRefs._house = h.id;
+  sensorRefs._keys = keys.join(',');
 }
 
 function updateSensors(h) {
-  for (const k of PARAM_KEYS) {
+  // Список датчиков перестраиваем, если состав параметров изменился (например, газовый учёт пришёл с сервера
+  // и переключил объект на газовый параметр) — иначе просто обновляем значения.
+  const wantKeys = PARAM_KEYS.concat(EXTRA_PARAM_KEYS.filter(k => hasParam(h, k))).join(',');
+  if (sensorRefs._house !== h.id || sensorRefs._keys !== wantKeys) { sensorRefs = {}; renderSensors(h); }
+  for (const k of ALL_PARAM_KEYS) {
     const refs = sensorRefs[k];
-    if (!refs) continue;
+    if (!refs || !h.params[k]) continue;
     const p = PARAMS[k], st = h.params[k];
     refs.row.dataset.state = st.state;
-    refs.val.textContent = fmtVal(p, st.value);
+    refs.val.textContent = p.extra ? fmtIntRu(st.value, 0) : fmtVal(p, st.value);
     refs.marker.style.left = pctInParam(p, st.value).toFixed(2) + '%';
-    refs.stateEl.textContent = STATE_WORD[st.state];
+    if (p.extra) {
+      const gm = gasFlowMetrics(h);
+      refs.stateEl.textContent = 'учёт';
+      if (refs.sub) refs.sub.textContent = `за сутки ${fmtIntRu(gm.flowDay)} м³ · ${fmtIntRu(gm.flowMin, 1)} м³/мин · за час ≈ ${fmtIntRu(gm.flowH)} м³`;
+    } else {
+      refs.stateEl.textContent = STATE_WORD[st.state];
+      if (refs.sub && refs.sub.dataset.filled) { refs.sub.textContent = ''; refs.sub.dataset.filled = ''; }
+    }
   }
 }
 
@@ -3599,14 +3714,15 @@ function periodLabel(ms) {
 }
 
 function buildChartUi(h) {
-  $('#chart-chips').innerHTML = PARAM_KEYS.map(k =>
+  const keys = PARAM_KEYS.concat(EXTRA_PARAM_KEYS.filter(k => hasParam(h, k)));
+  $('#chart-chips').innerHTML = keys.map(k =>
     `<button class="chip-btn" type="button" data-param="${k}" data-state="normal"><i style="background:${PARAMS[k].color}"></i>${esc(PARAMS[k].short)}</button>`
   ).join('');
 
   const list = $('#chart-param-list');
   list.innerHTML = '';
   paramListRefs = {};
-  for (const k of PARAM_KEYS) {
+  for (const k of keys) {
     const p = PARAMS[k];
     const row = document.createElement('button');
     row.type = 'button';
@@ -3655,11 +3771,11 @@ function renderChartLive(now = Date.now()) {
   $$('#chart-chips .chip-btn').forEach(b => {
     const k = b.dataset.param;
     b.classList.toggle('active', k === key);
-    b.dataset.state = h.params[k].state;
+    b.dataset.state = h.params[k] ? h.params[k].state : 'normal';
   });
-  for (const k of PARAM_KEYS) {
+  for (const k of ALL_PARAM_KEYS) {
     const r = paramListRefs[k];
-    if (!r) continue;
+    if (!r || !h.params[k]) continue;
     const pr = h.params[k];
     r.row.dataset.state = pr.state;
     r.row.classList.toggle('active', k === key);
@@ -3676,8 +3792,15 @@ function renderChartLive(now = Date.now()) {
   $('#st-avg').innerHTML = pts.length ? wrapUnit(sum / pts.length) : '—';
   $('#st-max').innerHTML = pts.length ? wrapUnit(mx) : '—';
   $('#stats-meta').textContent = `${p.short} · ${periodLabel(state.chartPeriod)}`;
-  $('#st-warn-band').textContent = `${fmtVal(p, p.warnLow)} – ${fmtVal(p, p.warnHigh)} ${p.unit}`;
-  $('#st-alarm-band').innerHTML = `&lt; ${fmtVal(p, p.alarmLow)} или &gt; ${fmtVal(p, p.alarmHigh)} ${p.unit}`;
+  if (p.extra) {
+    // Расход газа — параметр учёта: порогов аварийной классификации нет, показываем сводку учёта.
+    const gm = gasFlowMetrics(h);
+    $('#st-warn-band').textContent = 'учёт газа · порогов нет: ' + fmtIntRu(p.min) + '–' + fmtIntRu(p.max) + ' ' + p.unit;
+    $('#st-alarm-band').textContent = `за сутки ${fmtIntRu(gm.flowDay)} м³ · за час ≈ ${fmtIntRu(gm.flowH)} м³ · за минуту ${fmtIntRu(gm.flowMin, 1)} м³`;
+  } else {
+    $('#st-warn-band').textContent = `${fmtVal(p, p.warnLow)} – ${fmtVal(p, p.warnHigh)} ${p.unit}`;
+    $('#st-alarm-band').innerHTML = `&lt; ${fmtVal(p, p.alarmLow)} или &gt; ${fmtVal(p, p.alarmHigh)} ${p.unit}`;
+  }
 
   drawChart(now);
 }
@@ -3747,10 +3870,12 @@ function drawChart(now = Date.now()) {
     ctx.fillText(label + ' ' + fmtVal(p, val), l + 8, y - 4);
     ctx.restore();
   };
-  drawTh(p.alarmLow, '#f87171', [6, 4], 'АВАРИЯ');
-  drawTh(p.alarmHigh, '#f87171', [6, 4], 'АВАРИЯ');
-  drawTh(p.warnLow, '#fbbf24', [3, 4], 'ПРЕДУПР.');
-  drawTh(p.warnHigh, '#fbbf24', [3, 4], 'ПРЕДУПР.');
+  if (!p.extra) {
+    drawTh(p.alarmLow, '#f87171', [6, 4], 'АВАРИЯ');
+    drawTh(p.alarmHigh, '#f87171', [6, 4], 'АВАРИЯ');
+    drawTh(p.warnLow, '#fbbf24', [3, 4], 'ПРЕДУПР.');
+    drawTh(p.warnHigh, '#fbbf24', [3, 4], 'ПРЕДУПР.');
+  }
 
   ctx.save();
   ctx.beginPath(); ctx.rect(l, t, pw, ph); ctx.clip();
@@ -3797,9 +3922,10 @@ function drawChart(now = Date.now()) {
     if (tip) {
       const hv = classify(p, best.v);
       const hc = hv === 'alarm' ? '#f87171' : hv === 'warn' ? '#fbbf24' : '#34d399';
+      const stateTxt = p.extra ? 'учёт' : STATE_WORD[hv];
       tip.innerHTML = `<div class="tt-time">${fmtTime(new Date(best.t))}</div>` +
-        `<div><span class="tt-val" style="color:${seriesColor}">${fmtVal(p, best.v)}</span><span class="tt-unit">${p.unit}</span>` +
-        `<span class="tt-state" style="color:${hc}">${STATE_WORD[hv]}</span></div>`;
+        `<div><span class="tt-val" style="color:${seriesColor}">${p.extra ? fmtIntRu(best.v, 0) : fmtVal(p, best.v)}</span><span class="tt-unit">${p.unit}</span>` +
+        `<span class="tt-state" style="color:${hc}">${stateTxt}</span></div>`;
       tip.hidden = false;
       const tw = tip.offsetWidth || 150, th = tip.offsetHeight || 48;
       let tx = hx + 14;
@@ -7701,7 +7827,14 @@ function energyMetrics(h) {
   const progress = clamp(0.96 + rnd() * 0.09 - (dayOfYear % 7 === 0 ? 0.08 : 0), 0.86, 1.08);
   const fact = Math.max(1, Math.round(plan * progress));
   const ps = housePowerSupply(h);
-  return { q, gas, specific, eff, makeup, dT, plan, fact, pct: plan > 0 ? fact / plan * 100 : 0, elec: ps.total, ks: h.totalKwh, ps };
+  // Учёт газа по счётчику ПЛК: текущий расход (м³/ч → минута, час), накоплено за сутки (м³) и оценка за сутки по счётчику.
+  const gm = gasFlowMetrics(h);
+  const gasMetered = hasParam(h, 'gas_flow');
+  return {
+    q, gas, specific, eff, makeup, dT, plan, fact, pct: plan > 0 ? fact / plan * 100 : 0, elec: ps.total, ks: h.totalKwh, ps,
+    gasFlowH: gm.flowH, gasFlowMin: gm.flowMin, gasFlowDay: gm.flowDay, gasMetered,
+    gasDayForecast: gasMetered ? gm.flowH * 24 : gas * 24,
+  };
 }
 function powerTagHtml(h) {
   const ps = housePowerSupply(h);
@@ -7805,12 +7938,20 @@ function renderEnergy(now = Date.now()) {
   const sumFact = met.reduce((a, x) => a + x.m.fact, 0);
   const planPct = sumPlan > 0 ? sumFact / sumPlan * 100 : 0;
   const above = met.filter(x => x.m.specific > 129.5).length;
+  // Учёт газа: сумма показаний счётчиков газа ПЛК по всем объектам (м³/ч, м³/мин, накоплено за сутки).
+  const sumGasFlow = met.reduce((a, x) => a + x.m.gasFlowH, 0);
+  const sumGasDay = met.reduce((a, x) => a + x.m.gasFlowDay, 0);
+  const meteredN = met.filter(x => x.m.gasMetered).length;
+  const sumElecKw = met.reduce((a, x) => a + x.m.elec, 0);
+  const sumElecKwh = met.reduce((a, x) => a + x.m.ks, 0);
   const kpi = $('#energy-kpis');
   if (kpi) {
     kpi.innerHTML =
       `<div class="stat ${avgSpec <= 129.5 ? 'stat-normal' : 'stat-warn'}"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c1.5 3-3 4.5-3 8a3 3 0 0 0 6 0c0-1.2-.5-2.2-1-3 2.4 1.3 4 3.6 4 6a6 6 0 0 1-12 0c0-4.6 4.6-6.8 6-11Z"/></svg></div><div><div class="stat-label">Средний удельный расход газа</div><div class="stat-num">${avgSpec.toFixed(1)} <small>м³/Гкал</small></div><div class="stat-sub">цель ≤ 129,5 · объектов выше цели: ${above}</div></div></div>` +
       `<div class="stat stat-accent"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 8h14M7 21h10"/><circle cx="12" cy="12" r="3"/></svg></div><div><div class="stat-label">Тепловая мощность</div><div class="stat-num">${sumQ.toFixed(2)} <small>Гкал/ч</small></div><div class="stat-sub">${HOUSES.length} котельных · сумма Q = G × ΔT / 1000</div></div></div>` +
-      `<div class="stat stat-warn"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10l8-5 8 5v10M8 20v-5h8v5"/></svg></div><div><div class="stat-label">Расход газа</div><div class="stat-num">${Math.round(sumGas).toLocaleString('ru-RU')} <small>м³/ч</small></div><div class="stat-sub">оценка по КПД котлов · демо-расчёт</div></div></div>` +
+      `<div class="stat stat-warn"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10l8-5 8 5v10M8 20v-5h8v5"/></svg></div><div><div class="stat-label">Расход газа (оценка по КПД котлов)</div><div class="stat-num">${Math.round(sumGas).toLocaleString('ru-RU')} <small>м³/ч</small></div><div class="stat-sub">демо-расчёт по Q и КПД · учётный расход — по счётчикам ПЛК ниже</div></div></div>` +
+      `<div class="stat stat-accent" id="energy-kpi-gas"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v10H4z"/><path d="M8 7V5h8v2M8 17v2M16 17v2M9 11h6M9 14h4"/></svg></div><div><div class="stat-label">Расход газа по счётчикам (учёт)</div><div class="stat-num">${fmtIntRu(sumGasFlow, 0)} <small>м³/ч</small></div><div class="stat-sub">${fmtIntRu(sumGasFlow / 60, 1)} м³/мин · за сутки накоплено <b>${fmtIntRu(sumGasDay)} м³</b> · объектов с учётом: ${meteredN} из ${HOUSES.length}</div></div></div>` +
+      `<div class="stat stat-normal" id="energy-kpi-elec-day"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg></div><div><div class="stat-label">Электроэнергия по объектам (учёт)</div><div class="stat-num">${fmtIntRu(sumElecKw, 0)} <small>кВт</small></div><div class="stat-sub">за смену накоплено <b>${fmtIntRu(sumElecKwh, 0)} кВт·ч</b> · средняя мощность ${fmtIntRu(sumElecKw, 1)} кВт</div></div></div>` +
       `<div class="stat ${planPct >= 98 ? 'stat-normal' : 'stat-accent'}"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M6 15l4-4 3 3 5-6"/></svg></div><div><div class="stat-label">Выполнение плана за сутки</div><div class="stat-num">${planPct.toFixed(0)} <small>%</small></div><div class="stat-sub">факт ${sumFact.toLocaleString('ru-RU')} / план ${sumPlan.toLocaleString('ru-RU')} Гкал</div></div></div>`;
   }
   const rank = $('#energy-rank');
@@ -7855,15 +7996,29 @@ function renderEnergy(now = Date.now()) {
         `<td>${m.plan}</td>` +
         `<td>${m.fact}</td>` +
         `<td>${m.pct.toFixed(0)}%</td>` +
+        `<td class="num-gas-flow">${m.gasMetered ? fmtIntRu(m.gasFlowH, 0) : '<span class="gas-na" title="Параметр gas_flow не задан — учёт по оценке">—</span>'}</td>` +
+        `<td>${fmtIntRu(m.gasFlowMin, 1)}</td>` +
+        `<td>${m.gasMetered ? fmtIntRu(m.gasDayForecast, 0) : fmtIntRu(m.gas * 24, 0)}</td>` +
+        `<td class="strong">${fmtIntRu(m.gasFlowDay, 0)}</td>` +
         `<td>${m.elec.toFixed(1)}</td>` +
         `<td>${powerTagHtml(h)}</td>` +
       `</tr>`;
     }).join('');
-    const sig = met.map(({ h, m }) => [m.q.toFixed(2), m.gas.toFixed(0), m.specific.toFixed(1), m.eff.toFixed(1), m.makeup.toFixed(2), m.fact, m.elec.toFixed(1), h.turbine ? h.turbine.state : '-'].join(':')).join('|');
+    const sig = met.map(({ h, m }) => [m.q.toFixed(2), m.gas.toFixed(0), m.specific.toFixed(1), m.eff.toFixed(1), m.makeup.toFixed(2), m.fact, m.gasFlowH.toFixed(0), m.gasFlowMin.toFixed(1), m.gasFlowDay.toFixed(0), m.gasDayForecast.toFixed(0), m.elec.toFixed(1), h.turbine ? h.turbine.state : '-'].join(':')).join('|');
     if (sig !== energySig) {
       energySig = sig;
       tbl.innerHTML =
-        `<thead><tr><th>Объект</th><th>Q, Гкал/ч</th><th>Газ, м³/ч</th><th>Уд. расход, м³/Гкал</th><th>КПД, %</th><th>Подпитка, %</th><th>План, Гкал</th><th>Факт, Гкал</th><th>Вып.</th><th>Эл-потр., кВт</th><th>Питание</th></tr></thead>` +
+        `<thead><tr>` +
+          `<th rowspan="2">Объект</th><th rowspan="2">Q, Гкал/ч</th><th rowspan="2">Газ (оценка), м³/ч</th><th rowspan="2">Уд. расход, м³/Гкал</th><th rowspan="2">КПД, %</th><th rowspan="2">Подпитка, %</th>` +
+          `<th rowspan="2">План, Гкал</th><th rowspan="2">Факт, Гкал</th><th rowspan="2">Вып.</th>` +
+          `<th colspan="4" class="th-gas-group">Учёт газа по счётчику ПЛК</th>` +
+          `<th rowspan="2">Эл-потр., кВт</th><th rowspan="2">Питание</th>` +
+        `</tr><tr>` +
+          `<th title="Текущий расход газа по счётчику (параметр gas_flow, м³/ч)">Расход, м³/ч</th>` +
+          `<th title="Текущий расход газа за минуту (м³/ч ÷ 60)">За минуту, м³/мин</th>` +
+          `<th title="Оценка расхода за сутки по текущему расходу (м³/ч × 24)">Прогноз, м³/сут</th>` +
+          `<th title="Накоплено по счётчику за текущие сутки (сбрасывается в 00:00)">За сутки, м³</th>` +
+        `</tr></thead>` +
         `<tbody>${rowHtml}</tbody>`;
     }
   }
@@ -7875,19 +8030,22 @@ function renderEnergy(now = Date.now()) {
       const ps = housePowerSupply(h);
       return `${h.turbine.name} «${h.short}» — ${ps.mode === 'reserve' ? 'резерв' : ps.mode === 'turbine' ? `работа, выработка ${h.turbine.power} кВт${ps.surplus > 0 ? `, в сеть ${ps.surplus.toFixed(0)} кВт` : ''}` : `работа, дефицит ${ps.deficit.toFixed(0)} кВт из сети`}`;
     }).join('; ');
-    an.innerHTML = `Суммарное электропотребление котельных: <b>${sumElec.toFixed(1)} кВт</b> · за смену <b>${fmtKwh(sumKwh)} кВт·ч</b> · агрегатов: ${HOUSES.reduce((a, h) => a + h.units.length, 0)}. ГТУ: ${esc(tus)}.`;
+    an.innerHTML = `Суммарное электропотребление котельных: <b>${sumElec.toFixed(1)} кВт</b> · за смену <b>${fmtKwh(sumKwh)} кВт·ч</b> · агрегатов: ${HOUSES.reduce((a, h) => a + h.units.length, 0)}. ГТУ: ${esc(tus)}.` +
+      `<br><b>Учёт газа по счётчикам ПЛК:</b> текущий расход <b>${fmtIntRu(sumGasFlow, 0)} м³/ч</b> · <b>${fmtIntRu(sumGasFlow / 60, 1)} м³/мин</b> · накоплено за сутки <b>${fmtIntRu(sumGasDay, 0)} м³</b> · прогноз за сутки ${fmtIntRu(met.reduce((a, x) => a + (x.m.gasMetered ? x.m.gasDayForecast : x.m.gas * 24), 0), 0)} м³. Расход газа — глобальный параметр объекта <b>gas_flow</b> (м³/ч, «Датчики и пороги»), заводится при создании котельной и приходит с ПЛК; при отсутствии параметра учёт по оценке (газ расчётный × 24).`;
   }
   drawEnergyChart(met);
 }
 function exportEnergyCsv() {
   const met = HOUSES.map(h => ({ h, m: energyMetrics(h) }));
   const rows = [
-    ['Объект', 'Q, Гкал/ч', 'Газ, м³/ч', 'Уд. расход, м³/Гкал', 'КПД, %', 'Подпитка, %', 'План, Гкал', 'Факт, Гкал', 'Вып., %',
+    ['Объект', 'Q, Гкал/ч', 'Газ (оценка), м³/ч', 'Уд. расход, м³/Гкал', 'КПД, %', 'Подпитка, %', 'План, Гкал', 'Факт, Гкал', 'Вып., %',
+      'Расход газа по счётчику, м³/ч', 'Расход газа за минуту, м³/мин', 'Прогноз расхода газа за сутки, м³', 'Газ накоплено за сутки, м³',
       'Электропотребление, кВт', 'Электроэнергия за смену, кВт·ч', 'Питание', 'ГТУ, кВт', 'Статус ГТУ', 'Выработка ГТУ, кВт', 'Отпуск в сеть, кВт']
   ];
   for (const { h, m } of met) {
     rows.push([
       h.name, m.q.toFixed(3), m.gas.toFixed(1), m.specific.toFixed(2), m.eff.toFixed(1), m.makeup.toFixed(2), m.plan, m.fact, m.pct.toFixed(0),
+      m.gasMetered ? m.gasFlowH.toFixed(1) : '', m.gasFlowMin.toFixed(2), (m.gasMetered ? m.gasDayForecast : m.gas * 24).toFixed(0), m.gasFlowDay.toFixed(0),
       m.elec.toFixed(1), m.ks.toFixed(1), powerSourceText(h),
       h.turbine ? h.turbine.power : '', h.turbine ? (h.turbine.state === 'on' ? 'работа' : 'резерв') : '',
       h.turbine && h.turbine.state === 'on' ? h.turbine.power : 0,
@@ -7899,7 +8057,13 @@ function exportEnergyCsv() {
   const avg = met.reduce((a, x) => a + x.m.specific, 0) / met.length;
   const sumElec = met.reduce((a, x) => a + x.m.elec, 0);
   const sumKwh = met.reduce((a, x) => a + x.m.ks, 0);
-  rows.push(['Среднее / итого', sumQ.toFixed(3), sumGas.toFixed(1), avg.toFixed(2), '', '', met.reduce((a, x) => a + x.m.plan, 0), met.reduce((a, x) => a + x.m.fact, 0), '', sumElec.toFixed(1), sumKwh.toFixed(1), '', '', '', '', '']);
+  const sumGasFlow = met.reduce((a, x) => a + x.m.gasFlowH, 0);
+  const sumGasMin = met.reduce((a, x) => a + x.m.gasFlowMin, 0);
+  const sumGasForecast = met.reduce((a, x) => a + (x.m.gasMetered ? x.m.gasDayForecast : x.m.gas * 24), 0);
+  const sumGasDay = met.reduce((a, x) => a + x.m.gasFlowDay, 0);
+  rows.push(['Среднее / итого', sumQ.toFixed(3), sumGas.toFixed(1), avg.toFixed(2), '', '', met.reduce((a, x) => a + x.m.plan, 0), met.reduce((a, x) => a + x.m.fact, 0), '',
+    sumGasFlow.toFixed(1), sumGasMin.toFixed(2), sumGasForecast.toFixed(0), sumGasDay.toFixed(0),
+    sumElec.toFixed(1), sumKwh.toFixed(1), '', '', '', '', '']);
   downloadCsv(`energy-${archFileStamp()}.csv`, rows, 'Энергоэффективность объектов');
 }
 
@@ -9881,19 +10045,24 @@ function srvDoorIdxForApId(apId) {
 function srvMakeParam(out) {
   const code = out.code || out.parameter_code;
   let p = PARAMS[code];
+  if (code === 'gas_flow' && !p) out = Object.assign({}, out, { name: out.name || 'Расход газа', unit: out.unit || 'м³/ч' });
   if (!p) {
     p = PARAMS[code] = { name: out.name || code, short: out.name || code, unit: out.unit || '', decimals: out.decimals != null ? out.decimals : 2, min: out.min != null ? out.min : 0, max: out.max != null ? out.max : 100, warnLow: out.warn_low != null ? out.warn_low : 0, warnHigh: out.warn_high != null ? out.warn_high : 100, alarmLow: out.alarm_low != null ? out.alarm_low : 0, alarmHigh: out.alarm_high != null ? out.alarm_high : 100, sigma: 0.1, color: '#38bdf8' };
-    if (!PARAM_KEYS.includes(code)) PARAM_KEYS.push(code);
+    // gas_flow — параметр учёта (без аварийной классификации): добавляем в EXTRA_PARAM_KEYS, а не в PARAM_KEYS.
+    if (code === 'gas_flow') { if (!EXTRA_PARAM_KEYS.includes(code)) EXTRA_PARAM_KEYS.push(code); }
+    else if (!PARAM_KEYS.includes(code)) PARAM_KEYS.push(code);
   } else {
     if (out.name) p.name = out.name;
     if (out.unit) p.unit = out.unit;
     if (out.decimals != null) p.decimals = out.decimals;
     if (out.min != null) p.min = out.min;
-    if (out.max != null) p.max = out.max;
-    if (out.warn_low != null) p.warnLow = out.warn_low;
-    if (out.warn_high != null) p.warnHigh = out.warn_high;
-    if (out.alarm_low != null) p.alarmLow = out.alarm_low;
-    if (out.alarm_high != null) p.alarmHigh = out.alarm_high;
+    if (out.max != null && !p.extra) p.max = out.max;
+    if (!p.extra) {
+      if (out.warn_low != null) p.warnLow = out.warn_low;
+      if (out.warn_high != null) p.warnHigh = out.warn_high;
+      if (out.alarm_low != null) p.alarmLow = out.alarm_low;
+      if (out.alarm_high != null) p.alarmHigh = out.alarm_high;
+    }
   }
   return p;
 }
@@ -9918,6 +10087,10 @@ function srvBuildHouse(item, detail) {
     h.totalKwh = src.kwh_shift != null ? Number(src.kwh_shift) : h.totalKwh;
     h.srvPower = { total: src.electric_power_kw != null ? Number(src.electric_power_kw) : 0, units: (h.srvPower && h.srvPower.units) || [] };
     h.srvPowerSource = src.power_source || ''; h.srvPowerMode = src.power_mode || '';
+    // Газовый учёт из списка /houses (gas_flow_m3h / gas_flow_m3_day) — обновляется при каждом sync.
+    if (src.gas_flow_m3h != null) h.gasServerFlow = Number(src.gas_flow_m3h);
+    if (src.gas_flow_m3_day != null) { h.gasFlowDayServer = Number(src.gas_flow_m3_day); h.gasServer = true; }
+    if (src.gas_metered != null) h.gasMetered = !!src.gas_metered;
     if (src.turbine) {
       const tu = src.turbine;
       if (!h.turbine) h.turbine = { id: tu.id || null, code: tu.code || '', name: tu.name || 'ГТУ', power: 0, state: 'reserve', kwh: 0 };
@@ -9928,8 +10101,8 @@ function srvBuildHouse(item, detail) {
     } else if (!src.counters || !src.counters.has_turbine) h.turbine = null;
     return h;
   }
-  const hist = { gas_pressure: [], boiler_pressure: [], supply_temp: [], return_temp: [], flow: [], water_level: [], draft: [], flue_temp: [] };
-  const bases = { gas_pressure: 2.48, boiler_pressure: 0.62, supply_temp: 94.2, return_temp: 60.8, flow: 142, water_level: 56, draft: -42, flue_temp: 148 };
+  const hist = { gas_pressure: [], boiler_pressure: [], supply_temp: [], return_temp: [], flow: [], water_level: [], draft: [], flue_temp: [], gas_flow: [] };
+  const bases = { gas_pressure: 2.48, boiler_pressure: 0.62, supply_temp: 94.2, return_temp: 60.8, flow: 142, water_level: 56, draft: -42, flue_temp: 148, gas_flow: null };
   const params = {};
   const detailParams = (detail && detail.parameters) || [];
   const seen = new Set();
@@ -9959,6 +10132,7 @@ function srvBuildHouse(item, detail) {
     const val = hlist.length ? hlist[hlist.length - 1].v : base;
     params[k] = { key: k, base, value: val, state: 'normal', history: hlist.length ? hlist : [{ t: Date.now(), v: val }] };
   }
+  // gas_flow в серверном снимке присутствует только если параметр заведён у объекта (приходит с ПЛК).
   const h = HOUSES.find(x => x.id === id) || {};
   Object.assign(h, {
     id, code: src.code || h.code || '', num: srvExtractNum(src.code) || h.num || pad2(HOUSES.length + 1),
@@ -9967,6 +10141,12 @@ function srvBuildHouse(item, detail) {
     status: src.status || 'offline', state: src.state || 'normal', lastSeenAt: srvToMs(src.last_seen_at), last_seen_at: src.last_seen_at,
     counters: src.counters || {}, idx: HOUSES.length, params, bases, incident: null, scenarioIdx: 0,
     totalKwh: src.kwh_shift != null ? Number(src.kwh_shift) : (h.totalKwh || 0),
+    // Учёт газа за сутки: с сервера (gas_m3_day из /houses), если прислан; иначе накапливается на клиенте от 0.
+    gasServer: src.gas_m3_day != null || src.gas_day != null,
+    gasDay: src.gas_m3_day != null ? Number(src.gas_m3_day) : (src.gas_day != null ? Number(src.gas_day) : 0),
+    gasM3h: src.gas_m3h != null ? Number(src.gas_m3h) : null,
+    gasFlowDayServer: src.gas_flow_m3_day != null ? Number(src.gas_flow_m3_day) : null,
+    gasDayKey: dayKeyOf(Date.now()), lastGasT: Date.now(),
     srvPower: { total: src.electric_power_kw != null ? Number(src.electric_power_kw) : 0, units: [] },
     srvPowerSource: src.power_source || '', srvPowerMode: src.power_mode || '', srvDetailLoaded: !!detail
   });
@@ -10165,6 +10345,8 @@ function srvGuessParamFromMessage(msg) {
   for (const k of PARAM_KEYS) { const p = PARAMS[k]; if (p && p.name && text.startsWith(p.name)) return k; }
   return null;
 }
+// Параметр «Расход газа» (учёт, без аварийной классификации): сообщения «Расход газа …» в аварии не попадают.
+function srvIsExtraParamCode(code) { return EXTRA_PARAM_KEYS.includes(code); }
 function srvMergeEvents(items) {
   events = items.map(srvMapEvent).sort((a, b) => b.t - a.t);
   if (events.length > 500) events.length = 500;
@@ -10253,9 +10435,12 @@ function srvApplyTelemetry(h, ev) {
     if (!it || !it.parameter_code) continue;
     const meta = srvMakeParam(it);
     const code = it.parameter_code;
-    if (!h.params[code]) h.params[code] = { key: code, base: it.value != null ? it.value : (h.bases[code] || 0), value: it.value != null ? it.value : 0, state: 'normal', history: [] };
+    if (!h.params[code]) {
+      if (code === 'gas_flow' && !EXTRA_PARAM_KEYS.includes(code)) EXTRA_PARAM_KEYS.push(code);
+      h.params[code] = { key: code, base: it.value != null ? it.value : (h.bases[code] || 0), value: it.value != null ? it.value : 0, state: 'normal', history: [] };
+    }
     const st = h.params[code];
-    const stName = srvNormalizeState(it.state);
+    const stName = (PARAMS[code] && PARAMS[code].extra) ? 'normal' : srvNormalizeState(it.state);
     const ts = srvToMs(it.source_ts) || Date.now();
     const val = it.value != null ? Number(it.value) : st.value;
     const prevState = st.state;
@@ -10789,6 +10974,7 @@ function srvApplyAlarmsAndEvents(alItems, evItems) {
     const pk = srvGuessParamFromMessage(it.message) || srvGuessParamFromMessage(it.title) || null;
     const uid = 'ev-' + it.id;
     if (byId.has(uid)) { out.push(byId.get(uid)); continue; }
+    if (pk && srvIsExtraParamCode(pk)) continue;  // газовый учёт не образует аварий
     const t = srvToMs(it.created_at) || Date.now();
     const dupAlarm = (alItems || []).some(a => a.house_id === it.house_id && a.level === lvl && a.message === it.message);
     if (dupAlarm) continue;

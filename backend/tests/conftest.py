@@ -223,6 +223,8 @@ def full_house_payload(code: str = "KT-013", **overrides) -> dict:
             {"code": "water_level", "name": "Уровень воды в котле", "unit": "%", "data_type": "number", "decimals": 0, "source_tag": f"{code}.B01.LEVEL", "min_value": 15, "max_value": 95, "warn_low": 33, "warn_high": 76, "alarm_low": 25, "alarm_high": 82, "base_value": 56, "boiler_code": "B01", "sort_order": 60},
             {"code": "draft", "name": "Разрежение в топке", "unit": "Па", "data_type": "number", "decimals": 0, "source_tag": f"{code}.B01.DRAFT", "min_value": -90, "max_value": 0, "warn_low": -68, "warn_high": -20, "alarm_low": -76, "alarm_high": -12, "base_value": -42, "boiler_code": "B01", "sort_order": 70},
             {"code": "flue_temp", "name": "Температура уходящих газов", "unit": "°C", "data_type": "number", "decimals": 0, "source_tag": f"{code}.B01.FLUE.T", "min_value": 90, "max_value": 215, "warn_low": 110, "warn_high": 180, "alarm_low": 95, "alarm_high": 195, "base_value": 148, "boiler_code": "B01", "sort_order": 80},
+            # Глобальный параметр учёта: расход газа по счётчику ПЛК (м³/ч)
+            {"code": "gas_flow", "name": "Расход газа", "unit": "м³/ч", "data_type": "number", "decimals": 1, "source_tag": f"{code}.H.GAS_FLOW", "min_value": 0, "max_value": 5000, "warn_low": 0, "warn_high": 5000, "alarm_low": 0, "alarm_high": 5000, "base_value": 1500, "boiler_code": None, "sort_order": 90},
         ],
         "cameras": [
             {"code": "CAM-B01", "name": "Котёл №1 · общий план", "location": "Котельный зал", "protocol": "rtsp", "connection": {"url": "rtsp://192.168.10.51:554/Streaming/Channels/101", "username": "CHANGE_ME", "password": "CAM-SECRET-51"}, "sort_order": 10},
