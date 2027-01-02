@@ -87,17 +87,100 @@
 
   // ---------- USERS ----------
   var usersCache = [];
-  async function loadUsers() {
-    var q = $('#users-q').value.trim();
+  var usersHouses = [];
+  var usersHousesLoaded = false;
+  var usersSelected = {};
+  var bulkHousesSig = null;
+
+  async function loadAdminHouses(force) {
+    if (usersHousesLoaded && !force) return usersHouses;
     try {
-      var data = await api('GET', '/admin/users?page_size=200' + (q ? '&q=' + encodeURIComponent(q) : ''));
-      usersCache = data.items;
+      var data = await api('GET', '/admin/boiler-houses?page_size=200');
+      usersHouses = data.items || [];
+    } catch (e) { usersHouses = usersHouses || []; }
+    usersHousesLoaded = true;
+    return usersHouses;
+  }
+  function houseById(id) {
+    for (var i = 0; i < usersHouses.length; i++) if (usersHouses[i].id === id) return usersHouses[i];
+    return null;
+  }
+  function houseTitle(h) { return h ? (h.code + ' · ' + h.name + (h.address ? ' · ' + h.address : '')) : ''; }
+  function populateUsersHouseSelect() {
+    var sel = $('#users-house'); if (!sel) return;
+    var cur = sel.value;
+    sel.innerHTML = '<option value="">Все объекты</option>' + usersHouses.filter(function (h) { return !h.is_deleted; }).map(function (h) {
+      return '<option value="' + esc(h.id) + '">' + esc(h.code + ' · ' + h.name) + '</option>';
+    }).join('');
+    sel.value = cur;
+    if (sel.value !== cur) sel.value = '';
+  }
+  function selectedBulkHouseIds() { return $$('#bulk-houses input:checked').map(function (c) { return c.value; }); }
+  function renderBulkHouses() {
+    var box = $('#bulk-houses'); if (!box) return;
+    var checked = {};
+    $$('#bulk-houses input:checked').forEach(function (c) { checked[c.value] = true; });
+    var list = usersHouses.filter(function (h) { return !h.is_deleted; });
+    var sig = list.map(function (h) { return h.id + ':' + h.code + ':' + h.name; }).join('|');
+    if (sig !== bulkHousesSig) {
+      bulkHousesSig = sig;
+      box.innerHTML = list.map(function (h) {
+        return '<label title="' + esc(houseTitle(h)) + '"><input type="checkbox" value="' + esc(h.id) + '"' + (checked[h.id] ? ' checked' : '') + '> ' + esc(h.code + ' · ' + h.name) + '</label>';
+      }).join('') || '<span class="muted">Котельных пока нет</span>';
+    }
+    updateBulkUi();
+  }
+  function updateBulkUi() {
+    var ids = Object.keys(usersSelected);
+    var cnt = $('#users-selected-count'); if (cnt) cnt.textContent = 'Выбрано: ' + ids.length;
+    var btn = $('#users-bulk-apply'); if (btn) btn.disabled = ids.length === 0;
+    var hids = selectedBulkHouseIds();
+    var sum = $('#bulk-houses-summary');
+    if (sum) {
+      if (!hids.length) sum.textContent = 'Объекты не выбраны';
+      else if (hids.length === 1) { var h = houseById(hids[0]); sum.textContent = 'Объект: ' + (h ? h.code + ' · ' + h.name : hids[0]); }
+      else sum.textContent = 'Выбрано объектов: ' + hids.length;
+    }
+    var all = $('#users-check-all');
+    if (all) {
+      var eligible = usersCache.filter(function (u) { return u.role !== 'ADMIN' && u.role !== 'SPECIALIST'; });
+      var selN = eligible.filter(function (u) { return !!usersSelected[u.id]; }).length;
+      all.disabled = eligible.length === 0;
+      all.checked = eligible.length > 0 && selN === eligible.length;
+      all.indeterminate = selN > 0 && selN < eligible.length;
+    }
+  }
+  function housesCellHtml(u) {
+    if (u.role === 'ADMIN') return '<span class="muted">все объекты</span>';
+    if (u.role === 'SPECIALIST') return '<span class="muted">не участвует</span>';
+    if (!u.house_ids || !u.house_ids.length) return '<span class="muted">не назначены</span>';
+    return u.house_ids.map(function (id) {
+      var h = houseById(id);
+      return '<span class="chip house-chip" title="' + esc(h ? houseTitle(h) : String(id)) + '">' + esc(h ? h.code : String(id).slice(0, 8)) + '</span>';
+    }).join('');
+  }
+  async function loadUsers() {
+    hideErr($('#users-err'));
+    var q = $('#users-q').value.trim();
+    var house = $('#users-house').value;
+    try {
+      await loadAdminHouses();
+      populateUsersHouseSelect();
+      renderBulkHouses();
+      var url = '/admin/users?page_size=200' + (q ? '&q=' + encodeURIComponent(q) : '') + (house ? '&house_id=' + encodeURIComponent(house) : '');
+      var data = await api('GET', url);
+      usersCache = data.items || [];
+      var visible = {};
+      usersCache.forEach(function (u) { visible[u.id] = true; });
+      Object.keys(usersSelected).forEach(function (id) { if (!visible[id]) delete usersSelected[id]; });
       var tb = $('#users-table tbody'); tb.innerHTML = '';
       for (var i = 0; i < usersCache.length; i++) {
         var u = usersCache[i];
         var tr = document.createElement('tr');
         var noAccess = u.role === 'ADMIN' || u.role === 'SPECIALIST';
-        tr.innerHTML = '<td><b>' + esc(u.login) + '</b></td><td>' + esc(u.full_name) + '</td><td><span class="chip">' + esc(u.role) + '</span></td><td>' + (u.phone ? esc(u.phone) : '<span class="muted">—</span>') + '</td><td>' + (u.alarm_call_enabled ? '<span class="chip warn">обзвон · ' + esc(u.call_level || 'main') + '</span>' : '<span class="muted">—</span>') + '</td><td>' + (u.is_active ? '<span class="chip ok">активен</span>' : '<span class="chip bad">отключён</span>') + '</td><td>' + (u.role === 'ADMIN' ? '<span class="muted">все объекты</span>' : (u.role === 'SPECIALIST' ? '<span class="muted">не участвует</span>' : (u.house_ids.length ? u.house_ids.length + ' шт.' : '<span class="muted">не назначены</span>'))) + '</td><td><div class="rowbtns"><button class="btn sm" data-act="edit">Изменить</button><button class="btn sm ghost" data-act="reset">Сбросить пароль</button>' + (u.is_active ? '<button class="btn sm danger" data-act="deactivate">Отключить</button>' : '') + '</div></td>';
+        tr.innerHTML = '<td><input type="checkbox" data-act="sel" data-uid="' + esc(u.id) + '"' + (usersSelected[u.id] ? ' checked' : '') + (noAccess ? ' disabled title="Роль не участвует в доступе к котельным"' : ' title="Отметить для массового назначения"') + '></td><td><b>' + esc(u.login) + '</b></td><td>' + esc(u.full_name) + '</td><td><span class="chip">' + esc(u.role) + '</span></td><td>' + (u.phone ? esc(u.phone) : '<span class="muted">—</span>') + '</td><td>' + (u.alarm_call_enabled ? '<span class="chip warn">обзвон · ' + esc(u.call_level || 'main') + '</span>' : '<span class="muted">—</span>') + '</td><td>' + (u.is_active ? '<span class="chip ok">активен</span>' : '<span class="chip bad">отключён</span>') + '</td><td>' + housesCellHtml(u) + '</td><td><div class="rowbtns"><button class="btn sm" data-act="edit">Изменить</button><button class="btn sm ghost" data-act="reset">Сбросить пароль</button>' + (u.is_active ? '<button class="btn sm danger" data-act="deactivate">Отключить</button>' : '') + '</div></td>';
+        var sel = tr.querySelector('[data-act="sel"]');
+        if (sel) sel.addEventListener('change', function (u) { return function (ev) { if (ev.target.checked) usersSelected[u.id] = true; else delete usersSelected[u.id]; updateBulkUi(); }; }(u));
         tr.querySelector('[data-act="edit"]').addEventListener('click', function (u) { return function () { openUserModal(u); }; }(u));
         tr.querySelector('[data-act="reset"]').addEventListener('click', function (u) { return async function () {
           var p = prompt('Новый пароль для ' + u.login + ' (минимум 8 символов)'); if (!p) return;
@@ -109,25 +192,85 @@
         }); }; }(u));
         tb.appendChild(tr);
       }
-      if (!usersCache.length) tb.innerHTML = '<tr><td colspan="8" class="muted">Пользователи не найдены</td></tr>';
+      if (!usersCache.length) tb.innerHTML = '<tr><td colspan="9" class="muted">Пользователи не найдены</td></tr>';
+      updateBulkUi();
     } catch (e) { showErr($('#users-err'), e); }
   }
+  async function doBulkAssign(mode, ids, houseIds) {
+    hideErr($('#users-err'));
+    try {
+      var res = await api('POST', '/admin/users/bulk-house-access', { user_ids: ids, house_ids: houseIds, mode: mode });
+      var msg = 'Массовое назначение: обновлено пользователей ' + res.updated;
+      if (res.skipped && res.skipped.length) msg += ', пропущено ' + res.skipped.length;
+      toast(msg, 'ok');
+      usersSelected = {};
+      loadUsers();
+    } catch (e) { showErr($('#users-err'), e); toast(e.message || 'Ошибка массового назначения', 'bad'); }
+  }
   $('#users-q').addEventListener('input', function () { clearTimeout(window.__uq); window.__uq = setTimeout(loadUsers, 250); });
+  $('#users-house').addEventListener('change', function () { loadUsers(); });
+  $('#users-check-all').addEventListener('change', function () {
+    var on = this.checked;
+    usersCache.forEach(function (u) {
+      if (u.role === 'ADMIN' || u.role === 'SPECIALIST') return;
+      if (on) usersSelected[u.id] = true; else delete usersSelected[u.id];
+      var cb = document.querySelector('#users-table tbody input[data-act="sel"][data-uid="' + u.id + '"]');
+      if (cb) cb.checked = on;
+    });
+    updateBulkUi();
+  });
+  $('#bulk-houses').addEventListener('change', updateBulkUi);
+  $('#bulk-mode').addEventListener('change', updateBulkUi);
+  $('#users-bulk-clear').addEventListener('click', function () {
+    usersSelected = {};
+    $$('#users-table tbody input[data-act="sel"]').forEach(function (c) { c.checked = false; });
+    updateBulkUi();
+  });
+  $('#users-bulk-apply').addEventListener('click', function () {
+    var ids = Object.keys(usersSelected);
+    if (!ids.length) { toast('Отметьте пользователей в таблице', 'bad'); return; }
+    var mode = $('#bulk-mode').value;
+    var houseIds = selectedBulkHouseIds();
+    if (!houseIds.length) {
+      if (mode !== 'replace') { toast('Отметьте объекты для назначения', 'bad'); return; }
+      window.__confirm('Снять все объекты?', 'У выбранных пользователей (' + ids.length + ') будет очищен список доступных котельных.', function () { doBulkAssign(mode, ids, []); });
+      return;
+    }
+    var names = houseIds.map(function (id) { var h = houseById(id); return h ? h.code : id.slice(0, 8); }).join(', ');
+    var modeText = mode === 'add' ? 'Добавить объекты' : mode === 'remove' ? 'Убрать объекты' : 'Заменить список объектов';
+    window.__confirm('Массовое назначение', 'Пользователей: ' + ids.length + '. Режим: ' + modeText + '. Объекты: ' + names + '. Применить?', function () { doBulkAssign(mode, ids, houseIds); });
+  });
   $('#user-new').addEventListener('click', function () { openUserModal(null); });
 
   async function loadHouseChecks(selected) {
     var box = $('#u-houses'); box.innerHTML = '';
+    var qEl = $('#u-houses-q'); if (qEl) qEl.value = '';
     try {
-      var data = await api('GET', '/admin/boiler-houses?page_size=200');
-      data.items.forEach(function (h) {
+      var houses = await loadAdminHouses(true);
+      var list = houses.filter(function (h) { return !h.is_deleted || (selected || []).indexOf(h.id) >= 0; });
+      list.forEach(function (h) {
         var l = document.createElement('label');
+        l.dataset.search = (h.code + ' ' + h.name + ' ' + (h.short_name || '') + ' ' + (h.address || '')).toLowerCase();
         var c = document.createElement('input'); c.type = 'checkbox'; c.value = h.id; c.checked = (selected || []).indexOf(h.id) >= 0;
         l.appendChild(c); l.appendChild(document.createTextNode(' ' + h.code + ' · ' + h.name + (h.is_deleted ? ' (удалена)' : '')));
         box.appendChild(l);
       });
-      if (!data.items.length) box.innerHTML = '<span class="muted">Котельных пока нет</span>';
+      if (!list.length) box.innerHTML = '<span class="muted">Котельных пока нет</span>';
     } catch (e) { box.innerHTML = '<span class="muted">Не удалось загрузить котельные</span>'; }
   }
+  function filterHouseChecks() {
+    var q = ($('#u-houses-q').value || '').trim().toLowerCase();
+    $$('#u-houses label').forEach(function (l) {
+      l.classList.toggle('hidden', !!q && (l.dataset.search || '').indexOf(q) < 0);
+    });
+  }
+  $('#u-houses-q').addEventListener('input', filterHouseChecks);
+  $('#u-houses-all').addEventListener('click', function () {
+    $$('#u-houses label').forEach(function (l) { if (!l.classList.contains('hidden')) { var c = l.querySelector('input'); if (c) c.checked = true; } });
+  });
+  $('#u-houses-none').addEventListener('click', function () {
+    $$('#u-houses label').forEach(function (l) { if (!l.classList.contains('hidden')) { var c = l.querySelector('input'); if (c) c.checked = false; } });
+  });
   function openUserModal(u) {
     hideErr($('#user-err'));
     $('#u-id').value = u ? u.id : '';
@@ -506,44 +649,79 @@
     } catch (e) { showErr($('#tn-err'), e); }
   });
 
-  // ---------- SOURCES (мониторинг источников данных / ПЛК) ----------
+  // ---------- SOURCES (статусы источников данных / ПЛК) ----------
   var SOURCE_STATUS = {
     ok: ['данные поступают', 'ok'],
     no_data: ['НЕТ ДАННЫХ С ПЛК', 'bad'],
     disabled: ['ключ отключён', ''],
     unmonitored: ['не отслеживается', 'warn']
   };
+  var SOURCE_SUMMARY = [
+    ['ok', 'Данные поступают'],
+    ['no_data', 'Нет данных с ПЛК'],
+    ['unmonitored', 'Не отслеживается'],
+    ['disabled', 'Ключ отключён']
+  ];
+  var sourcesCache = [];
+  function computeSourceCounts(items) {
+    var c = { ok: 0, no_data: 0, unmonitored: 0, disabled: 0 };
+    (items || []).forEach(function (s) { if (c[s.status] != null) c[s.status]++; });
+    return c;
+  }
+  function renderSourceSummary(data) {
+    var box = $('#src-summary'); if (!box) return;
+    var counts = data.status_counts || computeSourceCounts(data.items);
+    box.innerHTML = SOURCE_SUMMARY.map(function (x) {
+      return '<div class="src-card" data-status="' + x[0] + '"><div class="src-num">' + esc(counts[x[0]] || 0) + '</div><div class="src-label">' + esc(x[1]) + '</div></div>';
+    }).join('');
+  }
+  function renderSources() {
+    var tb = $('#src-table tbody'); if (!tb) return;
+    var q = ($('#src-q').value || '').trim().toLowerCase();
+    var stf = $('#src-status-filter').value;
+    var items = sourcesCache.filter(function (s) {
+      if (stf && s.status !== stf) return false;
+      if (!q) return true;
+      var hay = [s.code, s.name, (s.bound_houses || []).map(function (h) { return h.code + ' ' + h.name; }).join(' ')].join(' ').toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+    tb.innerHTML = '';
+    items.forEach(function (s) {
+      var st = SOURCE_STATUS[s.status] || [s.status || '—', ''];
+      var houses = (s.bound_houses || []).map(function (h) { return h.code; }).join(', ') || '—';
+      var c = s.counters || {};
+      var counters = 'запросов: ' + (c.requests || 0) + ' · успешно: ' + (c.success || 0) + ' · ошибок: ' + (c.errors || 0) + ' · отказов аутентификации: ' + (c.auth_failures || 0) + '<div class="muted">heartbeat: ' + (c.heartbeats || 0) + ' · пакетов: ' + (c.telemetry_batches || 0) + ' · принято: ' + (c.samples_accepted || 0) + ' · отклонено: ' + (c.samples_rejected || 0) + '</div>';
+      var last = s.last_telemetry_at ? esc(fmtUtc(s.last_telemetry_at)) + (s.last_telemetry_age_seconds != null ? '<div class="muted">' + esc(s.last_telemetry_age_seconds) + ' с назад</div>' : '') : '<span class="muted">данных не было</span>';
+      var hb = s.last_heartbeat_at ? esc(fmtUtc(s.last_heartbeat_at)) : '<span class="muted">—</span>';
+      var errHtml = s.last_error_code ? '<b>' + esc(s.last_error_code) + '</b><div class="muted">' + esc(fmtUtc(s.last_error_at)) + (s.last_error_message ? ' · ' + esc(s.last_error_message) : '') + '</div>' : '<span class="muted">—</span>';
+      var mon = '<button class="btn sm" data-act="monitor">' + (s.monitor_enabled ? 'Мониторинг вкл.' : 'Мониторинг выкл.') + '</button>';
+      if (!s.is_active) mon += ' <span class="chip bad">ключ отключён</span>';
+      if (s.alert_state === 'no_data') mon += '<div class="muted">тревога с ' + esc(fmtUtc(s.alert_raised_at)) + '</div>';
+      else if (s.alert_resolved_at) mon += '<div class="muted">восстановлено ' + esc(fmtUtc(s.alert_resolved_at)) + '</div>';
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td><b>' + esc(s.code) + '</b><div class="muted">' + esc((s.scopes || []).join(', ')) + '</div></td><td>' + esc(s.name) + '</td><td>' + esc(houses) + '</td><td><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></td><td class="muted">' + last + '</td><td class="muted">' + hb + '</td><td>' + esc(s.timeout_seconds) + '</td><td>' + counters + '</td><td>' + errHtml + '</td><td>' + mon + '</td>';
+      tr.querySelector('[data-act="monitor"]').addEventListener('click', function (s) { return async function () {
+        try { await api('PATCH', '/admin/integration-sources/' + s.id, { monitor_enabled: !s.monitor_enabled }); toast('Мониторинг источника обновлён', 'ok'); loadSources(); } catch (e) { toast(e.message, 'bad'); }
+      }; }(s));
+      tb.appendChild(tr);
+    });
+    if (!items.length) tb.innerHTML = '<tr><td colspan="10" class="muted">' + (sourcesCache.length ? 'Источники по фильтру не найдены' : 'Интеграционные источники не заведены') + '</td></tr>';
+  }
   async function loadSources() {
     hideErr($('#src-err'));
     try {
       var data = await api('GET', '/admin/integration-sources');
-      var tb = $('#src-table tbody'); tb.innerHTML = '';
+      sourcesCache = data.items || [];
       var bits = ['Мониторинг источников: ' + (data.monitoring_enabled ? 'включён' : 'выключен') + ', порог по умолчанию ' + (data.default_timeout_seconds || '—') + ' с'];
       if (data.no_data_count) bits.push('источников без данных с ПЛК: ' + data.no_data_count);
       $('#src-status').textContent = bits.join(' · ');
-      (data.items || []).forEach(function (s) {
-        var st = SOURCE_STATUS[s.status] || [s.status || '—', ''];
-        var houses = (s.bound_houses || []).map(function (h) { return h.code; }).join(', ') || '—';
-        var c = s.counters || {};
-        var counters = 'запросов: ' + (c.requests || 0) + ' · успешно: ' + (c.success || 0) + ' · ошибок: ' + (c.errors || 0) + ' · отказов аутентификации: ' + (c.auth_failures || 0) + '<div class="muted">heartbeat: ' + (c.heartbeats || 0) + ' · пакетов: ' + (c.telemetry_batches || 0) + ' · принято: ' + (c.samples_accepted || 0) + ' · отклонено: ' + (c.samples_rejected || 0) + '</div>';
-        var last = s.last_telemetry_at ? esc(fmtUtc(s.last_telemetry_at)) + (s.last_telemetry_age_seconds != null ? '<div class="muted">' + esc(s.last_telemetry_age_seconds) + ' с назад</div>' : '') : '<span class="muted">данных не было</span>';
-        var hb = s.last_heartbeat_at ? esc(fmtUtc(s.last_heartbeat_at)) : '<span class="muted">—</span>';
-        var errHtml = s.last_error_code ? '<b>' + esc(s.last_error_code) + '</b><div class="muted">' + esc(fmtUtc(s.last_error_at)) + (s.last_error_message ? ' · ' + esc(s.last_error_message) : '') + '</div>' : '<span class="muted">—</span>';
-        var mon = '<button class="btn sm" data-act="monitor">' + (s.monitor_enabled ? 'Мониторинг вкл.' : 'Мониторинг выкл.') + '</button>';
-        if (!s.is_active) mon += ' <span class="chip bad">ключ отключён</span>';
-        if (s.alert_state === 'no_data') mon += '<div class="muted">тревога с ' + esc(fmtUtc(s.alert_raised_at)) + '</div>';
-        else if (s.alert_resolved_at) mon += '<div class="muted">восстановлено ' + esc(fmtUtc(s.alert_resolved_at)) + '</div>';
-        var tr = document.createElement('tr');
-        tr.innerHTML = '<td><b>' + esc(s.code) + '</b><div class="muted">' + esc((s.scopes || []).join(', ')) + '</div></td><td>' + esc(s.name) + '</td><td>' + esc(houses) + '</td><td><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></td><td class="muted">' + last + '</td><td class="muted">' + hb + '</td><td>' + esc(s.timeout_seconds) + '</td><td>' + counters + '</td><td>' + errHtml + '</td><td>' + mon + '</td>';
-        tr.querySelector('[data-act="monitor"]').addEventListener('click', function (s) { return async function () {
-          try { await api('PATCH', '/admin/integration-sources/' + s.id, { monitor_enabled: !s.monitor_enabled }); toast('Мониторинг источника обновлён', 'ok'); loadSources(); } catch (e) { toast(e.message, 'bad'); }
-        }; }(s));
-        tb.appendChild(tr);
-      });
-      if (!(data.items || []).length) tb.innerHTML = '<tr><td colspan="10" class="muted">Интеграционные источники не заведены</td></tr>';
+      renderSourceSummary(data);
+      renderSources();
     } catch (e) { showErr($('#src-err'), e); }
   }
   $('#src-refresh').addEventListener('click', loadSources);
+  $('#src-q').addEventListener('input', function () { clearTimeout(window.__sq); window.__sq = setTimeout(renderSources, 200); });
+  $('#src-status-filter').addEventListener('change', renderSources);
 
   // ---------- SHIFTS (приём / передача смены) ----------
   var SH_KIND = { accept: ['Приём смены', 'ok'], handover: ['Передача смены', 'warn'] };

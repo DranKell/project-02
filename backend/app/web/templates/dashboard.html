@@ -116,8 +116,9 @@ body.paused .demo-badge .dot{animation:none; background:var(--dim); box-shadow:n
 .pill-warn{color:#fcd34d; background:rgba(251,191,36,.1); border-color:rgba(251,191,36,.36)}
 .pill-alarm{color:#fca5a5; background:rgba(248,113,113,.12); border-color:rgba(248,113,113,.45)}
 .pill-alarm i{animation:pulse 1s ease-in-out infinite}
-.pill-offline{color:#9fb3c8; background:rgba(148,163,184,.1); border-color:rgba(148,163,184,.32)}
-.pill-offline i{background:#8ea3b7; box-shadow:none}
+/* «Нет связи»: контрастная плашка — белый текст на тёмном фоне (не сливается с фоном карточки) */
+.pill-offline{color:#ffffff; background:#475569; border-color:#cbd5e1}
+.pill-offline i{background:#ffffff; box-shadow:none}
 
 /* ---------- layout ---------- */
 .wrap{position:relative; z-index:1; max-width:1880px; margin:0 auto; padding:22px 28px 10px}
@@ -169,8 +170,19 @@ body.paused .demo-badge .dot{animation:none; background:var(--dim); box-shadow:n
 }
 .house-card[data-status="warn"]::before{background:var(--amber)}
 .house-card[data-status="alarm"]::before{background:var(--red)}
-.house-card[data-status="offline"]::before{background:#64748b}
-.house-card[data-status="offline"]{border-color:rgba(148,163,184,.25)}
+.house-card[data-status="offline"]::before{background:#94a3b8}
+.house-card[data-status="offline"]{border-color:rgba(203,213,225,.5); box-shadow:0 0 0 1px rgba(248,113,113,.18), 0 14px 34px rgba(0,0,0,.32)}
+.hc-offline{
+  display:none; align-items:center; gap:8px; margin:0 0 12px; padding:9px 12px; border-radius:10px;
+  background:#7f1d1d; border:1px solid #fca5a5; color:#ffffff;
+  font-size:12.5px; font-weight:800; letter-spacing:.06em; line-height:1.25;
+}
+.hc-offline::before{content:"⚠"; font-size:14px; line-height:1; color:#ffffff}
+.house-card[data-status="offline"] .hc-offline{display:flex}
+.hc-seen{display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:2px 0 9px; font-size:11.5px; color:var(--muted)}
+.hc-seen b{font-family:var(--mono); font-size:12px; font-weight:700; color:#e6f2fc; font-variant-numeric:tabular-nums}
+.house-card[data-status="offline"] .hc-seen{color:#fecaca}
+.house-card[data-status="offline"] .hc-seen b{color:#ffffff}
 .house-card:hover{transform:translateY(-2px); border-color:#2f4a64; box-shadow:0 18px 40px rgba(0,0,0,.42)}
 .house-card[data-status="alarm"]{border-color:rgba(248,113,113,.45); box-shadow:0 0 0 1px rgba(248,113,113,.12), 0 14px 40px rgba(248,113,113,.12)}
 .house-card[data-status="warn"]{border-color:rgba(251,191,36,.35)}
@@ -1810,7 +1822,7 @@ body.kiosk .srv-user, body.kiosk .srv-logout, body.kiosk #btn-srv-sync{display:n
         <div class="house-sub">
           <span id="house-address"></span>
           <span class="dot-sep">·</span>
-          <span>обновлено <span class="mono" id="house-updated">--:--:--</span></span>
+          <span>последнее обновление <span class="mono" id="house-updated">—</span></span>
           <span class="dot-sep">·</span>
           <a class="link-accent" href="#/archive" id="house-archive-link">архив и отчёты по объекту →</a>
           <span class="dot-sep">·</span>
@@ -1823,6 +1835,7 @@ body.kiosk .srv-user, body.kiosk .srv-logout, body.kiosk #btn-srv-sync{display:n
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z"/></svg>
           Смоделировать аварию
         </button>
+        <button id="btn-offline" class="btn demo-only" type="button" title="Демонстрация потери связи с объектом: телеметрия перестаёт обновляться">Имитировать потерю связи</button>
         <button id="btn-reset" class="btn btn-ok demo-only" type="button" title="Вернуть параметры котельной в норму">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
           Вернуть в норму
@@ -2639,6 +2652,18 @@ const $$ = (s, root = document) => Array.from(root.querySelectorAll(s));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pad2 = n => String(n).padStart(2, '0');
 const fmtTime = d => `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+const fmtDateTimeSec = d => `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()} ${fmtTime(d)}`;
+function houseLastSeenLabel(h) {
+  if (!h || h.lastSeenAt == null) return 'данных ещё не было';
+  const d = new Date(h.lastSeenAt);
+  return isNaN(d.getTime()) ? 'данных ещё не было' : fmtDateTimeSec(d);
+}
+function updateOfflineBtn(h) {
+  const b = document.getElementById('btn-offline'); if (!b) return;
+  const txt = h && h.demoOffline ? 'Вернуть связь (демо)' : 'Имитировать потерю связи';
+  if (b.textContent !== txt) b.textContent = txt;
+  b.classList.toggle('btn-ok', !!(h && h.demoOffline));
+}
 const fmtHM = d => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 const MONTHS = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 const DAYS = ['вс','пн','вт','ср','чт','пт','сб'];
@@ -2699,7 +2724,7 @@ const HOUSE_DEFS = [
     bases:{ gas_pressure:2.41, boiler_pressure:0.56, supply_temp:87.6, return_temp:56.5, flow:108, water_level:49, draft:-50, flue_temp:137, gas_flow:1470 } }
 ];
 const HOUSES = HOUSE_DEFS.map((h, idx) => ({
-  ...h, idx, params:{}, incident:null, scenarioIdx:0, status:'normal',
+  ...h, idx, params:{}, incident:null, scenarioIdx:0, status:'normal', lastSeenAt:Date.now(),
   units:[], totalKwh:0, lastEnergyT:0,
   // Учёт газа: накоплено за текущие сутки (м³), последняя метка накопления; сбрасывается в 00:00.
   gasDay:0, gasDayKey:'', lastGasT:0,
@@ -2972,6 +2997,7 @@ function simTick() {
   }
   tickCount++;
   for (const h of HOUSES) {
+    if (h.demoOffline) { h.status = 'offline'; continue; } // демо: связь с объектом потеряна, данные не обновляются
     for (const k of PARAM_KEYS) {
       const p = PARAMS[k], st = h.params[k];
       let v = st.value;
@@ -3004,6 +3030,7 @@ function simTick() {
     accrueGas(h, now);
     accrueEnergy(h, now);
     h.status = worstState(h);
+    h.lastSeenAt = now; // демо: данные объекта обновляются на каждом такте симулятора
   }
   if (tickCount % 30 === 0) trimHistories(now - 6 * 3600 * 1000 - 60000);
   skudTick(now);
@@ -3156,6 +3183,7 @@ function buildOverview() {
           `<div class="hc-name"><h3>${esc(h.name)}</h3><p>${esc(h.address)}</p></div>` +
           `<span class="pill pill-normal"><i></i>НОРМА</span>` +
         `</div>` +
+        `<div class="hc-offline" role="status">НЕТ СВЯЗИ С ОБЪЕКТОМ</div>` +
         `<div class="hc-metrics">` +
           METRICS.map(([k, label]) =>
             `<div class="metric"><span class="metric-label">${label}</span>` +
@@ -3167,12 +3195,13 @@ function buildOverview() {
           `<b data-elec>--</b><span class="hc-e-unit">кВт</span>` +
           `<span class="hc-e-src" data-src data-mode="grid"></span>` +
         `</div>` +
+        `<div class="hc-seen"><span>Последнее обновление:</span> <b data-seen>—</b></div>` +
         `<div class="hc-foot">` +
           `<div class="hc-spark-note">Температура подачи · 15 мин<b><span data-spark-val>--</span> °C</b></div>` +
           `<div class="spark"><canvas></canvas></div>` +
           `<span class="hc-open">Открыть →</span>` +
         `</div>`;
-      const refs = { card, pill: $('.pill', card), vals: {}, elec: $('[data-elec]', card), src: $('[data-src]', card), sparkVal: $('[data-spark-val]', card), sparkCanvas: $('canvas', card) };
+      const refs = { card, pill: $('.pill', card), vals: {}, elec: $('[data-elec]', card), src: $('[data-src]', card), seen: $('[data-seen]', card), sparkVal: $('[data-spark-val]', card), sparkCanvas: $('canvas', card) };
       METRICS.forEach(([k]) => { refs.vals[k] = $(`.metric-val[data-k="${k}"]`, card); });
       cardRefs[h.id] = refs;
       const open = () => navigate(`#/house/${h.id}/overview`);
@@ -3194,6 +3223,7 @@ function buildOverview() {
         `<div class="hc-name"><h3>${esc(h.name)}</h3><p>${esc(h.address)}</p></div>` +
         `<span class="pill pill-normal"><i></i>НОРМА</span>` +
       `</div>` +
+      `<div class="hc-offline" role="status">НЕТ СВЯЗИ С ОБЪЕКТОМ</div>` +
       `<div class="hc-metrics">` +
         METRICS.map(([k, label]) =>
           `<div class="metric"><span class="metric-label">${label}</span>` +
@@ -3205,13 +3235,14 @@ function buildOverview() {
         `<b data-elec>--</b><span class="hc-e-unit">кВт</span>` +
         `<span class="hc-e-src" data-src data-mode="grid"></span>` +
       `</div>` +
+      `<div class="hc-seen"><span>Последнее обновление:</span> <b data-seen>—</b></div>` +
       `<div class="hc-foot">` +
         `<div class="hc-spark-note">Температура подачи · 15 мин<b><span data-spark-val>--</span> °C</b></div>` +
         `<div class="spark"><canvas></canvas></div>` +
         `<span class="hc-open">Открыть →</span>` +
       `</div>`;
 
-    const refs = { card, pill: $('.pill', card), vals: {}, elec: $('[data-elec]', card), src: $('[data-src]', card), sparkVal: $('[data-spark-val]', card), sparkCanvas: $('canvas', card) };
+    const refs = { card, pill: $('.pill', card), vals: {}, elec: $('[data-elec]', card), src: $('[data-src]', card), seen: $('[data-seen]', card), sparkVal: $('[data-spark-val]', card), sparkCanvas: $('canvas', card) };
     METRICS.forEach(([k]) => { refs.vals[k] = $(`.metric-val[data-k="${k}"]`, card); });
     cardRefs[h.id] = refs;
 
@@ -3964,6 +3995,7 @@ function renderLive(now = Date.now()) {
       r.card.dataset.status = h.status;
       r.pill.className = 'pill pill-' + h.status;
       r.pill.innerHTML = `<i></i>${PILL[h.status]}`;
+      if (r.seen) r.seen.textContent = houseLastSeenLabel(h);
       for (const [k] of METRICS) {
         const pr = h.params[k];
         r.vals[k].textContent = fmtVal(PARAMS[k], pr.value);
@@ -3994,7 +4026,8 @@ function renderLive(now = Date.now()) {
       const hs = $('#house-status');
       hs.className = 'pill pill-' + h.status;
       hs.innerHTML = `<i></i>${PILL[h.status]}`;
-      $('#house-updated').textContent = fmtTime(new Date(now));
+      $('#house-updated').textContent = houseLastSeenLabel(h);
+      updateOfflineBtn(h);
       const badge = $('#incident-badge');
       badge.hidden = !h.incident;
       if (h.incident) $('#incident-text').textContent = 'Сценарий: ' + h.incident.title;
@@ -6531,7 +6564,7 @@ function applyRoleUi() {
   document.body.dataset.role = APP.role;
   const sel = $('#role-select');
   if (sel && sel.value !== APP.role) sel.value = APP.role;
-  const sim = $('#btn-simulate'), reset = $('#btn-reset');
+  const sim = $('#btn-simulate'), reset = $('#btn-reset'), offBtn = $('#btn-offline');
   if (sim) {
     sim.disabled = !r.canControl;
     sim.title = r.canControl ? 'Демонстрация выхода параметра за аварийный порог' : `Недоступно для роли «${roleLabel()}»`;
@@ -6540,6 +6573,7 @@ function applyRoleUi() {
     reset.disabled = !r.canControl;
     reset.title = r.canControl ? 'Вернуть параметры котельной к базовым значениям' : `Недоступно для роли «${roleLabel()}»`;
   }
+  if (offBtn) offBtn.disabled = !r.canControl;
   const passBtn = $('#btn-skud-pass'), holdBtn = $('#btn-skud-hold'), simBtn = $('#skud-sim-random');
   for (const b of [passBtn, holdBtn, simBtn]) {
     if (!b) continue;
@@ -8207,12 +8241,36 @@ function bindControls() {
     renderLive();
   });
 
+  $('#btn-offline').addEventListener('click', () => {
+    if (!canDo('canControl', 'Имитация потери связи')) return;
+    const h = currentHouse();
+    if (!h) return;
+    h.demoOffline = !h.demoOffline;
+    if (h.demoOffline) {
+      h.status = 'offline';
+      const text = 'Потеря связи с объектом (демо): телеметрия не поступает, на карточке показано последнее полученное время обновления';
+      addEvent(h.id, null, 'warn', text);
+      addAction('system', h.id, 'Имитация потери связи с объектом (демо): телеметрия приостановлена');
+      showToast('warn', 'НЕТ СВЯЗИ С ОБЪЕКТОМ', h.name, text, { channels: false, ttl: 7000 });
+    } else {
+      h.status = worstState(h);
+      h.lastSeenAt = Date.now();
+      addEvent(h.id, null, 'ok', 'Связь с объектом восстановлена (демо): телеметрия снова поступает');
+      addAction('system', h.id, 'Связь с объектом восстановлена (демо)');
+      showToast('ok', 'СВЯЗЬ ВОССТАНОВЛЕНА', h.name, 'Телеметрия объекта снова поступает');
+    }
+    updateOfflineBtn(h);
+    renderLive();
+  });
+
   $('#btn-reset').addEventListener('click', () => {
     if (!canDo('canControl', 'Возврат параметров в норму')) return;
     const h = currentHouse();
     if (!h) return;
     const hadIncident = !!h.incident;
     const incTitle = h.incident ? h.incident.title : '';
+    h.demoOffline = false;
+    updateOfflineBtn(h);
     h.incident = null;
     const now = Date.now();
     for (const k of PARAM_KEYS) {
@@ -10435,6 +10493,7 @@ async function srvLoadNotifyDeliveries() {
 
 function srvApplyTelemetry(h, ev) {
   const p = ev.payload || {};
+  h.lastSeenAt = Date.now();
   if (p.status) h.status = p.status;
   const list = p.parameters || [];
   for (const it of list) {

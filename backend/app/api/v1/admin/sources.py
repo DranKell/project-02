@@ -44,6 +44,7 @@ async def list_sources(admin: Principal = Depends(get_admin), db: AsyncSession =
         "monitoring_enabled": bool(getattr(s, "SOURCE_MONITORING_ENABLED", True)),
         "default_timeout_seconds": int(getattr(s, "SOURCE_NO_DATA_TIMEOUT_SECONDS", 300) or 300),
         "no_data_count": sum(1 for x in items if x["status"] == sm.STATUS_NO_DATA),
+        "status_counts": sm.status_counts(items),
     }
 
 

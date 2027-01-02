@@ -40,4 +40,5 @@ async def list_my_sources(principal: Principal = Depends(get_user), db: AsyncSes
         "now": now,
         "monitoring_enabled": bool(getattr(s, "SOURCE_MONITORING_ENABLED", True)),
         "no_data_count": sum(1 for x in items if x["status"] == sm.STATUS_NO_DATA),
+        "status_counts": sm.status_counts(items),
     }

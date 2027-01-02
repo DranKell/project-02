@@ -73,6 +73,13 @@ class HouseAccessPut(StrictModel):
     house_ids: list[UUID]
 
 
+class HouseAccessBulkRequest(StrictModel):
+    """Массовое назначение котельных нескольким пользователям (админка: «Мои объекты» / поиск / массовое назначение)."""
+    user_ids: list[UUID] = Field(min_length=1, max_length=500)
+    house_ids: list[UUID] = Field(default_factory=list, max_length=500)
+    mode: Literal["add", "remove", "replace"] = "add"
+
+
 class UserOut(ORMModel):
     id: UUID
     login: str

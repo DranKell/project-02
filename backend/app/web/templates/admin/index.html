@@ -16,7 +16,7 @@
     <button data-tab="people">Люди и карты</button>
     <button data-tab="rules">Правила уведомлений</button>
     <button data-tab="deliveries">Журнал уведомлений</button>
-    <button data-tab="sources">Источники</button>
+    <button data-tab="sources">Статусы источников</button>
     <button data-tab="shifts">Смены</button>
     <button data-tab="audit">Журнал аудита</button>
   </nav>
@@ -25,10 +25,24 @@
 <main>
   <!-- USERS -->
   <section id="tab-users" class="tab active">
-    <div class="head"><h2>Пользователи</h2><div class="tools"><input id="users-q" placeholder="Поиск по логину или ФИО"><button id="user-new" class="btn">Создать пользователя</button></div></div>
+    <div class="head"><h2>Пользователи и мои объекты</h2><div class="tools"><input id="users-q" placeholder="Поиск по логину или ФИО"><select id="users-house" title="Показать пользователей, назначенных на объект"><option value="">Все объекты</option></select><button id="user-new" class="btn">Создать пользователя</button></div></div>
+    <div class="bulk-bar" id="users-bulk-bar">
+      <span class="bulk-count" id="users-selected-count">Выбрано: 0</span>
+      <label class="bulk-inline">Режим<select id="bulk-mode" title="Как применить выбранные объекты к отмеченным пользователям">
+        <option value="add">Добавить объекты</option>
+        <option value="remove">Убрать объекты</option>
+        <option value="replace">Заменить список объектов</option>
+      </select></label>
+      <details class="bulk-houses" id="bulk-houses-box">
+        <summary id="bulk-houses-summary">Объекты не выбраны</summary>
+        <div id="bulk-houses" class="checks"></div>
+      </details>
+      <button id="users-bulk-apply" class="btn" type="button" disabled>Назначить выбранным</button>
+      <button id="users-bulk-clear" class="btn ghost sm" type="button">Снять выбор</button>
+    </div>
     <div class="err hidden" id="users-err"></div>
-    <div class="table-wrap"><table id="users-table"><thead><tr><th>Логин</th><th>ФИО</th><th>Роль</th><th>Телефон</th><th>Обзвон</th><th>Статус</th><th>Котельные</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
-    <p class="muted" style="margin-top:8px">Специалисты оповещения (<b>SPECIALIST</b>) заводятся в списке пользователей только для обзвона при аварии: в мониторинге и панели они не участвуют, вход им не нужен, доступ к котельным не назначается. Обзвон выполняет MikoPBX по номерам специалистов с флагом «Обзвон» (нужны настройки MIKO_PBX_* на сервере). Уровень обзвона <b>call_level</b> задаёт круг эскалации: <b>main</b> — первый, <b>backup</b> — следующий (список кругов задаётся <b>NOTIFY_CALL_ESCALATION</b>).</p>
+    <div class="table-wrap"><table id="users-table"><thead><tr><th class="th-check"><input type="checkbox" id="users-check-all" title="Выбрать всех отмеченных в списке"></th><th>Логин</th><th>ФИО</th><th>Роль</th><th>Телефон</th><th>Обзвон</th><th>Статус</th><th>Мои объекты (доступные котельные)</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted" style="margin-top:8px">Фильтр по объекту показывает пользователей, назначенных на выбранную котельную. Массовое назначение: отметьте пользователей слева, выберите режим (добавить / убрать / заменить), отметьте объекты и нажмите «Назначить выбранным» — изменения применяются одной транзакцией и записываются в журнал аудита (<b>user.house_access.bulk</b>). Специалисты оповещения (<b>SPECIALIST</b>) заводятся в списке пользователей только для обзвона при аварии: в мониторинге и панели они не участвуют, вход им не нужен, доступ к котельным не назначается. Обзвон выполняет MikoPBX по номерам специалистов с флагом «Обзвон» (нужны настройки MIKO_PBX_* на сервере). Уровень обзвона <b>call_level</b> задаёт круг эскалации: <b>main</b> — первый, <b>backup</b> — следующий (список кругов задаётся <b>NOTIFY_CALL_ESCALATION</b>).</p>
   </section>
   <!-- SCHEDULE -->
   <section id="tab-schedule" class="tab">
@@ -75,7 +89,8 @@
   </section>
   <!-- SOURCES -->
   <section id="tab-sources" class="tab">
-    <div class="head"><h2>Источники данных (ПЛК)</h2><div class="tools"><button id="src-refresh" class="btn ghost">Обновить</button></div></div>
+    <div class="head"><h2>Статусы источников (ПЛК)</h2><div class="tools"><input id="src-q" placeholder="Поиск: код, название, объект"><select id="src-status-filter" title="Фильтр по статусу источника"><option value="">Все статусы</option><option value="ok">Данные поступают</option><option value="no_data">Нет данных с ПЛК</option><option value="unmonitored">Не отслеживается</option><option value="disabled">Ключ отключён</option></select><button id="src-refresh" class="btn ghost">Обновить</button></div></div>
+    <div class="src-summary" id="src-summary"></div>
     <div id="src-status" class="muted" style="margin-bottom:10px"></div>
     <div class="err hidden" id="src-err"></div>
     <div class="table-wrap"><table id="src-table"><thead><tr><th>Код</th><th>Название</th><th>Объекты</th><th>Статус</th><th>Последние данные (UTC)</th><th>Heartbeat (UTC)</th><th>Порог, с</th><th>Счётчики</th><th>Последняя ошибка</th><th>Мониторинг</th></tr></thead><tbody></tbody></table></div>
@@ -117,7 +132,14 @@
       <label class="inline" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="u-has-schedule"> Ведётся график смен (удалённое открытие только на смене/дежурстве)</label>
     </div>
     <datalist id="u-call-levels"><option value="main"></option><option value="backup"></option></datalist>
-    <fieldset id="u-access-box"><legend>Доступные котельные</legend><div id="u-houses" class="checks"></div></fieldset>
+    <fieldset id="u-access-box"><legend>Мои объекты пользователя (доступные котельные)</legend>
+      <div class="checks-tools">
+        <input id="u-houses-q" placeholder="Поиск объекта по коду, названию, адресу">
+        <button type="button" class="btn sm ghost" id="u-houses-all">Отметить видимые</button>
+        <button type="button" class="btn sm ghost" id="u-houses-none">Снять видимые</button>
+      </div>
+      <div id="u-houses" class="checks"></div>
+    </fieldset>
     <div class="err hidden" id="user-err"></div>
     <div class="actions"><button type="button" class="btn ghost" data-close>Отмена</button><button type="submit" class="btn">Сохранить</button></div>
   </form>

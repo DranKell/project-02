@@ -411,6 +411,16 @@ def source_status_item(cred: IntegrationCredential, houses: list[BoilerHouse], *
     }
 
 
+def status_counts(items: list[dict]) -> dict[str, int]:
+    """Summary counters for the source-status page: number of sources in each state."""
+    counts = {STATUS_OK: 0, STATUS_NO_DATA: 0, STATUS_DISABLED: 0, STATUS_UNMONITORED: 0}
+    for item in items:
+        st = item.get("status")
+        if st in counts:
+            counts[st] += 1
+    return counts
+
+
 def user_source_item(cred: IntegrationCredential, houses: list[BoilerHouse], *, now: datetime | None = None, s=None) -> dict:
     """Safe description for the dashboard user API: status and freshness only, for accessible houses.
 

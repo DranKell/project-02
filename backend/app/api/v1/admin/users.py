@@ -12,7 +12,7 @@ from app.db.session import get_db
 from app.integrations.notifications.mikopbx import normalize_phone
 from app.models.accounts import User, UserHouseAccess
 from app.models.assets import BoilerHouse
-from app.schemas.admin import HouseAccessPut, PasswordResetRequest, UserCreateRequest, UserOut, UserUpdateRequest
+from app.schemas.admin import HouseAccessBulkRequest, HouseAccessPut, PasswordResetRequest, UserCreateRequest, UserOut, UserUpdateRequest
 from app.schemas.common import Page
 from app.services import auth as auth_svc
 from app.services.audit import write_audit
@@ -49,7 +49,7 @@ async def _user_out(db: AsyncSession, user: User) -> dict:
 
 
 @router.get("", response_model=Page[UserOut], summary="Список пользователей")
-async def list_users(q: str | None = Query(default=None, max_length=128), role: str | None = None, is_active: bool | None = None, page: int = Query(default=1, ge=1), page_size: int = Query(default=50, ge=1, le=200), admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+async def list_users(q: str | None = Query(default=None, max_length=128), role: str | None = None, is_active: bool | None = None, house_id: uuid.UUID | None = Query(default=None, description="Только пользователи, назначенные на указанную котельную («Мои объекты»)"), page: int = Query(default=1, ge=1), page_size: int = Query(default=50, ge=1, le=200), admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
     stmt = select(User)
     if q:
         like = f"%{q.lower()}%"
@@ -58,9 +58,64 @@ async def list_users(q: str | None = Query(default=None, max_length=128), role: 
         stmt = stmt.where(User.role == role)
     if is_active is not None:
         stmt = stmt.where(User.is_active.is_(is_active))
+    if house_id is not None:
+        stmt = stmt.where(User.id.in_(select(UserHouseAccess.user_id).where(UserHouseAccess.house_id == house_id)))
     total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one())
     rows = list((await db.execute(stmt.order_by(User.login).offset((page - 1) * page_size).limit(page_size))).scalars().all())
     return {"items": [await _user_out(db, u) for u in rows], "total": total, "page": page, "page_size": page_size}
+
+
+@router.post("/bulk-house-access", summary="Массовое назначение котельных пользователям (add / remove / replace)")
+async def bulk_house_access(payload: HouseAccessBulkRequest, request: Request, admin: Principal = Depends(get_admin), db: AsyncSession = Depends(get_db)):
+    """One transaction for many users: add/remove/replace house access lists.
+
+    ADMIN and SPECIALIST never get boiler-house access (skipped with a reason); deleted/unknown houses are rejected
+    with 422 before any change is applied. Every user gets an audit record (user.house_access.update, source=bulk)
+    and one summary record (user.house_access.bulk) is written."""
+    wanted = list(dict.fromkeys(payload.house_ids))
+    if wanted:
+        found = set((await db.execute(select(BoilerHouse.id).where(BoilerHouse.id.in_(wanted), BoilerHouse.is_deleted.is_(False)))).scalars().all())
+        missing = [str(w) for w in wanted if w not in found]
+        if missing:
+            raise ValidationError("Котельные не найдены", [{"house_id": m} for m in missing])
+    user_ids = list(dict.fromkeys(payload.user_ids))
+    users = list((await db.execute(select(User).where(User.id.in_(user_ids)))).scalars().all())
+    by_id = {u.id: u for u in users}
+    missing_users = [str(uid) for uid in user_ids if uid not in by_id]
+    if missing_users:
+        raise NotFoundError(f"Пользователи не найдены: {len(missing_users)}")
+    info = client_info(request)
+    results: list[dict] = []
+    changed = 0
+    skipped: list[dict] = []
+    for uid in user_ids:
+        user = by_id[uid]
+        if user.role in ("ADMIN", "SPECIALIST"):
+            skipped.append({"user_id": str(uid), "login": user.login, "role": user.role, "reason": "role_has_no_house_access"})
+            continue
+        before_ids = set((await db.execute(select(UserHouseAccess.house_id).where(UserHouseAccess.user_id == uid))).scalars().all())
+        if payload.mode == "add":
+            after_ids = before_ids | set(wanted)
+        elif payload.mode == "remove":
+            after_ids = before_ids - set(wanted)
+        else:
+            after_ids = set(wanted)
+        if after_ids != before_ids:
+            await db.execute(delete(UserHouseAccess).where(UserHouseAccess.user_id == uid))
+            for hid in sorted(after_ids, key=str):
+                db.add(UserHouseAccess(user_id=uid, house_id=hid, created_by=admin.id))
+            await db.flush()
+            await write_audit(db, action="user.house_access.update", entity_type="user", entity_id=uid,
+                              before={"house_ids": sorted(str(x) for x in before_ids)}, after={"house_ids": sorted(str(x) for x in after_ids), "source": "bulk"},
+                              actor=admin, info=info)
+            changed += 1
+        results.append({"user_id": str(uid), "login": user.login, "house_ids": sorted(str(x) for x in after_ids), "changed": after_ids != before_ids})
+    after_by_user = {r["user_id"]: r["house_ids"] for r in results}
+    await write_audit(db, action="user.house_access.bulk", entity_type="user", entity_id=None,
+                      after={"mode": payload.mode, "house_ids": sorted(str(x) for x in wanted), "users": len(results), "changed": changed,
+                             "skipped": len(skipped), "access": after_by_user}, actor=admin, info=info)
+    await db.commit()
+    return {"mode": payload.mode, "updated": changed, "users": results, "skipped": skipped}
 
 
 @router.post("", response_model=UserOut, status_code=201, summary="Создать пользователя")
