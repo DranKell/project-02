@@ -59,7 +59,18 @@ def _safe_default_adapters():
     reset them after each test so that no test leaks real-adapter flags into the following ones.
     """
     s = get_settings()
-    saved = {k: getattr(s, k) for k in ("MIKO_PBX_ENABLED", "SMTP_HOST", "DEMO_MODE", "SIMULATOR_ENABLED")}
+    saved = {
+        k: getattr(s, k)
+        for k in (
+            "MIKO_PBX_ENABLED", "SMTP_HOST", "DEMO_MODE", "SIMULATOR_ENABLED",
+            "BACKUP_ENABLED", "BACKUP_DIR", "BACKUP_PG_BIN_DIR", "BACKUP_SCHEDULE_TIME",
+            "BACKUP_INTERVAL_SECONDS", "BACKUP_KEEP_COUNT", "BACKUP_KEEP_DAYS",
+            "HEALTH_MONITOR_ENABLED", "HEALTH_MONITOR_INTERVAL_SECONDS", "HEALTH_MONITOR_FAIL_THRESHOLD",
+            "HEALTH_MONITOR_POSTGRES", "HEALTH_MONITOR_REDIS", "HEALTH_ALERT_FALLBACK_EMAILS",
+            "JWT_SECRET", "JWT_PREVIOUS_SECRETS",
+            "CONNECTION_ENCRYPTION_KEY", "CONNECTION_ENCRYPTION_PREVIOUS_KEYS",
+        )
+    }
     yield
     for k, v in saved.items():
         setattr(s, k, v)
@@ -120,6 +131,7 @@ async def clean_db(engine):
     from sqlalchemy import text
 
     tables = [
+        "backup_runs", "system_health_states", "shift_handovers",
         "call_confirmations", "alarm_calls", "schedule_entries",
         "notification_deliveries", "notification_rules", "integration_idempotency", "outbox_events", "energy_aggregates", "energy_readings",
         "door_commands", "visits", "access_events", "access_grants", "access_cards", "people", "access_points", "access_controllers",
@@ -144,6 +156,8 @@ async def clean_db(engine):
     hub.connections.clear()
     from app.services.rate_limit import limiter
     limiter.reset()
+    from app.services.health_monitor import reset_health_monitor_memory
+    reset_health_monitor_memory()
     yield
 
 

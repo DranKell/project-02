@@ -140,7 +140,8 @@ python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `JWT_SECRET` | пусто | обязательный секрет подписи access/refresh JWT |
+| `JWT_SECRET` | пусто | обязательный секрет подписи access JWT и playback-токенов камер |
+| `JWT_PREVIOUS_SECRETS` | пусто | предыдущие JWT-секреты через запятую для плавной ротации без обрыва активных токенов (новые токены подписываются только `JWT_SECRET`) |
 | `JWT_ALGORITHM` | `HS256` | алгоритм JWT |
 | `ACCESS_TOKEN_TTL_SECONDS` | `600` | время жизни access-токена |
 | `REFRESH_TOKEN_TTL_SECONDS` | `43200` | время жизни refresh-сессии (12 ч) |
@@ -152,6 +153,7 @@ python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"
 | `REFRESH_RATE_LIMIT`, `REFRESH_RATE_WINDOW_SECONDS` | `60`, `60` | лимит обновлений токена |
 | `ARGON2_TIME_COST`, `ARGON2_MEMORY_COST`, `ARGON2_PARALLELISM` | `2`, `65536`, `2` | параметры Argon2id |
 | `CONNECTION_ENCRYPTION_KEY` | пусто | обязательный base64-ключ AES-GCM для секретов подключений (камеры, СКУД) |
+| `CONNECTION_ENCRYPTION_PREVIOUS_KEYS` | пусто | предыдущие ключи AES-GCM через запятую на время ротации и перешифровки (`scripts.rotate_keys` / `/api/v1/admin/infrastructure/rotate-connection-keys`) |
 
 **Телеметрия, аварии, симулятор**
 
@@ -227,7 +229,7 @@ python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"
 | `NOTIFY_ALARM_REPEAT_ENABLED` | `true` | повторы уведомлений (e-mail + обзвон) по активной неподтверждённой аварии уровня `alarm`; прекращаются при квитировании, восстановлении, понижении до `warn` или исчерпании лимита |
 | `NOTIFY_ALARM_REPEAT_INTERVAL_SECONDS` | `600` | интервал между повторами по необработанной аварии, секунд |
 | `NOTIFY_ALARM_REPEAT_MAX` | `3` | максимальное число повторов по одной аварии (`0` — повторы выключены) |
-| `NOTIFY_QUIET_HOURS_ENABLED` | `false` | тихое (ночное) окно: некритичные уведомления (`warn`, `skud`, `energy`) откладываются до конца окна; аварии (`alarm`), тревоги источников «нет данных с ПЛК» (`source`) и тестовые отправки доставляются всегда |
+| `NOTIFY_QUIET_HOURS_ENABLED` | `false` | тихое (ночное) окно: некритичные уведомления (`warn`, `skud`, `energy`) откладываются до конца окна; аварии (`alarm`), тревоги источников «нет данных с ПЛК» (`source`), тревоги инфраструктуры (`health`) и тестовые отправки доставляются всегда |
 | `NOTIFY_QUIET_START`, `NOTIFY_QUIET_END` | `23:00`, `07:00` | границы тихого окна `HH:MM` в часовом поясе `SHIFT_TIMEZONE`; окно может переходить через полночь |
 | `OPENSCADA_ADAPTER_ENABLED` | `false` | включение read-only адаптера OpenSCADA |
 | `OPENSCADA_BASE_URL`, `OPENSCADA_USERNAME`, `OPENSCADA_PASSWORD` | пусто | параметры OpenSCADA |
@@ -239,6 +241,16 @@ python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"
 | `JOB_RUNNER` | `inprocess` (в `.env.example` — `inprocess`; в `docker-compose.yml` для API/worker/beat переопределён на `celery`) | `celery` или `inprocess` |
 | `OUTBOX_POLL_SECONDS` | `1.0` | период публикации outbox |
 | `SHIFT_TIMEZONE` | `Asia/Yekaterinburg` | часовой пояс графика смен и дежурств: наивные даты API/админки считаются местными в этом поясе, в БД хранятся UTC |
+| `BACKUP_ENABLED` | `false` | автоматическое резервное копирование PostgreSQL (`pg_dump -Fc` + `.sha256`) по расписанию |
+| `BACKUP_DIR` | пусто (в `.env.example` `\\xxx.xxx.xxx.xxx\каталог_резервного_копирования`) | целевой каталог резервного копирования: локальный путь, том контейнера или сетевой UNC-каталог SMB (`\\xxx.xxx.xxx.xxx\каталог_резервного_копирования`) |
+| `BACKUP_INTERVAL_SECONDS` | `86400` | период между плановыми резервными копиями в секундах (когда `BACKUP_SCHEDULE_TIME` не задан) |
+| `BACKUP_SCHEDULE_TIME` | пусто (в `.env.example` `03:00`) | ежедневное время запуска `ЧЧ:ММ` в часовом поясе `SHIFT_TIMEZONE` |
+| `BACKUP_KEEP_COUNT`, `BACKUP_KEEP_DAYS` | `14`, `30` | ротация старых дампов `boiler_*.dump` по количеству и возрасту (`0` — без ограничения; посторонние файлы в каталоге не затрагиваются) |
+| `BACKUP_TIMEOUT_SECONDS`, `BACKUP_PG_BIN_DIR` | `600`, пусто | таймаут `pg_dump`/`pg_restore` и необязательный каталог с утилитами PostgreSQL (если их нет в `PATH`) |
+| `HEALTH_MONITOR_ENABLED` | `true` в `.env.example` и `docker-compose.yml` (в библиотечных настройках по умолчанию `false`) | фоновая проверка `/health/ready` с однократной тревогой `health.degraded` при отказе PostgreSQL или Redis и `health.recovered` при восстановлении |
+| `HEALTH_MONITOR_INTERVAL_SECONDS`, `HEALTH_MONITOR_FAIL_THRESHOLD` | `30`, `1` (`2` в `.env.example`) | интервал фоновой проверки `/health/ready` и число подряд сбоев до поднятия тревоги |
+| `HEALTH_MONITOR_POSTGRES`, `HEALTH_MONITOR_REDIS` | `true`, `true` | контроль готовности PostgreSQL и Redis в фоновом мониторе |
+| `HEALTH_ALERT_FALLBACK_EMAILS` | пусто | резервные адреса e-mail для прямой аварийной отправки через SMTP при недоступности самого PostgreSQL |
 | `ADMIN_LOGIN`, `ADMIN_PASSWORD`, `ADMIN_FULL_NAME` | пусто / `Администратор` | первый администратор для `scripts.seed_admin` (пароль ≥ 12 символов) |
 | `DEMO_USER_PASSWORD` | пусто | пароль демо-пользователей; если пусто, `seed_demo` генерирует и печатает один раз |
 
@@ -268,7 +280,7 @@ docker compose exec -e DEMO_MODE=true -e DEMO_USER_PASSWORD='DemoPass-12345' api
 - `redis` — `redis:7-alpine` с `appendonly yes`, volume `redisdata`.
 - `api` — `uvicorn app.main:app --host 0.0.0.0 --port 8000`, публикует порт `8000`; healthcheck `/health/live`; volume `snapshots`; `JOB_RUNNER=celery`. `/dashboard` отдаётся из собственного шаблона `backend/app/web/templates/dashboard.html` внутри образа (демо `./index.html` в контейнер не монтируется).
 - `worker` — `celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --concurrency=2`.
-- `beat` — `celery -A app.workers.celery_app:celery_app beat --loglevel=INFO`; расписание: публикация outbox (`OUTBOX_POLL_SECONDS`), автозакрытие замков каждые 2 с, агрегаты каждые 60 с, retention каждый час.
+- `beat` — `celery -A app.workers.celery_app:celery_app beat --loglevel=INFO`; расписание: публикация outbox (`OUTBOX_POLL_SECONDS`), автозакрытие замков каждые 2 с, агрегаты каждые 60 с, проверка камер (`CAMERA_HEALTHCHECK_INTERVAL_SECONDS`), мониторинг `/health/ready` (`HEALTH_MONITOR_INTERVAL_SECONDS`), проверка окна резервного копирования каждые 60 с, retention каждый час.
 - `simulator` — запускает `python -X utf8 -m scripts.simulate` только если `SIMULATOR_ENABLED=true` в окружении контейнера; иначе спит. После изменения `.env` пересоздайте контейнеры: `docker compose up -d`.
 
 Проверка готовности:
@@ -344,7 +356,7 @@ stop.bat --docker          :: остановить контейнеры Docker C
 
 `start.bat --docker` проверяет `docker compose`, готовит `backend\.env`, поднимает `docker compose up -d --build`, ждёт `/health/live`, выполняет `alembic upgrade head`, `scripts.seed_admin` и (при `DEMO_MODE=true`) `scripts.seed_demo` в контейнере `api`.
 
-> В среде разработки `start.bat --migrate-only` и полный локальный запуск `start.bat --demo --no-open` проверены на Windows с PostgreSQL 19 (порт 55432, `DATABASE_URL` из `backend\.env`): API ответил на `/health/live`, `/openapi.json` содержит 145 операций (актуальная сборка; 118 путей), браузерный smoke — см. раздел 12. Ветка `--docker` проверена только статически: Docker Compose в среде разработки не установлен.
+> В среде разработки `start.bat --migrate-only` и полный локальный запуск `start.bat --demo --no-open` проверены на Windows с PostgreSQL 19 (порт 55432, `DATABASE_URL` из `backend\.env`): API ответил на `/health/live`, `/openapi.json` содержит 150 операций (актуальная сборка; 123 пути), браузерный smoke — см. раздел 12. Ветка `--docker` проверена только статически: Docker Compose в среде разработки не установлен.
 
 ## 4. Миграции базы данных
 
@@ -395,7 +407,7 @@ ADMIN_LOGIN=admin ADMIN_PASSWORD='ЗаменитеНаДлинныйПароль
 | `demo.observer` | `OBSERVER` | `KT-001`, `KT-006` |
 | `demo.dispatcher.south` | `DISPATCHER` | `KT-007`…`KT-012` |
 
-Пароль задаётся `DEMO_USER_PASSWORD`; если переменная пуста, генерируется случайный `Demo-…` и печатается один раз при создании пользователей. Скрипт идемпотентен: существующие объекты и пользователи пропускаются; при повторном запуске пароль уже существующих пользователей не меняется и не печатается. Также создаются 6 правил уведомлений по умолчанию (`alarm`, `call`, `warn`, `skud`, `energy`, `source`).
+Пароль задаётся `DEMO_USER_PASSWORD`; если переменная пуста, генерируется случайный `Demo-…` и печатается один раз при создании пользователей. Скрипт идемпотентен: существующие объекты и пользователи пропускаются; при повторном запуске пароль уже существующих пользователей не меняется и не печатается. Также создаются 7 правил уведомлений по умолчанию (`alarm`, `call`, `warn`, `skud`, `energy`, `source`, `health`).
 
 Ограничения демо-режима и серверного стенда:
 
@@ -412,7 +424,7 @@ ADMIN_LOGIN=admin ADMIN_PASSWORD='ЗаменитеНаДлинныйПароль
 |---|---|
 | `GET /docs` | Swagger UI |
 | `GET /redoc` | ReDoc |
-| `GET /openapi.json` | схема OpenAPI (актуальная сборка: 145 операций, 118 путей) |
+| `GET /openapi.json` | схема OpenAPI (актуальная сборка: 150 операций, 123 пути) |
 | `GET /health/live` | liveness: `200 {"status":"ok"}` |
 | `GET /health/ready` | готовность PostgreSQL и Redis; `200` или `503 {"status":"degraded",...}` |
 | `GET /` | редирект на `/login` |
@@ -1117,6 +1129,7 @@ curl -i -X POST \
 - `integration/test_exports_card.py` — экспорт аудита CSV (`GET /api/v1/admin/audit-log/export`: фильтры `action`/`entity_type`/`entity_id`/`actor_id`/`house_id`/`date_from`/`date_to`/`q`, без технических полей, аудит `audit_log.export`), экспорт аварий CSV (`GET /api/v1/alarms/export` с фильтрами `house_id`/`level`/`state`/`date_from`/`date_to` в пределах доступных котельных и `GET /api/v1/admin/alarms/export` по всем объектам, поля квитирования/восстановления/повторов/обзвона/снимка, аудит `alarm.export`), экспорт действий (`GET /api/v1/activity/export`, аудит `activity.export`), аварийная карточка `GET /api/v1/alarms/{id}/card` (параметр/порог, хронология «поднята → события → квитирование/заметка», события журнала, обзвон, доступ по котельным, `401`/`403`/`404`);
 - `integration/test_users_bulk_access.py` — п.9: фильтр пользователей по котельной (`house_id`, включая сочетание с `q` и некорректный UUID), массовое назначение `POST /api/v1/admin/users/bulk-house-access` (`add`/`remove`/`replace`, очистка `replace` с пустым списком, идемпотентность, дедупликация id, пропуск `ADMIN`/`SPECIALIST` с `role_has_no_house_access`), атомарность (неизвестный/удалённый объект — `422`, неизвестный пользователь — `404`, без частичных изменений), валидация схемы (`422`), запрет для пользовательского токена (`401`/`403`), аудит `user.house_access.update` (`source=bulk`) и `user.house_access.bulk` без паролей;
 - `integration/test_demo_scenarios.py` — сценарии демо-аварий и тестовое уведомление из панели: при `DEMO_MODE=false` — `403 DEMO_MODE_DISABLED` и пустой каталог; с `DEMO_MODE=true` — полная цепочка «сценарий → `ingest_samples` → `Alarm`/`OperationalEvent`/outbox → `run_background_once` → доставки e-mail (мок SMTP) и звонок (мок AJAM/AMI с TTS) → `POST /alarms/{id}/ack` (эскалация закрыта, `close_reason=acked`) → сброс (параметр = `base_value`, авария `is_active=false`, `alarm.cleared`, повторный запуск создаёт новую аварию)», права (`OBSERVER` — `403`, чужая котельная — `403`), только симулированные параметры (реальный ПЛК — `409 SCENARIO_REAL_PARAMETER`), журнал действий и аудит `demo_scenario.start`/`reset` без секретов; `POST /api/v1/notification-deliveries/test` — `401` без токена, `403` для `OBSERVER`, валидация `422`, честная ошибка при пустом `SMTP_HOST`, доставка e-mail (мок) и звонок MikoPBX (мок, пустой номер — все специалисты), аудит `notification.test_send` без получателя/текста/секретов;
+- `integration/test_infrastructure.py` — п.10 «Инфраструктура»: плановое и ручное резервное копирование PostgreSQL (`pg_dump -Fc` + `.sha256` в указываемый каталог `BACKUP_DIR`, ротация по `BACKUP_KEEP_COUNT` без удаления посторонних файлов, ежедневное расписание `BACKUP_SCHEDULE_TIME` в `SHIFT_TIMEZONE`, понятные ошибки и `backup.failed` при пустом/некорректном/недоступном каталоге и UNC-пути), проверенный сценарий восстановления через `scripts.restore_backup` в отдельную БД `boiler_restore_test` (отказ перезаписи рабочей БД без `--allow-overwrite`, отказ при отсутствующем файле и несовпадении SHA-256, проверка `alembic_version == 0010_infrastructure`, объектов, параметров, аварий, пользователей и триггера неизменяемости `audit_log`, повторное чистое восстановление `--clean`), мониторинг `/health/ready` (однократная тревога `health.degraded`, уведомление по правилу `health` без подавления тихим окном и `health.recovered` при падении/восстановлении Redis; прямая аварийная отправка через мок SMTP и дозапись аудита при падении/восстановлении PostgreSQL), бесшовная ротация `JWT_SECRET` (`JWT_PREVIOUS_SECRETS` для access- и playback-токенов, отзыв сессий `revoke-all`), ротация `CONNECTION_ENCRYPTION_KEY` (`CONNECTION_ENCRYPTION_PREVIOUS_KEYS`, `dry_run` и атомарная перешифровка камер и контроллеров СКУД без утечки секретов) и процедура обязательной/самостоятельной смены паролей (`403 PASSWORD_CHANGE_REQUIRED` до смены временного пароля);
 - `integration/test_acceptance_live.py` — приёмочный тест через реальный процесс uvicorn (порт 18091): админ-вход, `/full`, пользователи и роли, симулятор, WebSocket, сохранность после перезапуска.
 
 Интеграционные тесты используют PostgreSQL, а не SQLite-замену. `TEST_DATABASE_URL` должен указывать на отдельную тестовую БД: `conftest.py` пересоздаёт схему `public` и накатывает Alembic. Не направляйте тесты на production-БД.
@@ -1142,23 +1155,67 @@ pytest
 pytest tests/integration/test_acceptance_live.py
 ```
 
-В среде разработки последний полный прогон на PostgreSQL 19 дал **136 passed** (включая live-тест, тесты последовательного обзвона/подтверждения ответа, TTS, графика смен, повторов и тихого окна, приёма и передачи смены, ограничений удалённого открытия дверей, экспортов и карточки аварии, мониторинга источников/ПЛК, демо-сценариев и тестового уведомления из панели, фильтра пользователей по котельной и массового назначения доступа). Для проверки миграций отдельно: `alembic upgrade head` и `alembic current` (миграции `0001_initial` → `0009_source_monitoring` проверены на PostgreSQL 19, включая `downgrade 0009_source_monitoring`/`0008_door_limits`/`0007_shift_handover`/`0006_alarm_repeats` и повторный `upgrade head`; шаг 8 новых миграций не добавляет). В `conftest.py` добавлена автофикстура, возвращающая после каждого теста `MIKO_PBX_ENABLED`, `SMTP_HOST`, `DEMO_MODE`, `SIMULATOR_ENABLED` к значениям по умолчанию (реальные адаптеры в тестах остаются выключены). В `test_audit_fixes.py::test_energy_below_efficiency_creates_notification` тестовые отсчёты помечены источником `simulator`, чтобы их не перекрыл посторонний тик симулятора (параметры котельной создаются в режиме `real`).
+В среде разработки последний полный прогон на PostgreSQL 19 дал **141 passed** (включая live-тест, тесты последовательного обзвона/подтверждения ответа, TTS, графика смен, повторов и тихого окна, приёма и передачи смены, ограничений удалённого открытия дверей, экспортов и карточки аварии, мониторинга источников/ПЛК, демо-сценариев и тестового уведомления из панели, фильтра пользователей по котельной и массового назначения доступа, а также инфраструктуры: резервного копирования/восстановления, мониторинга `/health/ready`, ротации ключей и процедуры смены паролей). Для проверки миграций отдельно: `alembic upgrade head` и `alembic current` (миграции `0001_initial` → `0010_infrastructure` проверены на PostgreSQL 19, включая `downgrade 0009_source_monitoring` и повторный `upgrade head`). В `conftest.py` автофикстура возвращает после каждого теста флаги адаптеров, бэкапов, health-мониторинга и ключей к значениям по умолчанию (реальные адаптеры в тестах остаются выключены). В `test_audit_fixes.py::test_energy_below_efficiency_creates_notification` тестовые отсчёты помечены источником `simulator`, чтобы их не перекрыл посторонний тик симулятора (параметры котельной создаются в режиме `real`).
 
 > В `docker-compose.yml` порт PostgreSQL не опубликован на хост. Для тестов с PostgreSQL из Compose опубликуйте порт `5432` в локальной конфигурации или запускайте тесты против отдельного локального PostgreSQL, как в примере выше.
 
-## 13. Резервное копирование PostgreSQL
+## 13. Инфраструктура: резервное копирование PostgreSQL, восстановление, мониторинг `/health/ready`, ротация ключей и смена паролей
 
-```bash
-# Дамп в кастомном формате (bash/Linux/macOS)
-docker compose exec -T postgres pg_dump -U boiler -Fc boiler > boiler.dump
+### 13.1. Резервное копирование по расписанию в указываемый каталог
 
-# Восстановление (остановите прикладные сервисы, чтобы не было активных запросов)
-docker compose stop api worker beat simulator
-docker compose exec -T postgres pg_restore -U boiler -d boiler --clean --if-exists < boiler.dump
-docker compose start api worker beat simulator
+Сервис `app/services/backup.py` выполняет резервное копирование PostgreSQL в кастомном формате (`pg_dump -Fc --no-owner --no-privileges`) с атомарной записью (`.part` → проверка заголовка `PGDMP` → подсчёт SHA-256 → `<имя>.dump` + `<имя>.dump.sha256`), ротацией старых копий и записью в таблицу `backup_runs` и журнал аудита (`backup.created` / `backup.failed`, без паролей и `DATABASE_URL`).
+
+Настройка в `backend/.env`:
+
+```ini
+BACKUP_ENABLED=true
+# Сетевой UNC-каталог (Windows / SMB) или локальный путь / смонтированный том контейнера:
+BACKUP_DIR=\\xxx.xxx.xxx.xxx\каталог_резервного_копирования
+# Ежедневный запуск в 03:00 по SHIFT_TIMEZONE (либо пусто -> каждые BACKUP_INTERVAL_SECONDS):
+BACKUP_SCHEDULE_TIME=03:00
+BACKUP_INTERVAL_SECONDS=86400
+BACKUP_KEEP_COUNT=14
+BACKUP_KEEP_DAYS=30
+BACKUP_TIMEOUT_SECONDS=600
+# Если pg_dump / pg_restore не в системном PATH:
+BACKUP_PG_BIN_DIR=
 ```
 
-Вариант без бинарного перенаправления через shell (удобно в PowerShell, где `>` может исказить двоичный поток):
+- При работе службы под Windows учётная запись службы должна иметь права записи на сетевую шару `\\xxx.xxx.xxx.xxx\каталог_резервного_копирования`. При работе в Docker на Linux смонтируйте SMB/CIFS-шару хоста в `/app/var/backups` и укажите `BACKUP_DIR=/app/var/backups` (в `backend/Dockerfile` установлен `postgresql-client`).
+- Ротация затрагивает только файлы шаблона `boiler_*Z*.dump` и их `.sha256`; посторонние файлы в сетевом каталоге никогда не удаляются.
+- Ручной запуск: кнопка **«Создать резервную копию»** во вкладке **«Инфраструктура»** админ-панели (`POST /api/v1/admin/infrastructure/backups/run`) или CLI:
+
+```bash
+cd backend
+python -m scripts.run_backup
+# или с явным каталогом:
+python -m scripts.run_backup --dir "\\\\xxx.xxx.xxx.xxx\\каталог_резервного_копирования"
+```
+
+### 13.2. Проверенный сценарий восстановления (`scripts.restore_backup`)
+
+Перед началом восстановления утилита `backend/scripts/restore_backup.py` проверяет наличие файла, сигнатуру `PGDMP`, совпадение контрольной суммы SHA-256 с `<имя>.dump.sha256` и оглавление архива (`pg_restore --list`), поэтому повреждённый архив отбрасывается **до** очистки целевой БД. Перезапись рабочей `DATABASE_URL` запрещена без явного флага `--allow-overwrite`.
+
+```bash
+cd backend
+
+# 1. Проверить целостность последнего дампа в BACKUP_DIR без восстановления:
+python -m scripts.restore_backup --latest --verify-only
+
+# 2. Тестовое восстановление последнего дампа в отдельную проверочную БД (рекомендуется регулярно):
+python -m scripts.restore_backup --latest \
+  --target-url "postgresql://boiler:ПАРОЛЬ@localhost:5432/boiler_verify" \
+  --create-db
+
+# 3. Боевое восстановление в рабочую БД (предварительно остановите api / worker / beat / simulator):
+# docker compose stop api worker beat simulator
+python -m scripts.restore_backup --latest \
+  --target-url "postgresql://boiler:ПАРОЛЬ@localhost:5432/boiler" \
+  --allow-overwrite
+# docker compose start api worker beat simulator
+```
+
+Ручной вариант через контейнеры Docker Compose также остаётся доступен:
 
 ```bash
 docker compose exec -T postgres pg_dump -U boiler -Fc --file=/tmp/boiler.dump boiler
@@ -1170,7 +1227,38 @@ docker compose exec -T postgres pg_restore -U boiler -d boiler --clean --if-exis
 docker compose start api worker beat simulator
 ```
 
-Для чистой БД можно создать её заново (`createdb -U boiler boiler`) и восстановить без `--clean`. Снимки камер и локальные файлы хранятся отдельно в volume `snapshots` (или в S3) и в дамп PostgreSQL не входят — их следует копировать отдельно.
+Снимки камер хранятся отдельно в volume `snapshots` (или в S3) и в дамп PostgreSQL не входят — их следует копировать отдельно.
+
+### 13.3. Проверка `/health/ready` в мониторинге и тревоги при падении PostgreSQL / Redis
+
+- **Внешний мониторинг (Zabbix / Prometheus Blackbox / Uptime Kuma):** опрашивайте `GET /health/ready`. При доступности PostgreSQL и Redis возвращается `200 OK` (`{"status":"ok","postgres":"ok","redis":"ok","postgres_latency_ms":...,"redis_latency_ms":...}`); при отказе любой зависимости — `503 Service Unavailable` (`status: "degraded"` и имя класса ошибки без утечки DSN/паролей).
+- **Встроенный фоновый мониторинг (`HEALTH_MONITOR_ENABLED=true`):** задача `health_ready_check` (Celery beat и in-process планировщик) проверяет `/health/ready` каждые `HEALTH_MONITOR_INTERVAL_SECONDS` секунд:
+  - при падении **Redis** (PostgreSQL доступен) в `system_health_states` фиксируется переход в `degraded`, по активным объектам создаётся `OperationalEvent(kind="health_degraded", severity="alarm")`, в журнал аудита пишется `health.degraded`, и отправляется уведомление по правилу `health` (не откладывается тихим окном). Повторные проверки не дублируют тревогу; при восстановлении создаётся `health.recovered` с длительностью простоя;
+  - при падении **PostgreSQL** (БД недоступна для записи) инцидент фиксируется в памяти процесса и критическом логе, выполняется прямая аварийная отправка через SMTP на `HEALTH_ALERT_FALLBACK_EMAILS` и закэшированных получателей правила `health`, а сразу после восстановления PostgreSQL история `health.degraded` + `health.recovered` автоматически дозаписывается в `audit_log` и `system_health_states`.
+
+### 13.4. Ротация `JWT_SECRET` и `CONNECTION_ENCRYPTION_KEY`
+
+**Плавная ротация `JWT_SECRET` (без разрыва текущих сессий):**
+1. Сгенерируйте новый секрет (`python -c "import secrets; print(secrets.token_hex(48))"`).
+2. Поместите прежний секрет в `JWT_PREVIOUS_SECRETS`, а новый — в `JWT_SECRET`, перезапустите сервисы. Новые access- и playback-токены подписываются новым секретом, ранее выданные продолжают приниматься до истечения их TTL (`ACCESS_TOKEN_TTL_SECONDS`, по умолчанию 10 мин).
+3. Через 10–15 минут очистите `JWT_PREVIOUS_SECRETS` и перезапустите сервисы.
+4. **При компрометации ключа (экстренная ротация):** задайте новый `JWT_SECRET`, оставьте `JWT_PREVIOUS_SECRETS` пустым и отзовите все refresh-сессии кнопкой **«Отозвать сессии пользователей»** во вкладке «Инфраструктура» (`POST /api/v1/admin/infrastructure/sessions/revoke-all`) или командой `python -m scripts.rotate_keys --revoke-sessions`.
+
+**Ротация `CONNECTION_ENCRYPTION_KEY` (секреты подключений камер и контроллеров СКУД, AES-GCM):**
+1. Сгенерируйте новый 32-байтный ключ (`python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"`).
+2. Перенесите текущий ключ в `CONNECTION_ENCRYPTION_PREVIOUS_KEYS`, новый запишите в `CONNECTION_ENCRYPTION_KEY`, перезапустите сервисы.
+3. Проверьте и выполните атомарную перешифровку из вкладки **«Инфраструктура»** админ-панели (**«Перешифровать секреты подключений»**) или через CLI:
+   ```bash
+   cd backend
+   python -m scripts.rotate_keys --dry-run
+   python -m scripts.rotate_keys
+   ```
+4. Убедитесь, что `needs_reencrypt_total = 0` (`python -m scripts.rotate_keys --status`), удалите `CONNECTION_ENCRYPTION_PREVIOUS_KEYS` из `.env` и перезапустите сервисы. В журнал аудита записывается `security.reencrypt_connections` только с коротким отпечатком ключа и счётчиками записей (сами ключи и параметры подключений не логируются).
+
+### 13.5. Процедура смены паролей
+
+- **Самостоятельная смена пароля:** кнопка **«Пароль»** в верхней панели `/dashboard` (`POST /api/v1/auth/user/change-password`) и кнопка **«Сменить пароль»** в шапке `/admin` (`POST /api/v1/auth/admin/change-password`). Требуется текущий пароль; новый пароль — не менее 8 символов и должен отличаться от текущего. После смены все активные сессии пользователя отзываются (`revoked_reason=password_changed`), пишется аудит `auth.password_changed` без паролей.
+- **Принудительная смена временного пароля (`must_change_password=true`):** выставляется автоматически при сбросе пароля администратором (`POST /api/v1/admin/users/{id}/reset-password`) и при создании пользователя с флажком «Потребовать смену пароля при первом входе». Пока флаг активен, все защищённые рабочие эндпоинты и WebSocket возвращают `403 PASSWORD_CHANGE_REQUIRED`; страницы `/login`, `/admin/login`, `/dashboard` и `/admin` сразу переводят пользователя на форму установки нового личного пароля.
 
 ## 14. Внешние адаптеры: подключение, проверенные и непроверенные соединения
 
@@ -1186,13 +1274,13 @@ docker compose start api worker beat simulator
 - **Симуляторы** — `SIMULATOR_ENABLED=true`, `SIMULATOR_INTERVAL_SECONDS`, `scripts.simulate`, `SKUD_ADAPTER=simulator` (по умолчанию). Симулированные данные и команды помечаются `simulated=true`/`X-Simulated: true`.
 - **Reverse proxy, HTTPS и mTLS (опция развёртывания)** — backend работает по HTTP внутри сети за nginx/Traefik/Caddy; прокси завершает TLS, пересылает `X-Forwarded-Proto: https` (тогда backend добавляет HSTS, раздел 7.1) и при необходимости требует клиентские сертификаты (mTLS: `ssl_verify_client on` + `ssl_client_certificate` в nginx или `clientAuth` в Traefik). В backend отдельной настройки mTLS нет; `COOKIE_SECURE=true` и реальные `TRUSTED_HOSTS`/`CORS_ORIGINS` задаются в `backend/.env`. Настроенный HTTPS/mTLS-прокси не проверялся в среде разработки (см. ниже).
 
-**Правила уведомлений по умолчанию:** в серверной БД шесть правил — `alarm` (аварии, e-mail), `call` (обзвон специалистов MikoPBX при аварии), `warn` (предупреждения, e-mail), `skud` (отказ/аномалии СКУД, e-mail), `energy` (энергоэффективность: удельный расход газа > 130 м³/Гкал или КПД < 80 %, e-mail), `source` (нет данных с ПЛК, e-mail, без throttle — тревоги разных источников не подавляют друг друга). В автономном демо `index.html` (без сервера) показываются **4** правила (`alarm`, `warn`, `door`, `energy`) — без серверного обзвона MikoPBX; `door` там заменяет серверное `skud`.
+**Правила уведомлений по умолчанию:** в серверной БД семь правил — `alarm` (аварии, e-mail), `call` (обзвон специалистов MikoPBX при аварии), `warn` (предупреждения, e-mail), `skud` (отказ/аномалии СКУД, e-mail), `energy` (энергоэффективность: удельный расход газа > 130 м³/Гкал или КПД < 80 %, e-mail), `source` (нет данных с ПЛК, e-mail, без throttle — тревоги разных источников не подавляют друг друга), `health` (инфраструктура: недоступность PostgreSQL / Redis по `/health/ready`, e-mail, без throttle и без подавления тихим окном). В автономном демо `index.html` (без сервера) показываются **4** правила (`alarm`, `warn`, `door`, `energy`) — без серверного обзвона MikoPBX; `door` там заменяет серверное `skud`.
 
 ### 14.2. Проверено и не проверено
 
 **Проверено в ходе разработки:**
 
-- PostgreSQL 19: миграции `0001_initial` → `0002_specialists_call` → `0003_camera_health` → `0004_call_confirm` → `0005_schedule` → `0006_alarm_repeats` → `0007_shift_handover` → `0008_door_limits` → `0009_source_monitoring`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (**136 passed**) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
+- PostgreSQL 19: миграции `0001_initial` → `0002_specialists_call` → `0003_camera_health` → `0004_call_confirm` → `0005_schedule` → `0006_alarm_repeats` → `0007_shift_handover` → `0008_door_limits` → `0009_source_monitoring` → `0010_infrastructure`, идемпотентный `seed_demo`, `seed_admin`, полный набор тестов (**141 passed**) на реальном PostgreSQL, включая live-процесс uvicorn, симулятор, WebSocket и перезапуск.
 - Последовательный обзвон и подтверждение ответа (миграция `0004_call_confirm`): звонки идут строго по одному на аварию, круг эскалации из `NOTIFY_CALL_ESCALATION`, таймаут `NOTIFY_CALL_STEP_SECONDS` → `no_answer`, ответ по AMI-событиям (`OriginateResponse`/`Hangup`/`answer`) → `answered` и отмена остальных номеров (`skipped`), исчерпание → `exhausted`, журнал `/api/v1/admin/alarm-calls`; проверено интеграционными тестами на PostgreSQL и local TCP/HTTP-моках AMI/AJAM, **реальная АТС и реальные AMI-события не проверялись** (раздел 16.4).
 - График смен и дежурств (миграция `0005_schedule`): модель `ScheduleEntry`, API `/api/v1/admin/schedule` + `/now`, вкладка «График смен» в `/admin`, проверка пересечений записей сотрудника и единственности дежурного в scope, приоритет дежурного/сменного в первом круге обзвона, `call_order` в `NotificationDelivery`, аудит без персональных данных — проверено интеграционными тестами `test_schedule.py`.
 - Повторы по необработанным авариям и тихое окно (миграция `0006_alarm_repeats`): поля повторов в `alarms`, `notification_deliveries.alarm_id`/`repeat_index`, `alarm_calls.close_reason`; `services/alarm_repeats.py` и `services/quiet_hours.py`; остановка повторов и обзвона при квитировании (включая пакетное), восстановлении, понижении до `warn`, по лимиту; отложенная отправка некритичных уведомлений `warn`/`skud`/`energy` до конца тихого окна (окно через полночь в `SHIFT_TIMEZONE`), аварии и тестовые отправки не откладываются; аудит без телефонов и текста — проверено интеграционными тестами `test_alarm_repeats.py` на PostgreSQL 19.
@@ -1201,10 +1289,11 @@ docker compose start api worker beat simulator
 - Мониторинг источников данных/ПЛК (миграция `0009_source_monitoring`): поля `integration_credentials` (`last_heartbeat_at`, `last_telemetry_at`, `last_error_*`, счётчики запросов/успехов/ошибок/отказов аутентификации/heartbeat/пакетов/отсчётов, `monitor_enabled`, `no_data_timeout_seconds`, `alert_state`, `alert_raised_at`/`alert_resolved_at`), правило уведомлений `source`, сервис `services/source_monitoring.py`, `POST /api/v1/integrations/{source_code}/heartbeat` (действующий ключ без дополнительного scope; heartbeat не заменяет телеметрию и не снимает тревогу), счётчики и ошибки аутентификации/валидации/лимита пакета, фоновая проверка `check_sources` в `run_background_once` и `publish_outbox` до публикации outbox, однократная тревога «Нет данных с ПЛК» (`source_no_data` по каждой привязанной котельной, одно `notification.requested` с `event_type=source`, аудит `source.no_data`), автоподтверждение при возобновлении принятой телеметрии/отключении ключа/мониторинга/снятии привязки (аудит `source.no_data_resolved` с причиной), `GET/PATCH /api/v1/admin/integration-sources` (+ `/{id}`) и пользовательский `GET /api/v1/integration-sources` с фильтром по доступным котельным, вкладка «Источники» в админ-панели; секреты/`token_hash` не возвращаются и не пишутся в аудит — проверено интеграционными тестами `test_source_monitoring.py` на PostgreSQL 19 (без реального ПЛК).
 - Демо-данные и тестовые сценарии (шаг 8, без новых миграций): тестовое уведомление из серверной панели (`POST /api/v1/notification-deliveries/test`, общий сервис `send_test_deliveries`, модалка в `#/notify`, реальная отправка e-mail/звонка через адаптеры, `403` для `OBSERVER` и чужая котельная для сценариев, аудит `notification.test_send` без получателя и текста) и учебные сценарии демо-аварий (`/api/v1/demo/scenarios`, `start`, `reset`; только при `DEMO_MODE=true` и для симулированных параметров; цепочка авария → события/outbox → доставки и последовательный обзвон → квитирование → восстановление; панель в `#/notify`) — проверено интеграционными тестами `test_demo_scenarios.py` на PostgreSQL 19 с моками SMTP и AJAM/AMI (реальные SMTP и MikoPBX не использовались). Дополнительно выполнен ручной smoke на реальном процессе uvicorn (`DEMO_MODE=true`, `SIMULATOR_ENABLED=true`, временная БД): `seed_demo`, вход `demo.dispatcher`/`demo.observer`, каталог 8 сценариев по 6 объектам, запуск «Падение давления газа» (1.2 кПа, авария), фоновый планировщик создал e-mail-доставки (честная ошибка без `SMTP_HOST`), авария удержалась после нескольких тиков симулятора, квитирование, сброс (2.48, `normal`, повторной аварии нет), тестовое уведомление `202` → `retrying` с пояснением про `SMTP_HOST`, `403` для `OBSERVER`, запись в журнал действий, `/dashboard` содержит новые панель и модалку. Браузерный (CDP) прогон новых элементов не выполнялся (headless-браузер в среде не запускался).
 - Интерфейс п.9 (без новых миграций): фильтр пользователей по котельной `GET /api/v1/admin/users?house_id=…` и массовое назначение `POST /api/v1/admin/users/bulk-house-access` (режимы `add`/`remove`/`replace`, пропуск `ADMIN`/`SPECIALIST`, атомарность, аудит `user.house_access.update`/`user.house_access.bulk`) — проверено интеграционными тестами `test_users_bulk_access.py` на PostgreSQL 19; в админ-панели вкладка «Пользователи и мои объекты» (фильтр по объекту, чипы котельных, массовое назначение, поиск объекта в модалке) и страница «Статусы источников» (сводные карточки, поиск, фильтр по статусу, `status_counts` в API); в оперативной сводке карточка объекта показывает контрастную плашку «НЕТ СВЯЗИ С ОБЪЕКТОМ» и «Последнее обновление: ДД.ММ.ГГГГ ЧЧ:ММ:СС» (в серверном режиме — по `last_seen_at`, в демо — часы симулятора и демо-кнопка «Имитировать потерю связи»). Синтаксис JS проверен esprima, `dashboard.html` пересобран, но браузерный/CDP-прогон этих элементов не выполнялся.
+- Инфраструктура п.10 (миграция `0010_infrastructure`): резервное копирование PostgreSQL (`pg_dump -Fc` + `.sha256`, расписание по интервалу и по `BACKUP_SCHEDULE_TIME`, ротация по количеству, обработка ошибок UNC/недоступного каталога) и полное восстановление через `scripts.restore_backup` (`pg_restore`) в отдельную БД `boiler_restore_test` со сверкой SHA-256, схемы `0010_infrastructure`, данных и триггера неизменяемости `audit_log` — проверено автотестами `test_infrastructure.py` на локальном PostgreSQL 19 и локальных каталогах (**реальная удалённая SMB/UNC-шара в сети не проверялась**, так как сетевая шара в среде разработки отсутствует); мониторинг `/health/ready` и тревоги `health.degraded`/`health.recovered` при падении/восстановлении Redis и PostgreSQL проверены на моках отказов Redis/PostgreSQL и моке SMTP-канала; ротация `JWT_SECRET` (`JWT_PREVIOUS_SECRETS`, отзыв сессий), ротация `CONNECTION_ENCRYPTION_KEY` (перешифровка камер и контроллеров СКУД) и обязательная/самостоятельная смена паролей (`403 PASSWORD_CHANGE_REQUIRED`) проверены интеграционными тестами `test_infrastructure.py`, синтаксис JS (`admin.js`, `login.html`, `index.html`) проверен esprima (браузерный CDP-прогон новых форм не выполнялся).
 - Закрытие 11 пунктов аудита (новые тесты в `tests/integration/test_audit_fixes.py` и `tests/security/test_security.py`): админ-API и вкладка правил уведомлений; рабочие правила `skud`/`energy` (доставка через outbox с throttle); фоновый healthcheck камер с таймаутом и экспоненциальным backoff (`0003_camera_health`); `test-connection` камер и контроллеров как фоновая задача (202 + `/test-connection/status`) с таймаутом и аудитом; воспроизведение камер (`simulated-stream` только по подписанному playback-токену, `GatewayCameraAdapter` использует код потока); идемпотентность `skud/states` и `camera/states` по `Idempotency-Key` (`replayed: true`, без дублей `CameraEvent`); `reports/shift/pdf` закрыт авторизацией и scope; `start.bat --demo` включает `SIMULATOR_ENABLED=true`; аудит интеграционных изменений состояний (`access_event.ingest`, `access_point.state_update`, `access_controller.state_update`, `camera.state_update`) с безопасными `before`/`after`; заголовки безопасности и HSTS для HTTPS; обновлён README (mTLS, заголовки, 5 правил vs 4 в автономном демо).
 - REST API и входы admin/user, раздельные cookie, роли и ограничения доступа к объектам, идемпотентность телеметрии/СКУД/команд дверей, аудит без секретов.
 - Обзвон MikoPBX: адаптер AJAM/AMI проверен unit-тестами с mock HTTP и локальным TCP-сервером (реальная АТС не использовалась), фоновый проход `run_background_once` с мок-AJAM, запись `queued` («вызов инициирован, ответ не подтверждён»), отключённое по умолчанию состояние (`MIKO_PBX_ENABLED=false`) даёт честную ошибку/ожидание, а не успех; специалисты `SPECIALIST` и журнал доставки проверены интеграционными тестами и CDP smoke (админка: столбцы «Телефон»/«Обзвон», роль `SPECIALIST` в модалке; `/dashboard`: правила из `/api/v1/notification-rules`, чекбокс «Обзвон (MikoPBX)», журнал доставки с сервера; на момент CDP smoke было 5 правил, после добавления правила `source` сервер отдаёт 6 — UI правил проверен интеграционными тестами, повторный CDP smoke не выполнялся).
-- `start.bat --migrate-only` и локальный запуск `start.bat --demo --no-open` на Windows (PostgreSQL 19, порт 55432): API `/health/live` 200, `/openapi.json` — 145 операций / 118 путей (актуальная сборка); автономный `file://` по-прежнему показывает 12 карточек и 4 правила с новым чекбоксом обзвона; после шага 8 (демо-сценарии и тестовое уведомление из панели) `build_dashboard.py --check` и `git diff --check` чистые, интеграционные тесты на PostgreSQL — 136 passed (после п.9), браузерный smoke новых модалок/панели не повторялся.
+- `start.bat --migrate-only` и локальный запуск `start.bat --demo --no-open` на Windows (PostgreSQL 19, порт 55432): API `/health/live` 200, `/openapi.json` — 150 операций / 123 пути (актуальная сборка); автономный `file://` по-прежнему показывает 12 карточек и 4 правила с новым чекбоксом обзвона; `build_dashboard.py --check` и `git diff --check` чистые, интеграционные тесты на PostgreSQL — 141 passed (после п.10), браузерный smoke новых модалок/вкладки не повторялся.
 - Серверный режим `dashboard.html` (генерируется из `index.html`) в headless Chrome (CDP): загрузка `/dashboard`, вход `demo.dispatcher`/`demo.observer`, карточки/разделы/вкладки, СКУД-модалка, заметки, аварии и квитирование, снимок, автозакрытие двери, скрытие демо-элементов, отсутствие токенов в `localStorage`/`sessionStorage`; автономный `file://` режим — 12 карточек без ошибок консоли.
 - Интеграционный API с реальными HTTP-запросами (в автотестах), JWT/refresh-ротация, WS-тикеты и закрытие `4401`.
 

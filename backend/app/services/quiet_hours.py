@@ -14,7 +14,7 @@ from app.core.config import get_settings
 from app.services.context import normalize_dt, utcnow
 
 DEFERRED_EVENT_TYPES = ("warn", "skud", "energy")
-ALWAYS_DELIVERED = ("alarm", "source", "test")
+ALWAYS_DELIVERED = ("alarm", "source", "health", "test")
 
 
 def _tz():

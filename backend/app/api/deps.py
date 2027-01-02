@@ -8,7 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security as sec
-from app.core.exceptions import ForbiddenError, UnauthorizedError
+from app.core.exceptions import AppError, ForbiddenError, UnauthorizedError
 from app.core.permissions import Permission, role_has
 from app.db.session import get_db
 from app.models.accounts import AuthSession, User
@@ -51,7 +51,10 @@ async def principal_from_token(db: AsyncSession, token: str, realm: str) -> Prin
     if realm == REALM_ADMIN and user.role != "ADMIN":
         raise ForbiddenError("Требуется роль администратора")
     house_ids = await user_house_ids(db, user.id) if realm == REALM_USER else []
-    return Principal(id=user.id, login=user.login, full_name=user.full_name, role=user.role, realm=realm, sid=sid, jti=claims.get("jti", ""), house_ids=house_ids)
+    return Principal(
+        id=user.id, login=user.login, full_name=user.full_name, role=user.role, realm=realm,
+        sid=sid, jti=claims.get("jti", ""), house_ids=house_ids, must_change_password=bool(user.must_change_password),
+    )
 
 
 def _bearer_token(request: Request) -> str | None:
@@ -91,7 +94,19 @@ async def _realm_principal(db: AsyncSession, token: str, expected_realm: str) ->
     if expected_realm == REALM_ADMIN and user.role != "ADMIN":
         raise ForbiddenError("Требуется роль администратора")
     house_ids = await user_house_ids(db, user.id) if expected_realm == REALM_USER else []
-    return Principal(id=user.id, login=user.login, full_name=user.full_name, role=user.role, realm=expected_realm, sid=sid, jti=claims.get("jti", ""), house_ids=house_ids)
+    return Principal(
+        id=user.id, login=user.login, full_name=user.full_name, role=user.role, realm=expected_realm,
+        sid=sid, jti=claims.get("jti", ""), house_ids=house_ids, must_change_password=bool(user.must_change_password),
+    )
+
+
+def _enforce_password_changed(p: Principal) -> None:
+    if p.must_change_password:
+        raise AppError(
+            "Требуется смена временного пароля перед продолжением работы",
+            status_code=403,
+            code="PASSWORD_CHANGE_REQUIRED",
+        )
 
 
 async def get_admin(request: Request, db: AsyncSession = Depends(get_db)) -> Principal:
@@ -99,6 +114,7 @@ async def get_admin(request: Request, db: AsyncSession = Depends(get_db)) -> Pri
     if not token:
         raise UnauthorizedError("Требуется токен администратора")
     p = await _realm_principal(db, token, REALM_ADMIN)
+    _enforce_password_changed(p)
     p.require(Permission.MANAGE_HOUSES)
     return p
 
@@ -108,6 +124,7 @@ async def get_user(request: Request, db: AsyncSession = Depends(get_db)) -> Prin
     if not token:
         raise UnauthorizedError("Требуется токен пользователя")
     p = await _realm_principal(db, token, REALM_USER)
+    _enforce_password_changed(p)
     if not role_has(p.role, Permission.VIEW_SITES):
         raise ForbiddenError("Недостаточно прав")
     return p

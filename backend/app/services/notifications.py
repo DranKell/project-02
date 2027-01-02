@@ -22,6 +22,7 @@ DEFAULT_RULES = [
     {"code": "skud", "name": "СКУД", "event_type": "skud", "channels": ["email"], "recipients": "security@example.local", "template": "{title}: {message}", "throttle_seconds": 30},
     {"code": "energy", "name": "Энергоэффективность", "event_type": "energy", "channels": ["email"], "recipients": "energy@example.local", "template": "{title}: {message}", "throttle_seconds": 300},
     {"code": "source", "name": "Источники телеметрии (нет данных с ПЛК)", "event_type": "source", "channels": ["email"], "recipients": "dispatcher@example.local", "template": "{title}: {message} · {house}", "throttle_seconds": 0},
+    {"code": "health", "name": "Инфраструктура (недоступность PostgreSQL / Redis)", "event_type": "health", "channels": ["email"], "recipients": "admin@example.local; dispatcher@example.local", "template": "{title}: {message}", "throttle_seconds": 0},
 ]
 
 
@@ -65,7 +66,7 @@ async def apply_quiet_hours(db: AsyncSession, delivery: NotificationDelivery, *,
         if rule is None:
             return False
         event_type = rule.event_type
-    if event_type in ("alarm", "source"):
+    if event_type in ("alarm", "source", "health"):
         return False
     until = w["until"]
     already = delivery.status == "quiet_hours" and delivery.next_attempt_at is not None and normalize_dt(delivery.next_attempt_at) == until

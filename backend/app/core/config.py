@@ -32,6 +32,9 @@ class Settings(BaseSettings):
 
     # Security
     JWT_SECRET: str = ""
+    # Comma-separated previous JWT secrets accepted for signature verification during zero-downtime rotation.
+    # New tokens are always signed with JWT_SECRET; remove old secrets once ACCESS_TOKEN_TTL_SECONDS has elapsed.
+    JWT_PREVIOUS_SECRETS: str = ""
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_TTL_SECONDS: int = 600
     REFRESH_TOKEN_TTL_SECONDS: int = 12 * 3600
@@ -53,6 +56,8 @@ class Settings(BaseSettings):
 
     # Encryption of connection secrets (AES-GCM). Provide a base64 32-byte key.
     CONNECTION_ENCRYPTION_KEY: str = ""
+    # Comma-separated previous AES-GCM keys accepted when decrypting connection secrets before/during re-encryption.
+    CONNECTION_ENCRYPTION_PREVIOUS_KEYS: str = ""
 
     # Telemetry
     # Source monitoring: alert "нет данных с ПЛК" when an active telemetry source has not delivered accepted
@@ -180,6 +185,66 @@ class Settings(BaseSettings):
     JOB_RUNNER: str = "inprocess"
     OUTBOX_POLL_SECONDS: float = 1.0
     SHIFT_TIMEZONE: str = "Asia/Yekaterinburg"
+
+    # Infrastructure (section 13 of README): scheduled PostgreSQL backups to a configured local or UNC directory
+    # (e.g. \\xxx.xxx.xxx.xxx\каталог_резервного_копирования) and /health/ready monitoring with outage alerts.
+    BACKUP_ENABLED: bool = False
+    BACKUP_DIR: str = ""
+    BACKUP_INTERVAL_SECONDS: int = 86400
+    # Optional daily time "HH:MM" in SHIFT_TIMEZONE; when empty, backups run every BACKUP_INTERVAL_SECONDS.
+    BACKUP_SCHEDULE_TIME: str = ""
+    BACKUP_KEEP_COUNT: int = 14
+    BACKUP_KEEP_DAYS: int = 30
+    BACKUP_TIMEOUT_SECONDS: int = 600
+    BACKUP_PG_BIN_DIR: str = ""
+
+    # Background /health/ready monitoring: enabled in .env.example and docker-compose.yml, disabled by default in
+    # library settings so local inprocess sessions without a running Redis instance do not emit false alerts.
+    HEALTH_MONITOR_ENABLED: bool = False
+    HEALTH_MONITOR_INTERVAL_SECONDS: int = 30
+    HEALTH_MONITOR_FAIL_THRESHOLD: int = 1
+    HEALTH_MONITOR_POSTGRES: bool = True
+    HEALTH_MONITOR_REDIS: bool = True
+    # Direct SMTP fallback recipients used when PostgreSQL itself is down and DB notification rules cannot be read.
+    HEALTH_ALERT_FALLBACK_EMAILS: str = ""
+
+    @property
+    def jwt_previous_secret_list(self) -> list[str]:
+        out: list[str] = []
+        for raw in (self.JWT_PREVIOUS_SECRETS or "").split(","):
+            val = raw.strip()
+            if val and val != self.JWT_SECRET and val not in out:
+                out.append(val)
+        return out
+
+    @property
+    def jwt_verification_secrets(self) -> list[str]:
+        out: list[str] = []
+        if self.JWT_SECRET:
+            out.append(self.JWT_SECRET)
+        for val in self.jwt_previous_secret_list:
+            if val not in out:
+                out.append(val)
+        return out
+
+    @property
+    def connection_encryption_previous_list(self) -> list[str]:
+        out: list[str] = []
+        for raw in (self.CONNECTION_ENCRYPTION_PREVIOUS_KEYS or "").split(","):
+            val = raw.strip()
+            if val and val != self.CONNECTION_ENCRYPTION_KEY and val not in out:
+                out.append(val)
+        return out
+
+    @property
+    def health_fallback_email_list(self) -> list[str]:
+        raw = (self.HEALTH_ALERT_FALLBACK_EMAILS or "").replace(",", ";")
+        out: list[str] = []
+        for item in raw.split(";"):
+            val = item.strip()
+            if val and "@" in val and val not in out:
+                out.append(val)
+        return out
 
     @property
     def cors_origins_list(self) -> list[str]:

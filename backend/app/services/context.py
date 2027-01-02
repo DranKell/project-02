@@ -51,6 +51,7 @@ class Principal:
     sid: uuid.UUID
     jti: str
     house_ids: list[uuid.UUID] = field(default_factory=list)
+    must_change_password: bool = False
 
     @property
     def role_enum(self) -> Role:

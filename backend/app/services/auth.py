@@ -139,12 +139,17 @@ async def logout(db: AsyncSession, *, refresh_token: str | None, realm: str, inf
 
 
 async def change_password(db: AsyncSession, *, user: User, current_password: str, new_password: str, info: ClientInfo, actor: Principal) -> None:
+    from app.core.exceptions import ValidationError
+
     if not sec.verify_password(current_password, user.password_hash):
         raise UnauthorizedError("Неверный текущий пароль")
+    if new_password == current_password:
+        raise ValidationError("Новый пароль должен отличаться от текущего")
+    was_forced = bool(user.must_change_password)
     user.password_hash = sec.hash_password(new_password)
     user.must_change_password = False
     await revoke_user_sessions(db, user.id, "password_changed")
-    await write_audit(db, action="auth.password_changed", entity_type="user", entity_id=user.id, actor=actor, info=info)
+    await write_audit(db, action="auth.password_changed", entity_type="user", entity_id=user.id, after={"was_mandatory": was_forced}, actor=actor, info=info)
 
 
 async def session_is_active(db: AsyncSession, session_id: uuid.UUID) -> bool:
@@ -161,5 +166,6 @@ async def build_me(db: AsyncSession, user: User, realm: str) -> dict:
         "realm": realm,
         "permissions": permissions_for(user.role),
         "is_active": user.is_active,
+        "must_change_password": bool(user.must_change_password),
         "house_ids": await user_house_ids(db, user.id) if realm == REALM_USER else [],
     }

@@ -75,6 +75,7 @@
       if (b.dataset.tab === 'deliveries') loadDeliveries();
       if (b.dataset.tab === 'sources') loadSources();
       if (b.dataset.tab === 'shifts') loadShifts();
+      if (b.dataset.tab === 'infra') loadInfra();
       if (b.dataset.tab === 'audit') loadAudit();
     });
   });
@@ -178,13 +179,14 @@
         var u = usersCache[i];
         var tr = document.createElement('tr');
         var noAccess = u.role === 'ADMIN' || u.role === 'SPECIALIST';
-        tr.innerHTML = '<td><input type="checkbox" data-act="sel" data-uid="' + esc(u.id) + '"' + (usersSelected[u.id] ? ' checked' : '') + (noAccess ? ' disabled title="Роль не участвует в доступе к котельным"' : ' title="Отметить для массового назначения"') + '></td><td><b>' + esc(u.login) + '</b></td><td>' + esc(u.full_name) + '</td><td><span class="chip">' + esc(u.role) + '</span></td><td>' + (u.phone ? esc(u.phone) : '<span class="muted">—</span>') + '</td><td>' + (u.alarm_call_enabled ? '<span class="chip warn">обзвон · ' + esc(u.call_level || 'main') + '</span>' : '<span class="muted">—</span>') + '</td><td>' + (u.is_active ? '<span class="chip ok">активен</span>' : '<span class="chip bad">отключён</span>') + '</td><td>' + housesCellHtml(u) + '</td><td><div class="rowbtns"><button class="btn sm" data-act="edit">Изменить</button><button class="btn sm ghost" data-act="reset">Сбросить пароль</button>' + (u.is_active ? '<button class="btn sm danger" data-act="deactivate">Отключить</button>' : '') + '</div></td>';
+        var statusHtml = (u.is_active ? '<span class="chip ok">активен</span>' : '<span class="chip bad">отключён</span>') + (u.must_change_password ? ' <span class="chip warn" title="Требуется смена пароля при входе">смена пароля</span>' : '');
+        tr.innerHTML = '<td><input type="checkbox" data-act="sel" data-uid="' + esc(u.id) + '"' + (usersSelected[u.id] ? ' checked' : '') + (noAccess ? ' disabled title="Роль не участвует в доступе к котельным"' : ' title="Отметить для массового назначения"') + '></td><td><b>' + esc(u.login) + '</b></td><td>' + esc(u.full_name) + '</td><td><span class="chip">' + esc(u.role) + '</span></td><td>' + (u.phone ? esc(u.phone) : '<span class="muted">—</span>') + '</td><td>' + (u.alarm_call_enabled ? '<span class="chip warn">обзвон · ' + esc(u.call_level || 'main') + '</span>' : '<span class="muted">—</span>') + '</td><td>' + statusHtml + '</td><td>' + housesCellHtml(u) + '</td><td><div class="rowbtns"><button class="btn sm" data-act="edit">Изменить</button><button class="btn sm ghost" data-act="reset">Сбросить пароль</button>' + (u.is_active ? '<button class="btn sm danger" data-act="deactivate">Отключить</button>' : '') + '</div></td>';
         var sel = tr.querySelector('[data-act="sel"]');
         if (sel) sel.addEventListener('change', function (u) { return function (ev) { if (ev.target.checked) usersSelected[u.id] = true; else delete usersSelected[u.id]; updateBulkUi(); }; }(u));
         tr.querySelector('[data-act="edit"]').addEventListener('click', function (u) { return function () { openUserModal(u); }; }(u));
         tr.querySelector('[data-act="reset"]').addEventListener('click', function (u) { return async function () {
-          var p = prompt('Новый пароль для ' + u.login + ' (минимум 8 символов)'); if (!p) return;
-          try { await api('POST', '/admin/users/' + u.id + '/reset-password', { new_password: p }); toast('Пароль сброшен, сессии пользователя отозваны', 'ok'); } catch (e) { toast(e.message, 'bad'); }
+          var p = prompt('Новый временный пароль для ' + u.login + ' (минимум 8 символов, потребуется смена при входе)'); if (!p) return;
+          try { await api('POST', '/admin/users/' + u.id + '/reset-password', { new_password: p, must_change_password: true }); toast('Пароль сброшен, сессии отозваны, выставлена обязательная смена пароля', 'ok'); loadUsers(); } catch (e) { toast(e.message, 'bad'); }
         }; }(u));
         var db = tr.querySelector('[data-act="deactivate"]');
         if (db) db.addEventListener('click', function (u) { return function () { window.__confirm('Отключить пользователя?', 'Пользователь ' + u.login + ' потеряет доступ, его сессии будут отозваны.', async function () {
@@ -289,6 +291,8 @@
     $('#u-call-level').value = u && u.call_level ? u.call_level : 'main';
     if ($('#u-has-schedule')) $('#u-has-schedule').checked = !!(u && u.has_schedule);
     if ($('#u-access-group')) $('#u-access-group').value = u && u.access_group ? u.access_group : '';
+    if ($('#u-must-change')) $('#u-must-change').checked = false;
+    if ($('#u-must-change-wrap')) $('#u-must-change-wrap').style.display = (u || currentRole === 'SPECIALIST') ? 'none' : '';
     $('#user-modal-title').textContent = u ? 'Пользователь: ' + u.login : 'Новый пользователь';
     $('#u-access-box').style.display = (currentRole === 'ADMIN' || currentRole === 'SPECIALIST') ? 'none' : '';
     loadHouseChecks(u ? u.house_ids : []);
@@ -299,6 +303,7 @@
     $('#u-access-box').style.display = (r === 'ADMIN' || r === 'SPECIALIST') ? 'none' : '';
     var pw = $('#u-password');
     if (!$('#u-id').value) { pw.required = r !== 'SPECIALIST'; pw.placeholder = r === 'SPECIALIST' ? 'Необязателен для специалиста' : 'Минимум 8 символов'; }
+    if ($('#u-must-change-wrap')) $('#u-must-change-wrap').style.display = ($('#u-id').value || r === 'SPECIALIST') ? 'none' : '';
     if (r === 'SPECIALIST' && !$('#u-call').checked) { $('#u-call').checked = true; }
   });
   $('#user-form').addEventListener('submit', async function (ev) {
@@ -316,7 +321,8 @@
       var hasSched = $('#u-has-schedule') ? $('#u-has-schedule').checked : false;
       var accessGroup = $('#u-access-group') ? $('#u-access-group').value.trim() : '';
       if (!id) {
-        var body = { login: $('#u-login').value.trim(), full_name: $('#u-fullname').value.trim(), role: role, is_active: true, phone: phone, alarm_call_enabled: callFlag, call_level: callLevel, has_schedule: hasSched, access_group: accessGroup };
+        var mustChg = ($('#u-must-change') && role !== 'SPECIALIST') ? $('#u-must-change').checked : false;
+        var body = { login: $('#u-login').value.trim(), full_name: $('#u-fullname').value.trim(), role: role, is_active: true, phone: phone, alarm_call_enabled: callFlag, call_level: callLevel, has_schedule: hasSched, access_group: accessGroup, must_change_password: mustChg };
         var pw = $('#u-password').value;
         if (role !== 'SPECIALIST') {
           if (pw.length < 8) throw { message: 'Пароль должен содержать не менее 8 символов' };
@@ -803,6 +809,129 @@
     } catch (e) { toast(e.message, 'bad'); }
   }
 
+  // ---------- INFRASTRUCTURE (/health/ready, backups, key rotation) ----------
+  var BACKUP_STATUS = { ok: ['выполнено', 'ok'], running: ['выполняется', 'warn'], failed: ['ошибка', 'bad'] };
+  var BACKUP_TRIGGER = { scheduled: 'по расписанию', manual: 'вручную', cli: 'CLI' };
+  function fmtBytes(n) {
+    if (n == null || Number.isNaN(Number(n))) return '—';
+    var v = Number(n);
+    if (v < 1024) return v + ' Б';
+    if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' КБ';
+    return (v / (1024 * 1024)).toFixed(2) + ' МБ';
+  }
+  async function loadInfra() {
+    hideErr($('#infra-err'));
+    try {
+      var data = await api('GET', '/admin/infrastructure?backups_limit=25');
+      renderInfra(data);
+    } catch (e) { showErr($('#infra-err'), e); }
+  }
+  function renderInfra(data) {
+    var h = data.health || {}, ready = h.ready || {}, b = data.backups || {}, sec = data.security || {};
+    var jwt = sec.jwt || {}, enc = sec.connection_encryption || {}, sess = sec.sessions || {}, pwds = sec.passwords || {};
+    var cards = $('#infra-cards');
+    if (cards) {
+      var pgOk = ready.postgres === 'ok', rdOk = ready.redis === 'ok';
+      cards.innerHTML =
+        '<div class="src-card" data-status="' + (pgOk ? 'ok' : 'no_data') + '"><div class="src-num">' + (pgOk ? 'OK' : 'ОШИБКА') + '</div><div class="src-label">PostgreSQL' + (ready.postgres_latency_ms != null ? ' · ' + esc(ready.postgres_latency_ms) + ' мс' : (ready.postgres_error ? ' · ' + esc(ready.postgres_error) : '')) + '</div></div>' +
+        '<div class="src-card" data-status="' + (rdOk ? 'ok' : 'no_data') + '"><div class="src-num">' + (rdOk ? 'OK' : 'ОШИБКА') + '</div><div class="src-label">Redis' + (ready.redis_latency_ms != null ? ' · ' + esc(ready.redis_latency_ms) + ' мс' : (ready.redis_error ? ' · ' + esc(ready.redis_error) : '')) + '</div></div>' +
+        '<div class="src-card" data-status="' + (b.last_ok ? 'ok' : 'unmonitored') + '"><div class="src-num">' + (b.last_ok ? esc(fmtBytes(b.last_ok.size_bytes)) : 'НЕТ') + '</div><div class="src-label">Последняя копия' + (b.last_ok ? ' · ' + esc(fmtUtc(b.last_ok.started_at)) : '') + '</div></div>' +
+        '<div class="src-card" data-status="' + (enc.needs_reencrypt_total > 0 || enc.undecryptable_total > 0 ? 'unmonitored' : 'ok') + '"><div class="src-num">' + esc(sess.active_count || 0) + '</div><div class="src-label">Активных сессий · ждут смены пароля: ' + esc(pwds.pending_mandatory_change_count || 0) + '</div></div>';
+    }
+    var det = $('#infra-details');
+    if (det) {
+      var compHtml = (h.components || []).map(function (c) {
+        var chip = c.state === 'ok' ? '<span class="chip ok">в норме</span>' : '<span class="chip bad">отказ</span>';
+        var extra = c.last_error_code ? ' · код: <b>' + esc(c.last_error_code) + '</b>' : '';
+        return '<div><b>' + esc(c.label) + ':</b> ' + chip + ' · проверено: ' + esc(fmtUtc(c.last_checked_at)) + extra + '</div>';
+      }).join('');
+      var schedDesc = b.enabled ? ('включено · ' + (b.schedule_time ? ('ежедневно в ' + esc(b.schedule_time) + ' (' + esc(b.timezone) + ')') : ('каждые ' + esc(b.interval_seconds) + ' с'))) : 'выключено (BACKUP_ENABLED=false)';
+      det.innerHTML =
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">' +
+          '<div><h4 style="margin:0 0 6px">Мониторинг /health/ready</h4>' +
+            '<div class="muted" style="margin-bottom:6px">Фоновый монитор: <b>' + (h.enabled ? 'включён' : 'выключен') + '</b> · интервал ' + esc(h.interval_seconds || 30) + ' с · порог сбоев: ' + esc(h.fail_threshold || 1) + '</div>' +
+            compHtml +
+          '</div>' +
+          '<div><h4 style="margin:0 0 6px">Резервное копирование PostgreSQL</h4>' +
+            '<div>Каталог (<b>BACKUP_DIR</b>): <b>' + (b.target_dir ? esc(b.target_dir) : '<span class="muted">не задан</span>') + '</b>' + (b.is_unc ? ' <span class="chip">сетевой UNC</span>' : '') + '</div>' +
+            '<div>Расписание: ' + schedDesc + '</div>' +
+            '<div>Хранение: последних <b>' + esc(b.keep_count) + '</b> шт. / <b>' + esc(b.keep_days) + '</b> сут. · pg_dump: ' + (b.pg_dump_available ? '<span class="chip ok">найден</span>' : '<span class="chip bad">не найден</span>') + ' · pg_restore: ' + (b.pg_restore_available ? '<span class="chip ok">найден</span>' : '<span class="chip bad">не найден</span>') + '</div>' +
+          '</div>' +
+          '<div><h4 style="margin:0 0 6px">Ротация ключей и сессии</h4>' +
+            '<div>JWT (' + esc(jwt.algorithm || 'HS256') + '): отпечаток <code>' + esc(jwt.active_key_fingerprint || '—') + '</code> · прежних секретов в окне ротации: <b>' + esc(jwt.previous_keys_count || 0) + '</b></div>' +
+            '<div>AES-GCM подключений: отпечаток <code>' + esc(enc.active_key_fingerprint || '—') + '</code> · прежних ключей: <b>' + esc(enc.previous_keys_count || 0) + '</b> · требуют перешифровки: <b>' + esc(enc.needs_reencrypt_total || 0) + '</b></div>' +
+            '<div class="rowbtns" style="margin-top:8px">' +
+              '<button type="button" class="btn sm" id="infra-reencrypt">Перешифровать секреты подключений</button>' +
+              '<button type="button" class="btn sm danger" id="infra-revoke-sessions">Отозвать сессии пользователей</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      var reBtn = $('#infra-reencrypt');
+      if (reBtn) reBtn.addEventListener('click', function () {
+        window.__confirm('Перешифровать параметры подключений?', 'Секреты камер и контроллеров СКУД будут атомарно перешифрованы текущим ключом CONNECTION_ENCRYPTION_KEY и записаны в аудит без раскрытия секретов.', async function () {
+          try {
+            var r = await api('POST', '/admin/infrastructure/rotate-connection-keys', { dry_run: false });
+            toast('Перешифровано записей: ' + r.total_rotated + ' (камер: ' + r.cameras_rotated + ', контроллеров: ' + r.controllers_rotated + ')', 'ok');
+            loadInfra();
+          } catch (e) { showErr($('#infra-err'), e); toast(e.message, 'bad'); }
+        });
+      });
+      var revBtn = $('#infra-revoke-sessions');
+      if (revBtn) revBtn.addEventListener('click', function () {
+        window.__confirm('Отозвать активные сессии?', 'Все активные refresh-сессии пользователей (кроме вашей текущей сессии администратора) будут отозваны.', async function () {
+          try {
+            var r = await api('POST', '/admin/infrastructure/sessions/revoke-all', { keep_current: true, reason: 'admin_security_rotation' });
+            toast('Отозвано активных сессий: ' + r.sessions_revoked, 'ok');
+            loadInfra();
+          } catch (e) { showErr($('#infra-err'), e); toast(e.message, 'bad'); }
+        });
+      });
+    }
+    var tb = $('#backups-table tbody');
+    if (tb) {
+      tb.innerHTML = '';
+      var runs = b.runs || [];
+      runs.forEach(function (r) {
+        var st = BACKUP_STATUS[r.status] || [r.status || '—', ''];
+        var sha = r.sha256 ? '<code title="' + esc(r.sha256) + '">' + esc(r.sha256.slice(0, 16)) + '…</code>' : '<span class="muted">—</span>';
+        var whoErr = esc(r.triggered_by_login || '—') + (r.error_message ? '<div class="muted" style="color:var(--red)">' + esc((r.error_code ? r.error_code + ': ' : '') + r.error_message) + '</div>' : (r.pruned_count ? '<div class="muted">удалено старых: ' + esc(r.pruned_count) + '</div>' : ''));
+        var tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td class="muted">' + esc(fmtUtc(r.started_at)) + '</td>' +
+          '<td>' + esc(BACKUP_TRIGGER[r.trigger] || r.trigger) + '</td>' +
+          '<td><span class="chip ' + st[1] + '">' + esc(st[0]) + '</span></td>' +
+          '<td>' + (r.target_dir ? esc(r.target_dir) : '<span class="muted">—</span>') + '</td>' +
+          '<td>' + (r.filename ? '<b>' + esc(r.filename) + '</b>' : '<span class="muted">—</span>') + '</td>' +
+          '<td>' + esc(fmtBytes(r.size_bytes)) + '</td>' +
+          '<td>' + sha + '</td>' +
+          '<td>' + (r.duration_ms != null ? esc(r.duration_ms) : '—') + '</td>' +
+          '<td>' + whoErr + '</td>';
+        tb.appendChild(tr);
+      });
+      if (!runs.length) tb.innerHTML = '<tr><td colspan="9" class="muted">Резервные копии ещё не создавались</td></tr>';
+    }
+  }
+  if ($('#infra-refresh')) $('#infra-refresh').addEventListener('click', loadInfra);
+  if ($('#infra-health-check')) $('#infra-health-check').addEventListener('click', async function () {
+    hideErr($('#infra-err'));
+    try {
+      var r = await api('POST', '/admin/infrastructure/health/check', {});
+      var ready = (r.health && r.health.ready) || {};
+      toast('Готовность: ' + (ready.status === 'ok' ? 'PostgreSQL и Redis в норме' : 'деградация (' + (ready.postgres !== 'ok' ? 'PostgreSQL ' : '') + (ready.redis !== 'ok' ? 'Redis' : '') + ')'), ready.status === 'ok' ? 'ok' : 'bad');
+      loadInfra();
+    } catch (e) { showErr($('#infra-err'), e); toast(e.message, 'bad'); }
+  });
+  if ($('#infra-backup-run')) $('#infra-backup-run').addEventListener('click', async function () {
+    hideErr($('#infra-err'));
+    var btn = this; btn.disabled = true;
+    try {
+      var r = await api('POST', '/admin/infrastructure/backups/run', {});
+      toast('Резервная копия создана: ' + ((r.run && r.run.filename) || 'OK'), 'ok');
+      loadInfra();
+    } catch (e) { showErr($('#infra-err'), e); toast(e.message, 'bad'); loadInfra(); }
+    finally { btn.disabled = false; }
+  });
+
   // ---------- AUDIT ----------
   function auditQuery() {
     var ent = $('#audit-entity').value, q = $('#audit-q').value.trim();
@@ -1080,7 +1209,32 @@
 
   $$('[data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('.modal').classList.add('hidden'); }); });
 
-  // ---------- Boot ----------
+  // ---------- Boot & self password change ----------
+  function openAdminPwdModal(mandatory) {
+    hideErr($('#ap-err'));
+    $('#ap-current').value = '';
+    $('#ap-new').value = '';
+    $('#ap-new2').value = '';
+    var closeBtn = $('#pwd-modal [data-close]');
+    if (closeBtn) closeBtn.style.display = mandatory ? 'none' : '';
+    $('#pwd-modal').classList.remove('hidden');
+    $('#ap-current').focus();
+  }
+  if ($('#change-pwd-btn')) $('#change-pwd-btn').addEventListener('click', function () { openAdminPwdModal(false); });
+  if ($('#pwd-form')) $('#pwd-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault(); hideErr($('#ap-err'));
+    var cur = $('#ap-current').value, np = $('#ap-new').value, np2 = $('#ap-new2').value;
+    if (np.length < 8) { showErr($('#ap-err'), { message: 'Новый пароль должен содержать не менее 8 символов' }); return; }
+    if (np !== np2) { showErr($('#ap-err'), { message: 'Введённые новые пароли не совпадают' }); return; }
+    if (np === cur) { showErr($('#ap-err'), { message: 'Новый пароль должен отличаться от текущего' }); return; }
+    try {
+      await api('POST', '/auth/admin/change-password', { current_password: cur, new_password: np });
+      token = null;
+      toast('Пароль изменён. Выполните вход с новым паролем.', 'ok');
+      setTimeout(function () { location.href = '/admin/login'; }, 600);
+    } catch (e) { showErr($('#ap-err'), e); }
+  });
+
   $('#logout').addEventListener('click', async function () {
     try { await fetch(API + '/auth/admin/logout', { method: 'POST', credentials: 'same-origin', headers: token ? { 'Authorization': 'Bearer ' + token } : {} }); } catch (e) {}
     token = null; location.href = '/admin/login';
@@ -1090,6 +1244,10 @@
     var ok = await refreshAccess();
     if (!ok) { location.href = '/admin/login'; return; }
     $('#who').textContent = (me.full_name || me.login) + ' · ' + me.role;
+    if (me && me.must_change_password) {
+      openAdminPwdModal(true);
+      return;
+    }
     loadUsers();
   }
   boot();

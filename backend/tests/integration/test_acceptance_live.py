@@ -157,7 +157,7 @@ async def test_acceptance_flow_live(live):
         rseed0 = subprocess.run([sys.executable, "-m", "scripts.seed_demo"], cwd=str(ROOT), env=_env({"DEMO_MODE": "true", "DEMO_USER_PASSWORD": "DemoLive-Pass-1"}), capture_output=True, text=True)
         assert rseed0.returncode == 0, rseed0.stdout + rseed0.stderr
         rules = (await c.get("/api/v1/notification-rules", headers=tokens["live.disp"])).json()
-        assert len(rules) == 6
+        assert len(rules) == 7
         assert any(x["code"] == "call" for x in rules) and any(x["code"] == "source" for x in rules)
         assert (await c.patch(f"/api/v1/notification-rules/{rules[0]['id']}", headers=tokens["live.disp"], json={"enabled": False})).status_code == 403
         assert (await c.patch(f"/api/v1/notification-rules/{rules[0]['id']}", headers=tokens["live.sup"], json={"recipients": "sup@example.local"})).status_code == 200

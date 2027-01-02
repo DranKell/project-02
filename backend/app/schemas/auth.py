@@ -36,6 +36,7 @@ class UserMe(ORMModel):
     realm: str
     permissions: list[str]
     is_active: bool
+    must_change_password: bool = False
     house_ids: list[UUID] = []
 
 

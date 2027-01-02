@@ -42,6 +42,7 @@ async def _user_out(db: AsyncSession, user: User) -> dict:
     house_ids = list((await db.execute(select(UserHouseAccess.house_id).where(UserHouseAccess.user_id == user.id))).scalars().all())
     return {
         "id": user.id, "login": user.login, "full_name": user.full_name, "role": user.role, "is_active": user.is_active,
+        "must_change_password": bool(getattr(user, "must_change_password", False)),
         "phone": user.phone, "alarm_call_enabled": bool(user.alarm_call_enabled), "call_level": getattr(user, "call_level", None) or "main",
         "has_schedule": bool(getattr(user, "has_schedule", False)), "access_group": getattr(user, "access_group", "") or "",
         "last_login_at": user.last_login_at, "created_at": user.created_at, "updated_at": user.updated_at, "house_ids": house_ids,
@@ -128,15 +129,17 @@ async def create_user(payload: UserCreateRequest, request: Request, admin: Princ
         raise ValidationError("Для обзвона укажите номер телефона специалиста")
     # A SPECIALIST never signs in, so without a password store an unguessable random hash (not shown anywhere).
     raw_password = payload.password or sec.new_refresh_token()
+    force_pwd = bool(payload.must_change_password) if payload.role != "SPECIALIST" else False
     user = User(
         login=payload.login, password_hash=sec.hash_password(raw_password), full_name=payload.full_name, role=payload.role,
-        is_active=payload.is_active, phone=phone, alarm_call_enabled=bool(payload.alarm_call_enabled),
+        is_active=payload.is_active, must_change_password=force_pwd,
+        phone=phone, alarm_call_enabled=bool(payload.alarm_call_enabled),
         call_level=(payload.call_level or "main").strip().lower()[:32] or "main",
         has_schedule=bool(payload.has_schedule), access_group=_clean_access_group(payload.access_group),
     )
     db.add(user)
     await db.flush()
-    await write_audit(db, action="user.create", entity_type="user", entity_id=user.id, after={"login": user.login, "full_name": user.full_name, "role": user.role, "is_active": user.is_active, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled, "call_level": getattr(user, "call_level", None) or "main", "has_schedule": user.has_schedule, "access_group": user.access_group}, actor=admin, info=client_info(request))
+    await write_audit(db, action="user.create", entity_type="user", entity_id=user.id, after={"login": user.login, "full_name": user.full_name, "role": user.role, "is_active": user.is_active, "force_pwd_change": user.must_change_password, "phone": user.phone, "alarm_call_enabled": user.alarm_call_enabled, "call_level": getattr(user, "call_level", None) or "main", "has_schedule": user.has_schedule, "access_group": user.access_group}, actor=admin, info=client_info(request))
     await db.commit()
     return await _user_out(db, user)
 
@@ -218,11 +221,11 @@ async def reset_password(user_id: uuid.UUID, payload: PasswordResetRequest, requ
     if user is None:
         raise NotFoundError("Пользователь не найден")
     user.password_hash = sec.hash_password(payload.new_password)
-    user.must_change_password = True
+    user.must_change_password = bool(payload.must_change_password) if user.role != "SPECIALIST" else False
     await auth_svc.revoke_user_sessions(db, user.id, "password_reset")
-    await write_audit(db, action="user.password_reset", entity_type="user", entity_id=user.id, actor=admin, info=client_info(request))
+    await write_audit(db, action="user.password_reset", entity_type="user", entity_id=user.id, after={"force_pwd_change": user.must_change_password}, actor=admin, info=client_info(request))
     await db.commit()
-    return {"ok": True, "user_id": str(user.id)}
+    return {"ok": True, "user_id": str(user.id), "must_change_password": user.must_change_password}
 
 
 @router.get("/{user_id}/house-access", response_model=list[uuid.UUID], summary="Доступные котельные пользователя")

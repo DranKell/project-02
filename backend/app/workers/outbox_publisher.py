@@ -154,10 +154,12 @@ async def _can_dial_now(db: AsyncSession, delivery, s) -> bool:
 
 async def run_background_once(db: AsyncSession, *, use_hub: bool = True, heavy: bool = True, healthchecks: bool = True) -> dict:
     """One background pass: publish the outbox, process deliveries, dial alarm calls one by one (escalation),
-    close expired locks, check cameras, build aggregates."""
+    close expired locks, check cameras, monitor /health/ready, run scheduled backups, build aggregates."""
     from app.services.alarm_repeats import process_alarm_repeats
+    from app.services.backup import run_scheduled_backup_if_due
     from app.services.camera_health import run_camera_healthchecks
     from app.services.energy import build_energy_aggregates
+    from app.services.health_monitor import monitor_health_once
     from app.services.skud import auto_close_expired
     from app.services.source_monitoring import check_sources
     from app.services.telemetry import build_aggregates
@@ -175,6 +177,15 @@ async def run_background_once(db: AsyncSession, *, use_hub: bool = True, heavy: 
         sources = await check_sources(db)
     except Exception:
         await db.rollback()
+    health_mon = {"checked": False, "raised": 0, "resolved": 0}
+    try:
+        # Monitored /health/ready check runs before publish_outbox so health outage/recovery alerts are sent right away.
+        health_mon = await monitor_health_once(db)
+    except Exception:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
     published = await publish_outbox(db, use_hub=use_hub)
     deliveries = await process_due_deliveries(db)
     call_result = {"dialed": 0, "escalated": 0, "unanswered_closed": 0}
@@ -196,7 +207,17 @@ async def run_background_once(db: AsyncSession, *, use_hub: bool = True, heavy: 
             # A failing camera must never block notifications, locks or aggregates.
             await db.rollback()
     aggs = eaggs = 0
+    backup_res = {"ran": False, "reason": "skipped_light_pass"}
     if heavy:
         aggs = await build_aggregates(db)
         eaggs = await build_energy_aggregates(db)
-    return {"outbox_published": published, "deliveries": deliveries, "locks_closed": closed, "aggregates": aggs, "energy_aggregates": eaggs, "alarm_repeats": repeats, "source_monitoring": sources, "_call_result": call_result, **cameras}
+        try:
+            backup_res = await run_scheduled_backup_if_due(db)
+        except Exception:
+            await db.rollback()
+    return {
+        "outbox_published": published, "deliveries": deliveries, "locks_closed": closed,
+        "aggregates": aggs, "energy_aggregates": eaggs, "alarm_repeats": repeats,
+        "source_monitoring": sources, "health_monitoring": health_mon, "scheduled_backup": backup_res,
+        "_call_result": call_result, **cameras,
+    }

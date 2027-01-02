@@ -44,7 +44,7 @@ async def admin_ws_ticket(principal: Principal = Depends(get_admin)):
 async def _session_valid(db: AsyncSession, session_id: uuid.UUID, user_id: uuid.UUID) -> tuple[bool, bool]:
     s = await db.get(AuthSession, session_id)
     u = await db.get(User, user_id)
-    if s is None or s.revoked_at is not None or u is None or not u.is_active:
+    if s is None or s.revoked_at is not None or u is None or not u.is_active or bool(u.must_change_password):
         return False, False
     exp = normalize_dt(s.expires_at)
     if exp is not None and normalize_dt(utcnow()) > exp:

@@ -8,9 +8,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Системный пользователь без прав root и каталог для локальных снимков камер.
-RUN groupadd --system app && useradd --system --gid app --create-home app \
-    && mkdir -p /app/var/snapshots \
+# Системный пользователь без прав root, postgresql-client (pg_dump/pg_restore для резервного копирования)
+# и каталоги для локальных снимков камер и резервных копий.
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system app && useradd --system --gid app --create-home app \
+    && mkdir -p /app/var/snapshots /app/var/backups \
     && chown -R app:app /app
 
 COPY pyproject.toml ./

@@ -18,6 +18,8 @@ celery_app.conf.update(
         "close-expired-locks": {"task": "app.workers.tasks.close_expired_locks", "schedule": 2.0},
         "build-aggregates": {"task": "app.workers.tasks.build_aggregates", "schedule": 60.0},
         "camera-healthcheck": {"task": "app.workers.tasks.camera_healthcheck", "schedule": max(1.0, float(_settings.CAMERA_HEALTHCHECK_INTERVAL_SECONDS))},
+        "health-ready-check": {"task": "app.workers.tasks.health_ready_check", "schedule": max(5.0, float(_settings.HEALTH_MONITOR_INTERVAL_SECONDS))},
+        "scheduled-backup": {"task": "app.workers.tasks.scheduled_backup", "schedule": 60.0},
         "retention": {"task": "app.workers.tasks.apply_retention", "schedule": 3600.0},
     },
 )

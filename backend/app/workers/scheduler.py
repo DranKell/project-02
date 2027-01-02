@@ -29,7 +29,12 @@ class InProcessScheduler:
                         last_heavy = _time.monotonic()
                     self.runs += 1
             except Exception:
-                pass
+                try:
+                    from app.services.health_monitor import monitor_health_once
+
+                    await monitor_health_once(None)
+                except Exception:
+                    pass
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=interval)
             except asyncio.TimeoutError:

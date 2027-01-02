@@ -22,6 +22,9 @@ button{width:100%;margin-top:18px;padding:12px;border-radius:10px;border:0;backg
 button:disabled{opacity:.6;cursor:wait}
 .err{display:none;margin-top:12px;padding:9px 11px;border-radius:9px;border:1px solid rgba(248,113,113,.4);background:rgba(248,113,113,.1);color:#fecaca;font-size:13px}
 .err.show{display:block}
+.info-banner{margin-top:4px;margin-bottom:10px;padding:9px 11px;border-radius:9px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.12);color:#fef3c7;font-size:13px}
+.ghost-btn{margin-top:10px;background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:600}
+.hidden{display:none!important}
 .links{margin-top:16px;display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
 .links a{color:var(--accent);text-decoration:none}
 .note{margin-top:14px;font-size:11px;color:#6f8498}
@@ -40,6 +43,16 @@ button:disabled{opacity:.6;cursor:wait}
     <button id="submit" type="submit">Войти</button>
     <div class="err" id="err" role="alert"></div>
   </form>
+  <form id="change-pwd-form" class="hidden" autocomplete="off" novalidate>
+    <div class="info-banner">Администратор назначил временный пароль. Задайте новый личный пароль для продолжения работы.</div>
+    <label for="new-password">Новый пароль (минимум 8 символов)</label>
+    <input id="new-password" name="new_password" type="password" autocomplete="new-password" required minlength="8" maxlength="256">
+    <label for="new-password2">Повторите новый пароль</label>
+    <input id="new-password2" name="new_password2" type="password" autocomplete="new-password" required minlength="8" maxlength="256">
+    <button id="pwd-submit" type="submit">Сохранить новый пароль и войти</button>
+    <button id="pwd-cancel" type="button" class="ghost-btn">Отмена</button>
+    <div class="err" id="pwd-err" role="alert"></div>
+  </form>
   <div class="links">
     {% if realm == 'admin' %}<a href="/login">Вход для пользователей панели</a>{% else %}<a href="/admin/login">Вход для администратора</a>{% endif %}
     <a href="/docs">API</a>
@@ -53,7 +66,13 @@ button:disabled{opacity:.6;cursor:wait}
   var form = document.getElementById('login-form');
   var err = document.getElementById('err');
   var btn = document.getElementById('submit');
+  var pwdForm = document.getElementById('change-pwd-form');
+  var pwdErr = document.getElementById('pwd-err');
+  var pwdBtn = document.getElementById('pwd-submit');
+  var pwdCancel = document.getElementById('pwd-cancel');
+  var pendingToken = null, pendingLogin = '', pendingCurrent = '';
   function show(msg){ err.textContent = msg; err.classList.add('show'); }
+  function showPwdErr(msg){ pwdErr.textContent = msg; pwdErr.classList.add('show'); }
   form.addEventListener('submit', async function(ev){
     ev.preventDefault();
     err.classList.remove('show');
@@ -69,12 +88,68 @@ button:disabled{opacity:.6;cursor:wait}
         show(e.message || (r.status === 429 ? 'Слишком много попыток. Повторите позже' : 'Ошибка входа (' + r.status + ')'));
         return;
       }
+      if (data && data.user && data.user.must_change_password) {
+        // Держим временный токен только в памяти замыкания для обязательной смены пароля.
+        pendingToken = data.access_token;
+        pendingLogin = login;
+        pendingCurrent = password;
+        form.classList.add('hidden');
+        pwdErr.classList.remove('show');
+        document.getElementById('new-password').value = '';
+        document.getElementById('new-password2').value = '';
+        pwdForm.classList.remove('hidden');
+        document.getElementById('new-password').focus();
+        return;
+      }
       // Access-токен не сохраняется в браузере: следующая страница получит новый токен через HttpOnly refresh-cookie.
       location.href = NEXT;
     } catch (e) {
       show('Сервер недоступен. Повторите попытку.');
     } finally {
       btn.disabled = false;
+    }
+  });
+  pwdCancel.addEventListener('click', async function(){
+    var tok = pendingToken;
+    pendingToken = null; pendingLogin = ''; pendingCurrent = '';
+    try { await fetch('/api/v1/auth/' + REALM + '/logout', { method: 'POST', credentials: 'same-origin', headers: tok ? {'Authorization': 'Bearer ' + tok} : {} }); } catch (e) {}
+    pwdForm.classList.add('hidden');
+    form.classList.remove('hidden');
+    document.getElementById('password').value = '';
+  });
+  pwdForm.addEventListener('submit', async function(ev){
+    ev.preventDefault();
+    pwdErr.classList.remove('show');
+    var np = document.getElementById('new-password').value;
+    var np2 = document.getElementById('new-password2').value;
+    if (!np || np.length < 8) { showPwdErr('Новый пароль должен содержать не менее 8 символов'); return; }
+    if (np !== np2) { showPwdErr('Введённые пароли не совпадают'); return; }
+    if (np === pendingCurrent) { showPwdErr('Новый пароль должен отличаться от временного'); return; }
+    pwdBtn.disabled = true;
+    try {
+      var rc = await fetch('/api/v1/auth/' + REALM + '/change-password', {
+        method: 'POST', credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + pendingToken},
+        body: JSON.stringify({current_password: pendingCurrent, new_password: np})
+      });
+      var cdata = await rc.json().catch(function(){ return {}; });
+      if (!rc.ok) {
+        var ce = cdata && cdata.error ? cdata.error : {};
+        showPwdErr(ce.message || ('Ошибка смены пароля (' + rc.status + ')'));
+        return;
+      }
+      var rl = await fetch('/api/v1/auth/' + REALM + '/login', {
+        method: 'POST', credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({login: pendingLogin, password: np})
+      });
+      pendingToken = null; pendingCurrent = '';
+      if (!rl.ok) { location.reload(); return; }
+      location.href = NEXT;
+    } catch (e) {
+      showPwdErr('Сервер недоступен. Повторите попытку.');
+    } finally {
+      pwdBtn.disabled = false;
     }
   });
 })();

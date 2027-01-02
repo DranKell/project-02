@@ -87,12 +87,34 @@ def create_access_token(*, subject: str, role: str, realm: str, sid: str, ttl_se
     return token, claims["jti"], exp
 
 
-def decode_access_token(token: str, expected_realm: str | None = None) -> dict:
+def decode_jwt_with_rotation(token: str, *, audience: str | None = None, options: dict | None = None) -> dict:
+    """Decode and verify a JWT using the current JWT_SECRET and, on signature mismatch, JWT_PREVIOUS_SECRETS.
+
+    New tokens are always signed with JWT_SECRET only. If a token matches one of the previous secrets but is expired
+    or fails claim validation, that exact PyJWT error (e.g. ExpiredSignatureError) is raised immediately."""
     s = get_settings()
-    claims = jwt.decode(
+    secrets_to_try = s.jwt_verification_secrets
+    if not secrets_to_try:
+        raise jwt.InvalidTokenError("JWT_SECRET is not configured")
+    last_err: Exception | None = None
+    for secret in secrets_to_try:
+        try:
+            return jwt.decode(
+                token,
+                secret,
+                algorithms=[s.JWT_ALGORITHM],
+                audience=audience,
+                options=options,
+            )
+        except jwt.InvalidSignatureError as exc:
+            last_err = exc
+            continue
+    raise last_err or jwt.InvalidSignatureError("Signature verification failed")
+
+
+def decode_access_token(token: str, expected_realm: str | None = None) -> dict:
+    claims = decode_jwt_with_rotation(
         token,
-        s.JWT_SECRET,
-        algorithms=[s.JWT_ALGORITHM],
         audience=None,
         options={"require": ["sub", "role", "realm", "sid", "exp", "iat", "jti", "aud"], "verify_aud": False},
     )
@@ -106,9 +128,7 @@ def decode_access_token(token: str, expected_realm: str | None = None) -> dict:
 
 # ---------- AES-GCM for connection secrets ----------
 
-def _aes_key() -> bytes:
-    s = get_settings()
-    raw = s.CONNECTION_ENCRYPTION_KEY
+def _derive_aes_key(raw: str) -> bytes:
     if not raw:
         raise RuntimeError("CONNECTION_ENCRYPTION_KEY is not configured")
     try:
@@ -120,6 +140,29 @@ def _aes_key() -> bytes:
     return key
 
 
+def _aes_key() -> bytes:
+    s = get_settings()
+    return _derive_aes_key(s.CONNECTION_ENCRYPTION_KEY)
+
+
+def _aes_keys() -> list[bytes]:
+    """Current AES-GCM key followed by unique previous keys configured for rotation."""
+    s = get_settings()
+    primary = _derive_aes_key(s.CONNECTION_ENCRYPTION_KEY)
+    keys = [primary]
+    for raw in s.connection_encryption_previous_list:
+        k = _derive_aes_key(raw)
+        if k not in keys:
+            keys.append(k)
+    return keys
+
+
+def aes_key_fingerprint(key: bytes | None = None) -> str:
+    """Short non-reversible fingerprint of an AES key (for audit and rotation status; never reveals the key)."""
+    target = key if key is not None else _aes_key()
+    return hashlib.sha256(b"boiler-house-aes-fp:" + target).hexdigest()[:12]
+
+
 def encrypt_secret(plaintext: str) -> str:
     key = _aes_key()
     nonce = os.urandom(12)
@@ -128,12 +171,35 @@ def encrypt_secret(plaintext: str) -> str:
 
 
 def decrypt_secret(ciphertext: str) -> str:
-    if not ciphertext.startswith("v1:"):
+    if not ciphertext or not ciphertext.startswith("v1:"):
         raise ValueError("unsupported ciphertext format")
     raw = base64.b64decode(ciphertext[3:])
-    key = _aes_key()
-    pt = AESGCM(key).decrypt(raw[:12], raw[12:], b"connection")
-    return pt.decode("utf-8")
+    if len(raw) <= 12:
+        raise ValueError("corrupted ciphertext")
+    nonce, payload = raw[:12], raw[12:]
+    last_err: Exception | None = None
+    for key in _aes_keys():
+        try:
+            pt = AESGCM(key).decrypt(nonce, payload, b"connection")
+            return pt.decode("utf-8")
+        except Exception as exc:
+            last_err = exc
+            continue
+    raise last_err or ValueError("unable to decrypt secret")
+
+
+def secret_uses_current_key(ciphertext: str) -> bool:
+    """True when the ciphertext is already encrypted with the current primary CONNECTION_ENCRYPTION_KEY."""
+    if not ciphertext or not ciphertext.startswith("v1:"):
+        return False
+    try:
+        raw = base64.b64decode(ciphertext[3:])
+        if len(raw) <= 12:
+            return False
+        AESGCM(_aes_key()).decrypt(raw[:12], raw[12:], b"connection")
+        return True
+    except Exception:
+        return False
 
 
 def mask_value(value: str | None, keep: int = 2) -> str:

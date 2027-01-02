@@ -18,9 +18,10 @@
     <button data-tab="deliveries">Журнал уведомлений</button>
     <button data-tab="sources">Статусы источников</button>
     <button data-tab="shifts">Смены</button>
+    <button data-tab="infra">Инфраструктура</button>
     <button data-tab="audit">Журнал аудита</button>
   </nav>
-  <div class="userbox"><span id="who">—</span><button id="logout" class="btn ghost">Выйти</button></div>
+  <div class="userbox"><span id="who">—</span><button id="change-pwd-btn" class="btn ghost" type="button">Сменить пароль</button><button id="logout" class="btn ghost">Выйти</button></div>
 </header>
 <main>
   <!-- USERS -->
@@ -107,9 +108,23 @@
     <div class="table-wrap"><table id="sh-table"><thead><tr><th>Время (UTC)</th><th>Тип</th><th>Смена (местное)</th><th>Сотрудник</th><th>Объект</th><th>Принял / передал</th><th>Состояние</th><th>Отчёт</th><th>Действия</th></tr></thead><tbody></tbody></table></div>
     <p class="muted" style="margin-top:8px">Журнал приёмов и передач смены: кто принял и кому передал смену, чек-лист, итоги (объекты, активные аварии, действия и заметки за смену). При передаче сервер сохраняет отчёт о передаче смены (<b>Report kind=shift</b>); отчёт доступен здесь и в разделе «Печать / PDF» на странице диспетчера. Время ввода и показа — в часовом поясе объекта (или <b>SHIFT_TIMEZONE</b> для «всех объектов»), в журнале — UTC.</p>
   </section>
+  <!-- INFRASTRUCTURE -->
+  <section id="tab-infra" class="tab">
+    <div class="head"><h2>Инфраструктура: готовность, резервные копии и ротация ключей</h2><div class="tools">
+      <button id="infra-health-check" class="btn ghost" type="button">Проверить /health/ready</button>
+      <button id="infra-backup-run" class="btn" type="button">Создать резервную копию</button>
+      <button id="infra-refresh" class="btn ghost" type="button">Обновить</button>
+    </div></div>
+    <div class="err hidden" id="infra-err"></div>
+    <div id="infra-cards" class="src-summary"></div>
+    <div id="infra-details" class="detail-card" style="margin-bottom:12px">Загрузка…</div>
+    <div class="head" style="margin-top:14px"><h3 style="margin:0">Журнал резервного копирования PostgreSQL</h3></div>
+    <div class="table-wrap"><table id="backups-table"><thead><tr><th>Начало (UTC)</th><th>Запуск</th><th>Статус</th><th>Каталог резервного копирования</th><th>Файл дампа</th><th>Размер</th><th>SHA-256</th><th>Длит., мс</th><th>Инициатор / ошибка</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted" style="margin-top:8px">Каталог резервного копирования задаётся переменной окружения <b>BACKUP_DIR</b> (локальный путь или сетевой каталог вида <b>\\xxx.xxx.xxx.xxx\каталог_резервного_копирования</b>), расписание — <b>BACKUP_ENABLED</b>, <b>BACKUP_SCHEDULE_TIME</b> / <b>BACKUP_INTERVAL_SECONDS</b>, хранение — <b>BACKUP_KEEP_COUNT</b> / <b>BACKUP_KEEP_DAYS</b>. Мониторинг <b>/health/ready</b> проверяет PostgreSQL и Redis и при отказе поднимает тревогу по правилу уведомлений <b>health</b> (не подавляется тихим окном). Секреты, пароли и полные строки подключения в ответах API и журнале аудита не отображаются.</p>
+  </section>
   <!-- AUDIT -->
   <section id="tab-audit" class="tab">
-    <div class="head"><h2>Журнал аудита (только чтение)</h2><div class="tools"><select id="audit-entity"><option value="">Все сущности</option><option>user</option><option>boiler_house</option><option>boiler</option><option>parameter</option><option>camera</option><option>access_point</option><option>door_command</option><option>auth</option><option>alarm</option><option>notification_rule</option><option>schedule_entry</option><option>shift_handover</option><option>integration</option></select><input id="audit-q" placeholder="Поиск по действию/логину"><input id="audit-from" type="datetime-local" title="Начало периода (местное время)"><input id="audit-to" type="datetime-local" title="Конец периода (местное время)"><button id="audit-refresh" class="btn ghost">Обновить</button><button id="audit-export" class="btn">Экспорт (CSV)</button></div></div>
+    <div class="head"><h2>Журнал аудита (только чтение)</h2><div class="tools"><select id="audit-entity"><option value="">Все сущности</option><option>user</option><option>boiler_house</option><option>boiler</option><option>parameter</option><option>camera</option><option>access_point</option><option>door_command</option><option>auth</option><option>alarm</option><option>notification_rule</option><option>schedule_entry</option><option>shift_handover</option><option>integration</option><option>infrastructure</option><option>backup</option></select><input id="audit-q" placeholder="Поиск по действию/логину"><input id="audit-from" type="datetime-local" title="Начало периода (местное время)"><input id="audit-to" type="datetime-local" title="Конец периода (местное время)"><button id="audit-refresh" class="btn ghost">Обновить</button><button id="audit-export" class="btn">Экспорт (CSV)</button></div></div>
     <p class="muted" style="margin:0 0 8px">Экспорт выгружает записи с учётом фильтров (сущность, поиск, период) в CSV: пользователь, роль, действие, сущность, объект, было/стало (обезличенные снимки), время UTC. Сам экспорт записывается в журнал аудита (<b>audit_log.export</b>).</p>
     <div class="table-wrap"><table id="audit-table"><thead><tr><th>Время (UTC)</th><th>Пользователь</th><th>Роль</th><th>Действие</th><th>Сущность</th><th>Объект</th><th>Изменения</th></tr></thead><tbody></tbody></table></div>
   </section>
@@ -130,6 +145,7 @@
       <label>Уровень обзвона (call_level)<input id="u-call-level" list="u-call-levels" maxlength="32" placeholder="main / backup"></label>
       <label>Группа доступа удалённого открытия<input id="u-access-group" maxlength="64" placeholder="пусто — без ограничения по группе"></label>
       <label class="inline" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="u-has-schedule"> Ведётся график смен (удалённое открытие только на смене/дежурстве)</label>
+      <label class="inline" id="u-must-change-wrap" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="u-must-change"> Потребовать смену пароля при первом входе</label>
     </div>
     <datalist id="u-call-levels"><option value="main"></option><option value="backup"></option></datalist>
     <fieldset id="u-access-box"><legend>Мои объекты пользователя (доступные котельные)</legend>
@@ -246,6 +262,19 @@
     <p class="muted" id="tn-hint" style="margin:8px 0 0"></p>
     <div class="err hidden" id="tn-err"></div>
     <div class="actions"><button type="button" class="btn ghost" data-close>Отмена</button><button type="submit" class="btn">Отправить</button></div>
+  </form>
+</div></div>
+
+<!-- MODAL: self password change -->
+<div class="modal hidden" id="pwd-modal"><div class="dialog small">
+  <h3>Смена пароля администратора</h3>
+  <form id="pwd-form">
+    <label>Текущий пароль<input id="ap-current" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <label>Новый пароль (минимум 8 символов)<input id="ap-new" type="password" autocomplete="new-password" required minlength="8" maxlength="256"></label>
+    <label>Повторите новый пароль<input id="ap-new2" type="password" autocomplete="new-password" required minlength="8" maxlength="256"></label>
+    <p class="muted" style="margin:8px 0 0">После смены пароля все активные сессии этой учётной записи отзываются, потребуется повторный вход.</p>
+    <div class="err hidden" id="ap-err"></div>
+    <div class="actions"><button type="button" class="btn ghost" data-close>Отмена</button><button type="submit" class="btn">Сменить пароль</button></div>
   </form>
 </div></div>
 

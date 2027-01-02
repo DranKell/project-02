@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1 import alarms, auth_admin, auth_user, cameras, dashboard, demo, energy, integrations, reports, shifts, skud, sources as api_sources, telemetry, ws
 from app.api.v1.admin import boiler_houses as admin_houses
+from app.api.v1.admin import infrastructure as admin_infrastructure
 from app.api.v1.admin import misc as admin_misc
 from app.api.v1.admin import schedule as admin_schedule
 from app.api.v1.admin import sources as admin_sources
@@ -208,7 +209,7 @@ def build_app() -> FastAPI:
     p = s.API_PREFIX
     api_routers = (
         auth_admin.router, auth_user.router,
-        admin_users.router, admin_houses.router, admin_misc.router, admin_schedule.router, admin_sources.router,
+        admin_users.router, admin_houses.router, admin_misc.router, admin_schedule.router, admin_sources.router, admin_infrastructure.router,
         dashboard.router, telemetry.router, alarms.router, cameras.router, energy.router, skud.router, reports.router, shifts.router,
         demo.router, api_sources.router, integrations.router, ws.router,
     )
@@ -232,21 +233,9 @@ def build_app() -> FastAPI:
 
     @app.get("/health/ready", tags=["health"], summary="Готовность: PostgreSQL и Redis")
     async def health_ready():
-        from sqlalchemy import text
-        from app.db.session import get_sessionmaker
-        result = {"status": "ok", "postgres": "ok", "redis": "ok"}
-        try:
-            async with get_sessionmaker()() as db:
-                await db.execute(text("SELECT 1"))
-        except Exception as exc:
-            result["postgres"] = "error"; result["status"] = "degraded"; result["postgres_error"] = type(exc).__name__
-        try:
-            import redis.asyncio as aioredis
-            r = aioredis.from_url(s.REDIS_URL, socket_connect_timeout=0.5, socket_timeout=0.5)
-            await r.ping()
-            await r.aclose()
-        except Exception as exc:
-            result["redis"] = "error"; result["status"] = "degraded"; result["redis_error"] = type(exc).__name__
+        from app.services.health_monitor import check_readiness
+
+        result = await check_readiness()
         return JSONResponse(status_code=(200 if result["status"] == "ok" else 503), content=result)
 
     return app

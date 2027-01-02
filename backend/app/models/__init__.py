@@ -3,6 +3,7 @@ from app.models.alarms import ActivityLog, Alarm, OperationalEvent, Report, Shif
 from app.models.assets import BoilerHouse, Boiler, Turbine
 from app.models.cameras import Camera, CameraEvent, CameraSnapshot
 from app.models.energy import EnergyAggregate, EnergyReading
+from app.models.infrastructure import BackupRun, SystemHealthState
 from app.models.integrations import IdempotencyRecord, OutboxEvent
 from app.models.notifications import AlarmCall, CallConfirmation, NotificationDelivery, NotificationRule
 from app.models.schedule import ScheduleEntry
@@ -35,4 +36,5 @@ __all__ = [
     "OutboxEvent", "IdempotencyRecord",
     "NotificationRule", "NotificationDelivery", "CallConfirmation", "AlarmCall",
     "ScheduleEntry",
+    "BackupRun", "SystemHealthState",
 ]

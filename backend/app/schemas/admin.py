@@ -46,6 +46,8 @@ class UserCreateRequest(StrictModel):
     # Access group for remote door opening: when both the employee and an access point have a group set,
     # a mismatch is rejected (403 DOOR_ACCESS_GROUP_FORBIDDEN); empty = no group restriction.
     access_group: str = Field(default="", max_length=64)
+    # Require the user to replace the initial password on first sign-in before accessing protected endpoints.
+    must_change_password: bool = False
 
     @model_validator(mode="after")
     def _password_required(self):
@@ -67,6 +69,7 @@ class UserUpdateRequest(StrictModel):
 
 class PasswordResetRequest(StrictModel):
     new_password: str = Field(min_length=8, max_length=256)
+    must_change_password: bool = True
 
 
 class HouseAccessPut(StrictModel):
@@ -86,6 +89,7 @@ class UserOut(ORMModel):
     full_name: str
     role: str
     is_active: bool
+    must_change_password: bool = False
     phone: str | None = None
     alarm_call_enabled: bool = False
     call_level: str = "main"
@@ -514,3 +518,11 @@ class AuditRecordOut(ORMModel):
     created_at: datetime
 
 
+# ---------------- Infrastructure ----------------
+class ReencryptConnectionsRequest(StrictModel):
+    dry_run: bool = False
+
+
+class RevokeAllSessionsRequest(StrictModel):
+    keep_current: bool = True
+    reason: str = Field(default="security_rotation", min_length=2, max_length=64)

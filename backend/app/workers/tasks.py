@@ -73,6 +73,32 @@ def apply_retention():
     return _run(_with_db(lambda db: _ar(db)))
 
 
+@celery_app.task(name="app.workers.tasks.health_ready_check")
+def health_ready_check():
+    from app.services.health_monitor import monitor_health_once
+    from app.workers.outbox_publisher import publish_outbox as _pub
+
+    async def go():
+        res = await monitor_health_once(None)
+        if res.get("db_persisted"):
+            async def _flush(db):
+                await _pub(db, use_hub=True)
+            try:
+                await _with_db(_flush)
+            except Exception:
+                pass
+        return res
+
+    return _run(go())
+
+
+@celery_app.task(name="app.workers.tasks.scheduled_backup")
+def scheduled_backup():
+    from app.services.backup import run_scheduled_backup_if_due
+
+    return _run(_with_db(lambda db: run_scheduled_backup_if_due(db)))
+
+
 @celery_app.task(name="app.workers.tasks.capture_snapshot")
 def capture_snapshot(alarm_id: str):
     import uuid

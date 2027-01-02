@@ -208,11 +208,9 @@ def _sign_playback_token(camera_id: str, ttl: int) -> str:
 
 def verify_playback_token(token: str) -> str | None:
     """Return the camera id bound to a valid, unexpired playback token (aud=camera-playback), else None."""
-    import jwt
-    from app.core.config import get_settings
-    s = get_settings()
+    from app.core import security as sec
     try:
-        claims = jwt.decode(token, s.JWT_SECRET, algorithms=[s.JWT_ALGORITHM], audience="camera-playback")
+        claims = sec.decode_jwt_with_rotation(token, audience="camera-playback")
         sub = claims.get("sub")
         return str(sub) if sub else None
     except Exception:
